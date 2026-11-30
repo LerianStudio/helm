@@ -12,6 +12,7 @@ changed, never against the repository. Three things put a chart in scope:
   charts/<name>/**                     that chart
   helm-render-values/<name>.yaml       that chart — it is what the chart renders with
   helm-install-values/<name>.yaml      likewise
+  helm-*-values/<name>.<mode>.yaml     likewise: a mode variant belongs to its chart
 
 A chart's README, CHANGELOG and docs/ are left out: they never reach a rendered
 manifest, and release.yml ignores the same paths.
@@ -36,7 +37,7 @@ from pathlib import Path
 import yaml
 
 CHARTS = Path("charts")
-VALUES = re.compile(r"^\.github/configs/helm-(?:render|install)-values/(.+)\.ya?ml$")
+VALUES = re.compile(r"^\.github/configs/helm-(?:render|install)-values/([^/.]+)(?:\.[^/]+)?\.ya?ml$")
 CHART_PATH = re.compile(r"^charts/([^/]+)/")
 CHART_DOCS = re.compile(r"^charts/[^/]+/(?:README(?:\.params)?\.md|CHANGELOG\.md|docs/.*)$")
 

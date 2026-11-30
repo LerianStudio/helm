@@ -42,6 +42,25 @@ reason written in the file.
 - the supported topology an operator installs, when the gate's `-n it-<chart>` would
   otherwise install a different one and the difference skips a code path
 
+## Mode variants
+
+A chart that supports more than one topology (single-tenant and multi-tenant, say)
+can have one extra file per additional mode: `<chart>.<mode>.yaml`. Its presence is
+the declaration; there is no other switch.
+
+- The gate installs the chart once with `<chart>.yaml` (the default install), then
+  once more per mode file, each with its own release and namespace. It runs the same
+  sequence each time: install, Ready, PR-to-PR upgrade.
+- A mode file is layered on top of `../helm-render-values/<chart>.yaml` in place of
+  `<chart>.yaml`, so it holds everything the mode needs beyond the render values and
+  repeats nothing from `<chart>.yaml`.
+- The `origin/main` to PR upgrade runs for a mode only when that mode's file already
+  exists on `origin/main`. A mode that is new in the PR has no baseline.
+- A change to a mode file puts its chart in scope, like a change to `<chart>.yaml`.
+- Any variant failing fails the chart. The allow-list names a variant as
+  `<chart>.<mode>`; a line `<chart>` covers the default install only. Placeholders
+  and the CI license (next section) work the same in a mode file.
+
 ## License-gated charts
 
 A product that refuses to boot without a Lerian license gets the placeholder

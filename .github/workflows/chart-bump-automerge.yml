@@ -29,7 +29,8 @@ jobs:
   automerge:
     if: >-
       github.event.pull_request.user.login == 'lerian-studio-midaz-push-bot[bot]'
-      && startsWith(github.event.pull_request.head.ref, 'update/')
+      && (startsWith(github.event.pull_request.head.ref, 'update/')
+          || startsWith(github.event.pull_request.head.ref, 'release/upgrade-doc-'))
       && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
@@ -40,6 +41,8 @@ jobs:
       pr_number: ${{ github.event.pull_request.number }}
       head_sha: ${{ github.event.pull_request.head.sha }}
       automerge_enabled: ${{ vars.AUTOMERGE_ENABLED == 'true' }}
+      # Push-bot upgrade guides (release/upgrade-doc-*) merge on their own when this is on.
+      docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
       ci_committer: lerian-studio
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
     secrets:

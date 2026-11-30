@@ -3,7 +3,7 @@
 ## Chart Contract
 
 - Chart type: `multi-component`
-- Required secrets: None enforced at render time: the default render succeeds with no secret set (only `rabbitmq.enabled=true` fails at render, unless `manager.secrets` sets `RABBITMQ_DEFAULT_USER: plugin` and a non-default `RABBITMQ_DEFAULT_PASS`). The application still needs `APP_ENC_KEY`, `MONGO_USER`/`MONGO_PASSWORD` and `RABBITMQ_DEFAULT_USER`/`RABBITMQ_DEFAULT_PASS` and `LICENSE_KEY` at runtime, see [Secrets](#secrets). Production credentials must not be committed in values files.
+- Required secrets: None enforced at render time: the default render succeeds with no secret set (only `rabbitmq.enabled=true` fails at render, unless `manager.secrets` sets `RABBITMQ_DEFAULT_USER: plugin` and a non-default `RABBITMQ_DEFAULT_PASS`). The application still needs `APP_ENC_KEY`, `MONGO_USER`/`MONGO_PASSWORD` and `RABBITMQ_DEFAULT_USER`/`RABBITMQ_DEFAULT_PASS` and `LICENSE_KEY` (or a signed licence file via `licenseFile.existingSecret`) at runtime, see [Secrets](#secrets). Production credentials must not be committed in values files.
 - Dependency notes: The bundled MongoDB, RabbitMQ, Valkey, SeaweedFS and KEDA subcharts are off by default (`<name>.enabled: false`); point the app at external services through `common.configmap` or `global.datastores`.
 - Production overrides: Provide production MongoDB credentials through chart secrets or dependency Secret settings; override manager/worker image tags, ingress, resources, and persistence.
 - Source/license: Source is in `github.com/LerianStudio/helm`; license is Elastic License 2.0.
@@ -110,6 +110,19 @@ fetcher does **not** adopt `lerian-common.serviceDiscovery` — this chart has
 no `SD_*` contract at all today (no Consul/lib-service-discovery integration),
 so there is nothing to migrate onto that mask.
 
+### Plaintext OTEL to the node-local collector (`ALLOW_INSECURE_OTEL`)
+
+With telemetry on (`global.observability.enabled`, or the legacy `common.configmap.ENABLE_TELEMETRY: "true"`) and no explicit endpoint, the manager and the worker ship telemetry to the collector on their own node at `http://$(HOST_IP):4317`, in plaintext. lib-observability refuses a plaintext exporter in production unless `ALLOW_INSECURE_OTEL` carries a reason, so the chart sets that variable on each of those two containers, and only there: an explicit endpoint (`global.observability.otlpEndpoint` or `common.configmap.OTEL_EXPORTER_OTLP_ENDPOINT`) gets no entry. The value resolves in this order, for each component:
+
+1. `manager.configmap.ALLOW_INSECURE_OTEL` / `worker.configmap.ALLOW_INSECURE_OTEL`
+2. `common.configmap.ALLOW_INSECURE_OTEL`, shared by both
+3. `global.observability.allowInsecureOtel`, one value for the whole environment
+4. the default reason, `node-local collector on the pod's own node`
+
+`null` counts as unset. An empty string or `"false"` is an explicit refusal, and the app then refuses the plaintext exporter in production. The setting also reaches the app when the node-local collector is off and you point at an explicit plaintext endpoint: the component and common ConfigMaps pass their `configmap` keys through, and `global.observability.allowInsecureOtel` is rendered in the manager and worker ConfigMaps when neither `configmap` tier nor `<component>.extraEnvVars` sets the key, so each source renders it in exactly one place. Note that both ConfigMaps are loaded through `envFrom` with the common one last, so with the collector off a `common.configmap` value wins over a component `configmap` value.
+
+A key in `manager.extraEnvVars` / `worker.extraEnvVars`, or an `ALLOW_INSECURE_OTEL` the chart's own Secrets render (`manager.secrets` / `worker.secrets`, or the shared top-level `secrets`; any non-null value that is not an empty string, so a YAML `false` counts and stands as `"false"`), is the legacy route, and the chart then adds no entry of its own for that component. The Secret counts only while nothing in the order above is set: a configmap or global value, a refusal included, keeps the chart's entry, which wins over the Secret. That holds with the node-local collector off too: the Secrets load after the ConfigMaps, so when the model is set and a Secret holds the key (or `useExistingSecret: true`, where the chart cannot tell), the chart adds the container entry with the modeled value. With `useExistingSecret: true` the chart cannot see the component Secret, so the container entry overrides any `ALLOW_INSECURE_OTEL` held there; set `manager.configmap.ALLOW_INSECURE_OTEL` / `worker.configmap.ALLOW_INSECURE_OTEL` instead. This needs `lerian-common-helm` 2.7.0 or later, which the chart depends on.
+
 ### Global Settings
 
 | Parameter | Description | Default |
@@ -205,7 +218,8 @@ to start without `IDP_HOST` and the `manager.secrets.IDP_M2M_*` pair.
 | `secrets.MONGO_PASSWORD` | **REQUIRED** - MongoDB password | `""` |
 | `manager.secrets.RABBITMQ_DEFAULT_USER`, `worker.secrets.RABBITMQ_DEFAULT_USER` | **REQUIRED** - RabbitMQ username (`plugin` with the bundled broker) | unset |
 | `manager.secrets.RABBITMQ_DEFAULT_PASS`, `worker.secrets.RABBITMQ_DEFAULT_PASS` | **REQUIRED** - RabbitMQ password | unset |
-| `secrets.LICENSE_KEY` | **REQUIRED** - Lerian license key | `""` |
+| `secrets.LICENSE_KEY` | **REQUIRED** unless `manager.licenseFile.existingSecret` / `worker.licenseFile.existingSecret` is set - Lerian license key | `""` |
+| `manager.licenseFile.existingSecret`, `worker.licenseFile.existingSecret` | Optional Secret with a signed licence file under the key `license`, mounted read-only as the directory `/etc/lerian/license`; sets `LICENSE_FILE_PATH`. Replaces `LICENSE_KEY`. File mode needs an image on lib-license-go v5. | `""` |
 | `manager.secrets.IDP_M2M_CLIENT_ID` / `IDP_M2M_CLIENT_SECRET` | Access Manager client pair the manager publishes its permission manifest with. Required by the app only when `IDP_DECLARATION_ENABLED="true"`. Each is rendered only when set. Keep it in `manager.secrets`: the top-level `secrets` Secret also reaches the worker | unset |
 
 The top-level `secrets.*` block renders a shared `<fullname>-common` Secret (default `fetcher-common`) with its

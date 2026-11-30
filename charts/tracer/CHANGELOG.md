@@ -19,4 +19,3 @@ Features:
 - ServiceAccount support
 - HPA, PDB, Ingress support
 - OpenTelemetry configuration
-

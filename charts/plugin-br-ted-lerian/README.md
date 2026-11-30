@@ -14,9 +14,9 @@ Helm chart for `LerianStudio/plugin-br-ted-lerian`, the TED transfers plugin for
 
 | Resource | Notes |
 |---|---|
-| Deployment | `ghcr.io/lerianstudio/plugin-br-ted-lerian`, HTTP API `:8080` (liveness `/health`, readiness `/readyz`) |
+| Deployment | `ghcr.io/lerianstudio/plugin-br-ted-lerian`, HTTP API `:8080`; liveness `/health` and readiness `/readyz` on the internal health port `8099` |
 | Service / Ingress | ClusterIP; Ingress on by default (`nginx`) |
-| HPA / PDB | on by default (1-5 replicas, `maxUnavailable: 1`) |
+| HPA / PDB | on by default (2-5 replicas, PDB `maxUnavailable: 1`, owned by the health preset) |
 | ConfigMap / Secret | env; no credential is ever rendered in the ConfigMap |
 | Job `-bootstrap-postgres` | optional (`global.externalPostgresDefinitions.enabled`): creates database, role and grants on an external PostgreSQL |
 
@@ -102,6 +102,18 @@ global:
 - **`objectStorage` is not applicable to this chart** — plugin-br-ted-lerian has
   no S3/object-storage surface (no template calls `lerian-common.objectStorage.value`).
 
+## Plaintext OTEL to the node-local collector (`ALLOW_INSECURE_OTEL`)
+
+With `plugin-br-ted-lerian.otel.enabled` on, the pod ships telemetry to the collector on its own node at `http://$(HOST_IP):4317`, in plaintext. lib-observability refuses a plaintext exporter in production unless `ALLOW_INSECURE_OTEL` carries a reason, so the chart sets that variable on the container. The value resolves in this order:
+
+1. `plugin-br-ted-lerian.configmap.ALLOW_INSECURE_OTEL`
+2. `global.observability.allowInsecureOtel`, one value for the whole environment
+3. the default reason, `node-local collector on the pod's own node`
+
+`null` counts as unset. An empty string is an explicit refusal, and the app then refuses the plaintext exporter in production. The ConfigMap carries the configmap value, or else the global one, so the setting also reaches the app when the node-local collector is off and you point at an explicit plaintext endpoint.
+
+A key in `plugin-br-ted-lerian.extraEnvVars` or a non-empty `plugin-br-ted-lerian.secrets.ALLOW_INSECURE_OTEL` in the chart's own Secret is the legacy route, and the chart then adds no entry of its own. The Secret counts only while nothing in the order above is set: a configmap, knob or global value, a refusal included, keeps the chart's entry, which wins over the Secret. With `useExistingSecret: true` the chart cannot see the Secret, so the container entry overrides any `ALLOW_INSECURE_OTEL` held there; set `plugin-br-ted-lerian.configmap.ALLOW_INSECURE_OTEL` instead. This needs `lerian-common-helm` 2.7.0 or later, which the chart depends on.
+
 ## Optional capabilities
 
 Each is off by default, gated per-component; the connection/topology config
@@ -121,14 +133,58 @@ plugin-br-ted-lerian:
 
 Non-secret values live in the ConfigMap, credentials in the Secret. A key the ConfigMap already renders can be overridden through `plugin-br-ted-lerian.configmap.<ENV_VAR_NAME>`, which wins over the productized parameter. The ConfigMap drops any other `configmap` key: add new keys with `plugin-br-ted-lerian.extraEnvVars` or `plugin-br-ted-lerian.secrets.<KEY>`. `MULTI_TENANT_ENABLED`, `VERSION`, `OTEL_RESOURCE_SERVICE_VERSION` and every `SD_*` and `STREAMING_*` key ignore `configmap`.
 
+### Partner antifraud
+
+`plugin-br-ted-lerian.configmap.ANTIFRAUD_SECRETS_BACKEND` (`aws` or `vault`) sets where the antifraud credentials live. The app has no default: unset means no secret reader, and a flow that is on denies with `INVALID_CONFIG`. The ConfigMap renders it only when set; a key of the same name in `extraEnvVars` renders instead, so it appears once.
+
+The three destination lists below are not rendered by the ConfigMap keys of this chart: set each in `plugin-br-ted-lerian.extraEnvVars`. The plugin sends a partner credential, a token minted with it, its signature and its headers only to destinations approved here.
+
+```yaml
+plugin-br-ted-lerian:
+  extraEnvVars:
+    - name: ANTIFRAUD_PARTNER_HOSTS
+      value: "partner.example,partner.example:8443"
+    - name: ANTIFRAUD_PARTNER_TOKEN_URLS
+      value: "https://auth.partner.example/oauth/token"
+    - name: ANTIFRAUD_ALLOWED_PRIVATE_HOSTS
+      value: "10.0.0.10"
+```
+
+| Env | Approves | Entry (comma-separated) |
+|---|---|---|
+| `ANTIFRAUD_PARTNER_HOSTS` | the host of a route's `endpoint` and `feedbackEndpoint`, never its `tokenUrl` | `host` (approves a URL without an explicit port) or `host:port` (approves a URL that names that port) |
+| `ANTIFRAUD_PARTNER_TOKEN_URLS` | a route's `tokenUrl`, by exact match | absolute `https` URL (`http` boots, but the route is refused on a host outside `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS`) |
+| `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | the host of a route's `endpoint` and `feedbackEndpoint`, on any port; also exempt from https and the private-address check | host or IP, no port |
+
+- The first app tag that reads `ANTIFRAUD_PARTNER_HOSTS` and `ANTIFRAUD_PARTNER_TOKEN_URLS` is 1.1.0-beta.14; the earlier release candidates 1.1.0-rc.1 and 1.1.0-rc.2 do not read them. From 1.1.0-beta.14 on, `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` also approves the host. An older app ignores the two new lists and reads only `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS`, as an exemption: it refuses plain http and private addresses outside that list and accepts any public https host.
+- An empty list approves nothing; with no list set, the app boots and every flow that is on denies when it reads the route.
+- What stops the boot: a host entry with a scheme, a path, a space inside the entry, `=`, `*`, userinfo (`@`) or a bad port (`ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` takes no port at all); a token URL that is not http(s), has no host, carries userinfo or has a bad port.
+- A token URL is approved only by `ANTIFRAUD_PARTNER_TOKEN_URLS`, also when its host is on `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS`. A host entry approves the URL host only.
+- A change to a list needs no manual restart: `extraEnvVars` entries land in the ConfigMap, whose content the Deployment's `checksum/config` annotation hashes, so `helm upgrade` rolls the pods. The app reads the lists at boot only.
+- Whoever guards the credential store sets them, before the image that reads them (in Lerian Cloud, Lerian). List a host only if every endpoint it serves authenticates the caller.
+- A route naming an unlisted destination is refused when it is saved, and a stored route that names one denies every call (`INVALID_CONFIG`).
+- See [Antifraud partner](https://docs.lerian.studio/en/interfaces/ted-lerian/ted-lerian-environment-variables#antifraud-partner).
+
 ### Required app settings
 
-App `1.0.0-beta.64` refuses to boot without these, and the chart does not set them:
+App `1.0.0-beta.86` refuses to boot without these, and the chart does not set them:
 
 - `RAIL_ALLOWED_HOSTS`: the comma-separated `host[:port]` values of the rail this installation calls.
 - `AUDIT_MONGO_URI` (single-tenant only). In production the URI must request TLS (`tls=true` or `mongodb+srv://`).
 - With `plugin-br-ted-lerian.env: production` (the default): `global.auth.enabled: true`, `TRUSTED_PROXIES` (the IPs or CIDRs of the proxy in front of the service), `REDIS_TLS: "true"`, and a `POSTGRES_SSLMODE` of `require`, `verify-ca` or `verify-full` (`global.cloud` or `global.datastores.postgres.ssl`).
 - Outside production, `POSTGRES_SSLMODE: disable` (the chart default and the `values-template.yaml` value) also needs `plugin-br-ted-lerian.allowInsecureTls: "true"`.
+
+## Probes and health port
+
+The `lerian-common.health` preset owns the probes, `HEALTH_PORT`, `SHUTDOWN_DRAIN_DELAY`, `SHUTDOWN_TIMEOUT`, the grace period (drain 15s + shutdown 30s + 10s = 55s), the rollout strategy (`RollingUpdate`, `maxSurge: 25%`, `maxUnavailable: 0`) and the PodDisruptionBudget (`maxUnavailable: 1`, `unhealthyPodEvictionPolicy: AlwaysAllow`). None is a value, and the render refuses `livenessProbe`, `readinessProbe`, `startupProbe`, `terminationGracePeriodSeconds`, `pdb`, `deploymentUpdate` and `HEALTH_PORT` / `SHUTDOWN_*` in `configmap`.
+
+| Probe | Path (port 8099) | Notes |
+|-------|------------------|-------|
+| Startup | `/health` | Covers boot before liveness and readiness start. |
+| Liveness | `/health` | Process only. |
+| Readiness | `/readyz` | The pod's own state. |
+
+Port `8099` is the named `health` port on the ClusterIP Service only; the Ingress never routes to it. The preset refuses an image below `1.0.0-beta.86`, the first one that serves the health port, so a chart rollback must roll the image back with it.
 
 ## Application Version Mapping
 

@@ -125,6 +125,14 @@ data:
      then Chart.AppVersion. */}}
   {{- $compTag := default $.Chart.AppVersion $values.image.tag }}
   OTEL_RESOURCE_SERVICE_VERSION: {{ $cm.OTEL_RESOURCE_SERVICE_VERSION | default $compTag | quote }}
+  {{- range $k, $f := dict "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS" "allowedPrivateHosts" "ANTIFRAUD_PARTNER_HOSTS" "partnerHosts" "ANTIFRAUD_PARTNER_TOKEN_URLS" "partnerTokenUrls" }}
+  {{- with include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" $k "params" $.Values.antifraud "field" $f "default" "") }}
+  {{ $k }}: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- with include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "ANTIFRAUD_SECRETS_BACKEND" "params" $.Values.antifraud "field" "secretsBackend" "default" "") }}
+  ANTIFRAUD_SECRETS_BACKEND: {{ . | quote }}
+  {{- end }}
   # --- service discovery: advertise pair derived from component identity;
   #     shared knobs come from this component's systemplane store, not here.
   #     global.serviceDiscovery lets the env set the shared knobs once. ---
@@ -134,7 +142,7 @@ data:
      (leaked-secret guard) so a configmap.<SECRET> can never surface here. */}}
   {{- $enumerated := dict }}
   {{- range $k := (list
-      "ADAPTER_BASE_URL" "APPLICATION_NAME" "COB_BASE_URL" "COB_CLIENT_ID" "COB_CLIENT_SECRET"
+      "ADAPTER_BASE_URL" "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS" "ANTIFRAUD_PARTNER_HOSTS" "ANTIFRAUD_PARTNER_TOKEN_URLS" "ANTIFRAUD_SECRETS_BACKEND" "APPLICATION_NAME" "COB_BASE_URL" "COB_CLIENT_ID" "COB_CLIENT_SECRET"
       "CRM_BASE_URL" "CRM_CLIENT_ID" "CRM_CLIENT_SECRET" "CRM_ORGANIZATION_ID" "DATABASE_URL"
       "DB_HOST" "DB_NAME" "DB_PASSWORD" "DB_PORT" "DB_REPLICA_HOST" "DB_REPLICA_NAME"
       "DB_REPLICA_PASSWORD" "DB_REPLICA_PORT" "DB_REPLICA_SSLMODE" "DB_REPLICA_SSL_MODE"
@@ -162,8 +170,15 @@ data:
   {{- $_ := set $enumerated $k 1 }}
   {{- end }}
   {{- range $key, $value := $cm }}
-  {{- if not (hasKey $enumerated $key) }}
+  {{- /* A null ALLOW_INSECURE_OTEL is unset, not a refusal: skip it so the global
+     value below (or the Deployment's default) applies. Other keys are untouched. */}}
+  {{- if and (not (hasKey $enumerated $key)) (not (and (eq $key "ALLOW_INSECURE_OTEL") (kindIs "invalid" $value))) }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
+  {{- end }}
+  {{- /* ALLOW_INSECURE_OTEL from global.observability.allowInsecureOtel, for the case
+     the Deployment does not ship the node-local endpoint (operator endpoint). */}}
+  {{- with (include "plugin-br-pix-lerian.otelAllowInsecure.configmap" (dict "context" $ "values" $values "configmap" $cm)) }}
+  {{ . }}
   {{- end }}
 {{- end }}

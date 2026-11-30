@@ -1,0 +1,112 @@
+name: Chart Bump Merge
+
+# Merges a routine chart bump (see chart-bump-automerge.yml) once its CI is green, and tickets
+# the bot bumps left open too long. The logic lives in the shared chart-bump-merge.yml; see its
+# docs/chart-bump-merge.md. Nothing waits on CI: the merge job runs for a few seconds each time
+# a check on a bot update/ branch completes, and only the run that finds every check done merges.
+#
+# Triggers: workflow_run for this repository's pull_request workflows, and check_run for the
+# checks of other apps (Socket, Radagast), whose completion no workflow_run reports. Both run
+# from main, and nothing from the pull request is executed. The schedule runs the sweep, which
+# tickets any bot bump still open 90 minutes after its last push.
+#
+# The merge uses the push bot's token: the bot is an always-bypass actor on the main ruleset,
+# which holds no required status checks, only the review requirement. CI is enforced by the
+# checks the shared workflow reads. release.yml lets the bot's merge through by the default
+# merge marker, "Auto-merged-by: chart-bump-automerge"; change both together.
+#
+# No workflow-level concurrency: the shared merge job queues per head SHA and the sweep per
+# repository, and a group here would let filtered-out completions cancel a queued real run.
+
+on:
+  workflow_run:
+    workflows:
+      - Helm Install Test
+      - Helm Chart Standard
+      - Chart Image Refs
+      - Markdown Liquid Guard
+      - Sanitizacao de dado regulado
+    types: [completed]
+  check_run:
+    types: [completed]
+  schedule:
+    - cron: '23 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # GitHub names the called checks "<job> / <name>" (merge / Merge routine bump); the
+  # ignored_checks default matches both forms, and covers the automerge caller's checks too.
+  merge:
+    # Filtered here so the many unrelated completions cost no runner. GitHub Actions' own
+    # check runs are left out: workflow_run already reports them, and this workflow's own
+    # completion would otherwise trigger it again.
+    if: >-
+      (vars.AUTOMERGE_ENABLED == 'true' || vars.DOCS_AUTOMERGE_ENABLED == 'true')
+      && ((github.event_name == 'workflow_run'
+           && github.event.workflow_run.event == 'pull_request'
+           && startsWith(github.event.workflow_run.head_branch, 'update/'))
+          || (github.event_name == 'check_run'
+              && github.event.check_run.app.slug != 'github-actions'
+              && (startsWith(github.event.check_run.check_suite.head_branch, 'update/')
+                  || startsWith(github.event.check_run.check_suite.head_branch, 'release/upgrade-doc-'))))
+    permissions:
+      contents: read
+      checks: read
+      issues: write
+      pull-requests: write
+    uses: LerianStudio/shared-workflows-public/.github/workflows/chart-bump-merge.yml@tier-1
+    with:
+      mode: merge
+      head_sha: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+      automerge_enabled: ${{ vars.AUTOMERGE_ENABLED == 'true' }}
+      # Doc PRs run none of the chart CI: their merge runs come from Socket's check_run,
+      # and they have their own checks.
+      docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
+      docs_required_checks: |-
+        Socket Security: Pull Request Alerts
+      docs_non_blocking_pending: '["Validate PR title","triage","Socket Security: Project Report"]'
+      bot_login: lerian-studio-midaz-push-bot[bot]
+      ci_committer: lerian-studio
+      required_checks: |-
+        Install + upgrade (kind)
+        Validate Helm chart standard
+        Chart Image Refs
+        Markdown Liquid Guard
+      # pull_request_target checks (Lint PR, PR Labeling): no event of theirs reaches this
+      # workflow, so pending is not waited on. A failure still blocks.
+      non_blocking_pending: '["Validate PR title","triage"]'
+      merge_method: merge
+      slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
+    secrets:
+      APP_ID: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_PRIVATE_KEY }}
+      SLACK_BOT_TOKEN_HELM: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
+      SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}
+
+  # Safety net for missed events. It never merges, so it runs with auto-merge off too.
+  sweep:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      checks: read
+      issues: write
+      pull-requests: write
+    uses: LerianStudio/shared-workflows-public/.github/workflows/chart-bump-merge.yml@tier-1
+    with:
+      mode: sweep
+      docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
+      bot_login: lerian-studio-midaz-push-bot[bot]
+      ci_committer: lerian-studio
+      # Required input; the sweep does not read it.
+      required_checks: |-
+        Install + upgrade (kind)
+        Validate Helm chart standard
+        Chart Image Refs
+        Markdown Liquid Guard
+      slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
+    secrets:
+      SLACK_BOT_TOKEN_HELM: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
+      SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}

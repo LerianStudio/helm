@@ -65,9 +65,13 @@ global:
   #     fetcher: { endpoint: "https://s3.us-east-1.amazonaws.com", region: "us-east-1", bucket: "my-bucket" }
   objectStorage: {}
   # -- Env-wide observability. Consumed by lerian-common.globalValue (block "observability").
-  # Fields: enabled, otlpEndpoint, deploymentEnvironment. (common.configmap.<KEY> overrides.)
+  # Fields: enabled, otlpEndpoint, deploymentEnvironment, allowInsecureOtel (ALLOW_INSECURE_OTEL
+  # on the node-local hop). (common.configmap.<KEY> overrides.)
   # Example: observability: { enabled: true, otlpEndpoint: "otel-collector:4317" }
   observability: {}
+  # example ↓ (uncomment & fill; comments render nothing = default stays empty):
+  #   enabled: true
+  #   allowInsecureOtel: "node-local collector on the pod's own node"
   # -- Env-wide auth (access-manager), used by the manager's PLUGIN_AUTH_* gate.
   # Consumed by lerian-common.globalValue (block "auth"). Fields: enabled, host.
   # (manager.configmap.PLUGIN_AUTH_* overrides.)
@@ -242,6 +246,11 @@ manager:
   extraEnvVars: {}
   useExistingSecret: false
   existingSecretName: ""
+  # -- Optional signed licence file, an alternative to secrets.LICENSE_KEY. The Secret
+  # (key `license`) is mounted read-only as the directory /etc/lerian/license.
+  # File mode needs an image on lib-license-go v5.
+  licenseFile:
+    existingSecret: ""
 # Worker component - Background processor
 worker:
   name: "fetcher-worker"
@@ -344,6 +353,11 @@ worker:
   extraEnvVars: {}
   useExistingSecret: false
   existingSecretName: ""
+  # -- Optional signed licence file, an alternative to secrets.LICENSE_KEY. The Secret
+  # (key `license`) is mounted read-only as the directory /etc/lerian/license.
+  # File mode needs an image on lib-license-go v5.
+  licenseFile:
+    existingSecret: ""
 # Common configuration shared between manager and worker
 # -- Dedicated datastore masks for THIS release (override global.datastores).
 # Sub-keys (each host/port/params):
@@ -364,6 +378,15 @@ common:
   # common.configmap.<KEY> here to override any shared key; add any other key
   # and it flows through as-is.
   configmap: {}
+  # ALLOW_INSECURE_OTEL: with telemetry on and the default node-local endpoint
+  # (http://$(HOST_IP):4317, plaintext), the manager and worker containers get
+  # this env so lib-observability boots in production. Order (null = unset):
+  # manager/worker.configmap.ALLOW_INSECURE_OTEL > common.configmap.ALLOW_INSECURE_OTEL
+  # > global.observability.allowInsecureOtel > "node-local collector on the pod's own node".
+  # "" or "false" is an explicit refusal (the app then refuses the plaintext exporter).
+  # A key in <component>.extraEnvVars or a non-empty Secret value still stands (no
+  # chart entry then). Example (under configmap above):
+  # ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
 # Shared secrets
 secrets:
   MONGO_USER: "fetcher"
@@ -372,6 +395,7 @@ secrets:
   RABBITMQ_DEFAULT_PASS: ""
   REDIS_USER: ""
   REDIS_PASSWORD: ""
+  # Required unless manager/worker.licenseFile.existingSecret is set.
   LICENSE_KEY: ""
 # =============================================================================
 # Optional Dependencies - Enable to deploy components in Kubernetes

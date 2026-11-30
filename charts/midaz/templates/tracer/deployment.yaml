@@ -30,7 +30,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "midaz-tracer.labels" (dict "context" . "name" .Values.tracer.name ) | nindent 8 }}
+        {{- include "midaz-tracer.podLabels" (dict "context" . "name" .Values.tracer.name ) | nindent 8 }}
       annotations:
         checksum/secret: {{ include (print $.Template.BasePath "/tracer/secrets.yaml") . | sha256sum }}
         checksum/config: {{ include (print $.Template.BasePath "/tracer/configmap.yaml") . | sha256sum }}
@@ -80,6 +80,9 @@ spec:
               name: {{ include "midaz-tracer.fullname" . }}
           env:
             {{- toYaml $h.env | nindent 12 }}
+            {{- with include "midaz.licenseFileEnv" .Values.tracer }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{/* existingSecretName presence is enforced by midaz-tracer.validate; ternary
                  cannot carry `required` because Go templates evaluate both arms. */}}
             {{- $secretName := ternary .Values.tracer.existingSecretName (include "midaz-tracer.fullname" .) .Values.tracer.useExistingSecret }}
@@ -108,9 +111,21 @@ spec:
               value: "$(HOST_IP):4317"
             - name: "OTEL_RESOURCE_ATTRIBUTES"
               value: "k8s.pod.ip=$(POD_IP)"
+            {{- /* ALLOW_INSECURE_OTEL is a modeled setting: tracer.configmap.ALLOW_INSECURE_OTEL, then
+               global.observability.allowInsecureOtel, then the node-local reason; lerian-common
+               resolves it and emits the one env entry. A key in tracer.extraEnvVars (the
+               legacy route) still stands, so the helper adds no duplicate then. */}}
+            {{- if not (hasKey (.Values.tracer.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL") }}
+            - name: "ALLOW_INSECURE_OTEL"
+              value: {{ include "lerian-common.otel.allowInsecure" (dict "context" $ "configmap" .Values.tracer.configmap) | quote }}
+            {{- end }}
             {{- end }}
           resources:
             {{- toYaml .Values.tracer.resources | nindent 12 }}
+          {{- with include "midaz.licenseFileVolumeMount" .Values.tracer }}
+          volumeMounts:
+            {{- . | nindent 12 }}
+          {{- end }}
           {{- with $h.startupProbe }}
           startupProbe:
             {{- toYaml . | nindent 12 }}
@@ -119,6 +134,10 @@ spec:
             {{- toYaml $h.livenessProbe | nindent 12 }}
           readinessProbe:
             {{- toYaml $h.readinessProbe | nindent 12 }}
+      {{- with include "midaz.licenseFileVolume" .Values.tracer }}
+      volumes:
+        {{- . | nindent 8 }}
+      {{- end }}
       {{- /* nodeSelector / affinity / tolerations + topologySpreadConstraints
              (global.scheduling.spread preset, tracer.spread, tracer.topologySpreadConstraints).
              selectorLabels MUST equal spec.selector.matchLabels above. */}}

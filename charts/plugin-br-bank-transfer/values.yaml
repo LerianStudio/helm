@@ -27,9 +27,13 @@ global:
   multiTenant: {}
   # -- Env-wide telemetry gate. Consumed by lerian-common.globalValue (block
   # "observability"). Fields: enabled, otlpEndpoint (unset = the node-local
-  # collector at $(HOST_IP):4317). (configmap.ENABLE_TELEMETRY / OTEL_EXPORTER_OTLP_ENDPOINT override.)
+  # collector at $(HOST_IP):4317), allowInsecureOtel (ALLOW_INSECURE_OTEL on the plaintext node-local hop; see the README).
+  # (configmap.ENABLE_TELEMETRY / OTEL_EXPORTER_OTLP_ENDPOINT / ALLOW_INSECURE_OTEL override.)
   # Example: observability: { enabled: true }
   observability: {}
+  # example ↓ (uncomment & fill; comments render nothing = default stays empty):
+  #   enabled: true
+  #   allowInsecureOtel: "node-local collector on the pod's own node"
   # -- Env-wide auth (plugin-access-manager). Consumed by lerian-common.globalValue
   # (block "auth"). Fields: enabled, host. (configmap.PLUGIN_AUTH_* overrides.)
   # Example: auth: { host: "http://plugin-access-manager-auth:4000" }
@@ -201,16 +205,16 @@ global:
       # -- Password for bank_transfer user (ignored if useExistingSecret.name is set)
       password: ""
 bankTransfer:
-  # -- Readiness probe configuration. All fields override chart defaults.
-  readinessProbe: {}
-  # -- Liveness probe configuration. All fields override chart defaults.
-  livenessProbe: {}
   # -- Service name
   name: bank-transfer
   # -- Enable or disable the bank-transfer service
   enabled: true
   # -- Number of replicas for the bank-transfer service
   replicaCount: 2
+  # -- Health preset (lerian-common.health): probes, HEALTH_PORT 8099, drain, grace, rollout strategy and PDB
+  # policy are owned by it. Tune only drainSeconds (default 15) and shutdownSeconds (default 30); grace = drain + shutdown + 10.
+  health:
+    stack: go
   # -- Number of old ReplicaSets to retain for deployment rollback
   revisionHistoryLimit: 10
   image:
@@ -219,7 +223,7 @@ bankTransfer:
     # -- Image pull policy
     pullPolicy: IfNotPresent
     # -- Image tag used for deployment
-    tag: "3.5.0"
+    tag: "3.9.0"
   # -- PostgreSQL migrations. External Postgres: a Job (Helm hook pre-install,pre-upgrade;
   # ArgoCD PreSync). Bundled Postgres: an initContainer of each app pod, so no pod starts
   # on an unmigrated schema; the hook notes below apply to the external Job only.
@@ -281,31 +285,18 @@ bankTransfer:
     readOnlyRootFilesystem: true
     seccompProfile:
       type: RuntimeDefault
-  # -- PodDisruptionBudget configuration
+  # -- PodDisruptionBudget configuration (budget and eviction policy come from the health preset)
   pdb:
     # -- Enable or disable PodDisruptionBudget
     enabled: true
-    # -- Minimum number of available pods. Ignored while maxUnavailable is set
-    # (templates/pdb.yaml renders maxUnavailable first); clear maxUnavailable
-    # to use it.
-    minAvailable: 1
-    # -- Maximum number of unavailable pods. Takes precedence over minAvailable
-    maxUnavailable: 1
     # -- Annotations for the PodDisruptionBudget
     annotations: {}
-  # -- Deployment update strategy
-  deploymentUpdate:
-    # -- Type of deployment strategy
-    type: RollingUpdate
-    # -- Maximum number of pods that can be created over the desired number of pods
-    maxSurge: 100%
-    # -- Maximum number of pods that can be unavailable during the update
-    maxUnavailable: 0
   service:
     # -- Kubernetes service type
     type: ClusterIP
     # -- Port for the HTTP API
     port: 4027
+    # -- The internal `health` port 8099 is added by the health preset on ClusterIP only (multi-tenant); never route an Ingress to it
     annotations: {}
   ingress:
     # -- Enable or disable ingress
@@ -378,17 +369,6 @@ bankTransfer:
     # duplicating the value here was pure noise (and a drift risk: a future
     # template default change would silently have no effect while this pin
     # stands).
-
-    # =================================================================
-    # System Facts producer (OFF by default; rendered "false" by the template)
-    # When true it needs SYSTEM_FACTS_URL plus bankTransfer.secrets.SYSTEM_FACTS_CLIENT_ID/_SECRET
-    # (both modes: single-tenant delivers+registers with it, multi-tenant registers
-    # the contract with it). The app registers its own contract at boot; see README.
-    # SYSTEM_FACTS_ENABLED: "false"
-    # SYSTEM_FACTS_URL: ""
-    # SYSTEM_FACTS_REQUIRE_SOURCE_SERVICE: "false"  # true only after every credential is rotated
-    # SYSTEM_FACTS_INSECURE_HTTP: "false"            # plaintext URL off loopback; refused in production
-    # =================================================================
 
     # =================================================================
     # TLS / proxy
@@ -473,6 +453,26 @@ bankTransfer:
     # Authentication (inbound — plugin-access-manager)
     # PLUGIN_AUTH_ENABLED/PLUGIN_AUTH_ADDRESS are NOT pinned — the chart
     # already defaults them in templates/configmap.yaml.
+    # AUTH_CACHE_TTL (app v3.7.0): lib-auth decision cache, a Go duration such
+    # as "30s". Unset = no cache (lib-auth default); above 0 a partner change
+    # reaches the pod only after the TTL.
+    # AUTH_CACHE_TTL: ""
+    # =================================================================
+
+    # =================================================================
+    # Partner antifraud (app v3.7.0) — rendered only when set.
+    # Destination lists (comma-separated, empty approves none, deploy-owned):
+    # ANTIFRAUD_ALLOWED_PRIVATE_HOSTS approves a route host and also exempts it
+    # from https and the private-address check (BYOC / Lerian operation only;
+    # leave unset on Lerian Cloud). ANTIFRAUD_PARTNER_HOSTS approves route
+    # hosts, ANTIFRAUD_PARTNER_TOKEN_URLS approves token URLs (exact match).
+    # ANTIFRAUD_SECRETS_BACKEND: where the antifraud credentials live, "aws" or
+    # "vault"; no app default, and unset makes an enabled flow deny with
+    # INVALID_CONFIG. Credentials come from the secret manager, never env.
+    # ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: ""
+    # ANTIFRAUD_PARTNER_HOSTS: ""
+    # ANTIFRAUD_PARTNER_TOKEN_URLS: ""
+    # ANTIFRAUD_SECRETS_BACKEND: ""
     # =================================================================
 
     # =================================================================
@@ -497,6 +497,16 @@ bankTransfer:
     # templates/configmap.yaml. OTEL_EXPORTER_OTLP_ENDPOINT follows
     # global.observability.otlpEndpoint. The app derives service name, version
     # and environment itself.
+    #
+    # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the pod ships
+    # to the node-local collector at $(HOST_IP):4317 in plaintext, which
+    # lib-observability refuses in production unless this carries a reason. The
+    # chart sets it on the container: this key, else
+    # global.observability.allowInsecureOtel, else "node-local collector on the
+    # pod's own node". "" or "false" refuses (the app then will not boot on the
+    # node-local hop in production); null is unset. Also rendered here for an
+    # explicit plaintext endpoint, where the chart sets no default.
+    # ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
     # =================================================================
 
     # =================================================================
@@ -587,6 +597,11 @@ bankTransfer:
     # STREAMING_CB_MIN_REQUESTS: ""
     # STREAMING_CB_TIMEOUT_S: ""
     # STREAMING_CLOSE_TIMEOUT_S: ""
+  # -- Optional signed licence file, an alternative to secrets.LICENSE_KEY: a Secret
+  # holding the file under the key `license`, mounted at /etc/lerian/license. Needs an
+  # image on lib-license-go v5.
+  licenseFile:
+    existingSecret: ""
   # -- Secrets for storing sensitive data
   # @default -- templates/secrets.yaml
   secrets:
@@ -637,11 +652,10 @@ bankTransfer:
     # Midaz M2M Credentials (optional)
     # MIDAZ_CLIENT_ID: ""
     # MIDAZ_CLIENT_SECRET: ""
-  # Streaming credentials (optional — only required when a SASL mechanism
-  # is configured via global.streaming.saslMechanism)
-  # STREAMING_SASL_PASSWORD: ""
-  # STREAMING_TLS_CA_CERT: ""
-
+    # Streaming credentials (optional — only required when a SASL mechanism
+    # is configured via global.streaming.saslMechanism)
+    # STREAMING_SASL_PASSWORD: ""
+    # STREAMING_TLS_CA_CERT: ""
   # Multi-tenant (only when MULTI_TENANT_ENABLED=true). Redis CA: only when
   # MULTI_TENANT_REDIS_TLS=true and the cluster's CA isn't in the system trust pool.
   # MULTI_TENANT_SERVICE_API_KEY: ""  # REQUIRED when MULTI_TENANT_ENABLED=true
@@ -656,10 +670,6 @@ bankTransfer:
   # Webhook secrets (when WEBHOOK_ENABLED=true)
   # WEBHOOK_SIGNING_SECRET: ""
   # WEBHOOK_BROKER_EVENT_SIGNING_SECRET: ""
-
-  # System Facts client pair (required when SYSTEM_FACTS_ENABLED=true; both or neither)
-  # SYSTEM_FACTS_CLIENT_ID: ""
-  # SYSTEM_FACTS_CLIENT_SECRET: ""
 
   # Courier outbound M2M credentials (courier integration, added in app 2.2.0)
   # COURIER_CLIENT_ID: ""
@@ -700,7 +710,6 @@ valkey:
   auth:
     enabled: true
     password: ""
-    username: bank_transfer
   primary:
     kind: Deployment
     resourcesPreset: "medium"

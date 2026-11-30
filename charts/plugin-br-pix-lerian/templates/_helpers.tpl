@@ -74,6 +74,14 @@ Usage: include "plugin-br-pix-lerian.labels" (dict "context" $ "component" "spi"
 */}}
 {{- define "plugin-br-pix-lerian.labels" -}}
 helm.sh/chart: {{ include "plugin-br-pix-lerian.chart" .context }}
+{{ include "plugin-br-pix-lerian.podLabels" (dict "context" .context "component" .component) }}
+{{- end }}
+
+{{/*
+Labels for pod templates: common labels without helm.sh/chart. The checksum
+annotations hash only the data, so a chart version bump alone does not roll pods.
+*/}}
+{{- define "plugin-br-pix-lerian.podLabels" -}}
 {{ include "plugin-br-pix-lerian.selectorLabels" (dict "context" .context "component" .component) }}
 app.kubernetes.io/version: {{ .context.Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .context.Release.Service }}
@@ -122,6 +130,12 @@ component keys, so a mismatch is a render error rather than a silent misroute.
 Usage:
   {{- include "plugin-br-pix-lerian.routedIngress" (dict "context" $ "component" "apps" "config" .Values.appsIngress) }}
 */}}
+{{- define "plugin-br-pix-lerian.validateIngressPath" -}}
+{{- if regexMatch "(^|/)(readyz|metrics)(/|$)" . -}}
+{{- fail (printf "plugin-br-pix-lerian: ingress path %q contains a reserved health or metrics segment" .) -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "plugin-br-pix-lerian.routedIngress" -}}
 {{- $ctx := .context }}
 {{- $cfg := .config }}
@@ -168,6 +182,7 @@ spec:
       http:
         paths:
           {{- range $route := $renderedRoutes }}
+          {{- include "plugin-br-pix-lerian.validateIngressPath" $route.path }}
           {{- $componentValues := index $ctx.Values $route.component }}
           {{- $serviceFullname := include "plugin-br-pix-lerian.componentFullname" (dict "context" $ctx "component" (default (kebabcase $route.component) $route.serviceName)) }}
           - path: {{ $route.path }}
@@ -547,9 +562,9 @@ Inputs (dict):
 {{- end -}}
 {{- end -}}
 annotations:
-  checksum/configmap: {{ include (print $ctx.Template.BasePath "/" $component "/configmap.yaml") $ctx | sha256sum }}
+  checksum/configmap: {{ (include (print $ctx.Template.BasePath "/" $component "/configmap.yaml") $ctx | fromYaml).data | toYaml | sha256sum }}
   {{- if not $extern }}
-  checksum/secret: {{ include (print $ctx.Template.BasePath "/" $component "/secrets.yaml") $ctx | sha256sum }}
+  checksum/secret: {{ (include (print $ctx.Template.BasePath "/" $component "/secrets.yaml") $ctx | fromYaml).stringData | toYaml | sha256sum }}
   {{- end }}
   {{- with $pod }}
   {{- toYaml . | nindent 2 }}
@@ -557,24 +572,32 @@ annotations:
 {{- end -}}
 
 {{/*
-Probe initialDelaySeconds, defaulted on key PRESENCE rather than truthiness.
+Health preset (lerian-common.health) for one component, read with fromYaml.
+The chart takes ONLY these keys from it: ports, env, startupProbe, livenessProbe,
+readinessProbe, terminationGracePeriodSeconds and servicePorts. Replicas,
+strategy, pdb and autoscaling stay the chart's own (deliberately not passed in).
+Grace = drain 15 + shutdown 30 + 10 = 55 for the go stack.
 
-`{{ $values.readinessProbe.initialDelaySeconds | default 10 }}` is wrong for
-this one knob: Go templates treat 0 as empty, so an operator who sets
-`initialDelaySeconds: 0` -- a legal value meaning "start probing immediately" --
-silently gets the chart default instead. `dig` keys off whether the key is
-present, so an explicit 0 survives. Same trap `_migrations.tpl` documents for
-its own knobs.
+The effective image tag (component tag, else Chart.appVersion) is handed to the
+preset so its minImage guard also covers a tag inherited from appVersion.
 
-Only initialDelaySeconds needs this. periodSeconds, timeoutSeconds,
-successThreshold and failureThreshold all have a Kubernetes minimum of 1, so 0
-is not a value the API server accepts there and `default` is harmless.
-
-Usage:
-  {{ include "plugin-br-pix-lerian.probeInitialDelay" (dict "probe" $values.readinessProbe "default" 10) }}
+Usage: include "plugin-br-pix-lerian.health" (dict "context" $ "component" $component "values" $values) | fromYaml
 */}}
-{{- define "plugin-br-pix-lerian.probeInitialDelay" -}}
-{{- dig "initialDelaySeconds" .default (.probe | default dict) -}}
+{{/* First stable Pix release that serves HEALTH_PORT; its pre-releases are refused. */}}
+{{- define "plugin-br-pix-lerian.minImage" -}}1.3.0{{- end -}}
+{{- define "plugin-br-pix-lerian.health" -}}
+{{- range $key := list "HEALTH_PORT" "SHUTDOWN_DRAIN_DELAY" "SHUTDOWN_TIMEOUT" -}}
+{{- if hasKey ($.values.extraEnvVars | default dict) $key -}}
+{{- fail (printf "plugin-br-pix-lerian: %s.extraEnvVars.%s is owned by the health preset" $.component $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $v := deepCopy .values -}}
+{{- $img := deepCopy ($v.image | default dict) -}}
+{{- $_ := set $img "tag" (default .context.Chart.AppVersion $img.tag) -}}
+{{- $_ := set $v "image" $img -}}
+{{- include "lerian-common.health" (dict
+      "name" (printf "plugin-br-pix-lerian-%s" .component) "component" $v "health" $v.health
+      "port" ($v.service).port "minImage" (include "plugin-br-pix-lerian.minImage" .context)) -}}
 {{- end -}}
 
 {{/*
@@ -638,4 +661,89 @@ global.serviceDiscovery (all optional): enabled, address, tls, tlsSkipVerify, wo
   {{- $lines = append $lines (printf "%s: %s" $k ($v | quote)) -}}
 {{- end -}}
 {{- join "\n" $lines -}}
+{{- end -}}
+
+{{/*
+plugin-br-pix-lerian.otelAllowInsecure.env — the ALLOW_INSECURE_OTEL container
+env entry. lib-observability refuses a plaintext exporter in a strict deployment
+environment (production / prod) unless ALLOW_INSECURE_OTEL carries a reason.
+
+nodeLocal=true: the chart itself injects HOST_IP from status.hostIP and points
+the app at "$(HOST_IP):4317" (plaintext, the pod's own node). The value is the
+modeled setting (lerian-common.otel.allowInsecure):
+  <component>.configmap.ALLOW_INSECURE_OTEL
+  > global.observability.allowInsecureOtel
+  > "node-local collector on the pod's own node"
+null is unset; "" / "false" is a refusal and is emitted as is.
+
+nodeLocal=false: the endpoint is not the chart's node-local hop (an operator
+endpoint, an operator-supplied HOST_IP, or telemetry off), so the default reason
+never applies; the modeled value reaches the app through the ConfigMap. The
+entry is emitted only when the model is set AND a Secret may carry
+ALLOW_INSECURE_OTEL: useExistingSecret (the chart cannot see it), or the key is
+present in <component>.secrets (any value, "" included, since secrets.yaml renders
+it). The Secret is imported after the ConfigMap and would beat the model, so an
+explicit env entry keeps "the model wins over the Secret".
+
+Legacy routes still stand, and then no entry is emitted (a duplicate env name
+breaks the apply):
+  - ALLOW_INSECURE_OTEL in <component>.extraEnvVars;
+  - ALLOW_INSECURE_OTEL in <component>.secrets (any non-null value the Secret
+    renders non-empty, a YAML false/0 included), while the model is unset.
+    With useExistingSecret the chart cannot see the Secret, so on the node-local
+    branch the entry is emitted and overrides a value there.
+
+Inputs (dict): context (root), values (the component block), configmap (its
+.configmap map, nil-safe), nodeLocal (bool).
+*/}}
+{{- define "plugin-br-pix-lerian.otelAllowInsecure.env" -}}
+{{- $values := .values | default dict -}}
+{{- $cm := .configmap | default dict -}}
+{{- $obs := (.context.Values.global | default dict).observability | default dict -}}
+{{- $modelSet := or (not (kindIs "invalid" (index $cm "ALLOW_INSECURE_OTEL"))) (not (kindIs "invalid" (index $obs "allowInsecureOtel"))) -}}
+{{- /* Match what <component>/secrets.yaml renders ({{ $value | quote }}): null
+   renders empty, a bool false renders "false", 0 renders "0". */ -}}
+{{- $secretVal := index ($values.secrets | default dict) "ALLOW_INSECURE_OTEL" -}}
+{{- $secretSet := and (not $values.useExistingSecret) (not (kindIs "invalid" $secretVal)) (ne (toString $secretVal) "") -}}
+{{- /* Off the node-local hop: could a Secret shadow the ConfigMap's modeled value? */ -}}
+{{- $secretMayCarry := or $values.useExistingSecret (hasKey ($values.secrets | default dict) "ALLOW_INSECURE_OTEL") -}}
+{{- $extra := hasKey ($values.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL" -}}
+{{- $emit := false -}}
+{{- if not $extra -}}
+{{- if .nodeLocal -}}
+{{- $emit = not (and $secretSet (not $modelSet)) -}}
+{{- else -}}
+{{- $emit = and $modelSet $secretMayCarry -}}
+{{- end -}}
+{{- end -}}
+{{- if $emit -}}
+- name: ALLOW_INSECURE_OTEL
+  value: {{ include "lerian-common.otel.allowInsecure" (dict "context" .context "configmap" $cm) | quote }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+plugin-br-pix-lerian.otelAllowInsecure.configmap — the ConfigMap line that carries
+global.observability.allowInsecureOtel to the app, so the env-wide setting also
+reaches it when the Deployment does NOT ship the node-local endpoint (an operator
+endpoint, or the collector off). With the node-local hop on, the Deployment's env
+entry carries the same value and wins.
+
+Renders only when global.observability.allowInsecureOtel is present and non-null,
+the component configmap does not carry a non-null ALLOW_INSECURE_OTEL (that one
+already reaches the ConfigMap through the pass-through), and the key is not in the
+component extraEnvVars (which renders it as env instead). Null tiers are unset;
+"" / "false" is a refusal and is rendered as is.
+
+Inputs (dict): context (root), values (the component block), configmap (its
+.configmap map, nil-safe).
+*/}}
+{{- define "plugin-br-pix-lerian.otelAllowInsecure.configmap" -}}
+{{- $values := .values | default dict -}}
+{{- $cm := .configmap | default dict -}}
+{{- $obs := (.context.Values.global | default dict).observability | default dict -}}
+{{- $global := index $obs "allowInsecureOtel" -}}
+{{- if and (not (kindIs "invalid" $global)) (kindIs "invalid" (index $cm "ALLOW_INSECURE_OTEL")) (not (hasKey ($values.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL")) -}}
+ALLOW_INSECURE_OTEL: {{ $global | toString | quote }}
+{{- end -}}
 {{- end -}}

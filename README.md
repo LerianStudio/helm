@@ -24,7 +24,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `10.3.2` | 4.5.0-beta.94 | 3.8.4 |
+| `11.5.0` | 4.6.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -37,7 +37,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Auth Version | Identity Version | Caradhras Version |
 | :---: | :---: | :---: | :---: |
-| `10.5.1` | 3.17.0 | 3.17.0 | 1.8.6 |
+| `11.2.4` | 3.19.0 | 3.19.0 | 2.1.0 |
 -----------------
 
 ### Plugin Fees Helm Chart
@@ -50,7 +50,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Fees Version | UI Version |
 | :---: | :---: | :---: |
-| `9.0.2` | 3.4.0 | `3.0.0` |
+| `9.0.3` | 3.4.0 | `3.0.0` |
 
 -----------------
 
@@ -64,7 +64,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `5.3.1` | 4.8.0 | 4.8.0 |
+| `5.4.7` | 4.13.0 | 4.13.0 |
 -----------------
 
 ### Plugin BR Bank Transfer 
@@ -77,7 +77,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | bankTransfer Version |
 | :---: | :---: |
-| `3.0.5` | 3.5.0 |
+| `3.4.1` | 3.9.0 |
 -----------------
 
 
@@ -95,7 +95,7 @@ component that changed, so their tags may legitimately differ.
 
 | Chart Version | API Version | Worker Version |
 | :---: | :---: | :---: |
-| `0.6.2` | 1.6.1 | 1.6.1 |
+| `0.9.1` | 1.8.0 | 1.8.0 |
 -----------------
 
 ### BR JD Courier
@@ -121,7 +121,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.0.4` | 1.1.0 |
+| `2.3.0` | 1.6.0 |
 -----------------
 
 ### Plugin BR Pix Indirect BTG
@@ -134,7 +134,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Pix Version | Inbound Version | Outbound Version | Reconciliation Version | Schedule Version |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| `5.3.2` | 1.14.0 | 1.14.0 | 1.14.0 | 1.14.0 | 1.14.0 |
+| `5.7.0` | 1.15.0 | 1.15.0 | 1.15.0 | 1.15.0 | 1.15.0 |
 
 -----------------
 
@@ -146,7 +146,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.2.1` | 1.2.0 |
+| `2.9.0` | 1.7.0 |
 -----------------
 
 ### Fetcher
@@ -157,10 +157,12 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `4.1.2` | 4.1.0 | 4.1.0 |
+| `4.2.1` | 4.1.0 | 4.1.0 |
 -----------------
 
 ### Tracer
+
+> **Deprecated.** Enable Tracer in the `midaz` chart (`tracer.enabled: true`) instead. This chart receives no further Tracer image versions.
 
 For more details, check out the [official documentation](https://docs.lerian.studio/en/products/tracer/what-is-tracer).
 
@@ -183,7 +185,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Alloy Version |
 | :---: | :---: |
-| `2.0.7` | 1.18.1 |
+| `2.0.10` | 1.18.1 |
 -----------------
 
 ### Otel Collector Lerian
@@ -212,7 +214,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.1` | 3.0.0 |
+| `4.5.7` | 3.8.0 |
 -----------------
 
 ### Plugin BC Correios
@@ -223,7 +225,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.0` | 1.0.0 |
+| `4.0.3` | 1.1.0 |
 
 -----------------
 
@@ -235,7 +237,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `1.0.1` | 1.1.0 |
+| `1.2.0` | 1.2.0-beta.6 |
 -----------------
 
 ### BR SISBAJUD
@@ -246,7 +248,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.4.4` | 1.1.0 | 1.1.0 |
+| `1.6.0` | 1.1.0 | 1.1.0 |
 | `1.1.0` | `1.0.0-beta.109` | `1.0.0-beta.109` |
 -----------------
 
@@ -260,7 +262,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Sisbajud Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.2.0` | 1.1.0 | 1.1.0 |
+| `1.6.1` | 1.5.0 | 1.4.0 |
 -----------------
 
 ### Plugin BR TED Lerian
@@ -273,7 +275,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `1.1.3` | 1.0.0-beta.64 |
+| `1.3.0` | 1.0.0-beta.86 |
 -----------------
 
 ### BR STA
@@ -286,7 +288,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version | Migrations Version |
 | :---: | :---: | :---: | :---: |
-| `1.0.5` | 1.0.0 | 1.0.0 | 1.0.0 |
+| `1.0.11` | 1.4.2 | 1.4.2 | 1.4.2 |
 -----------------
 
 ### Agent
@@ -299,7 +301,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Agent Version |
 | :---: | :---: |
-| `1.0.4` | 1.0.2 |
+| `1.1.1` | 3.36.0 |
 -----------------
 
 ### Streaming Hub
@@ -312,7 +314,33 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.0.4` | 3.1.0 |
+| `2.2.1` | 3.4.0 |
+-----------------
+
+### Matcher
+
+Reconciliation of a ledger against banks, PSPs and ERPs.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/matcher).
+
+#### Application Version Mapping
+
+| Chart Version | App Version |
+| :---: | :---: |
+| `4.0.0` | 6.1.0 |
+-----------------
+
+### Flowker
+
+Workflow orchestration platform for financial validation.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/flowker).
+
+#### Application Version Mapping
+
+| Chart Version | App Version |
+| :---: | :---: |
+| `4.0.0` | 1.7.0 |
 -----------------
 
 ### Lerian Common (Library)
@@ -325,7 +353,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version |
 | :---: |
-| `2.6.1` |
+| `2.7.0` |
 -----------------
 
 ### System Facts
@@ -336,7 +364,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | System-Facts Version |
 | :---: | :---: |
-| `1.1.3` | 1.1.0 |
+| `1.3.2` | 1.2.0-beta.4 |
 -----------------
 
 ### Lerian Consul

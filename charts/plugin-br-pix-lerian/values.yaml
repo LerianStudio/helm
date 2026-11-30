@@ -31,11 +31,9 @@
 # Override the chart name in resource names
 nameOverride: ""
 fullnameOverride: ""
-
 # Override the namespace where resources are created. Defaults to
 # .Release.Namespace (the -n flag passed to helm install).
 namespaceOverride: ""
-
 # =============================================================================
 # GLOBAL DEFAULTS — applied to all components unless overridden in their block
 # =============================================================================
@@ -43,7 +41,6 @@ global:
   # -- Image pull secrets propagated to every component when the component's
   # own `imagePullSecrets` list is empty.
   imagePullSecrets: []
-
   # ---------------------------------------------------------------------------
   # Shared dependency-connection contracts (lerian-common masks read these).
   # A component's own configmap.<KEY> wins; a per-component dedicated block
@@ -60,9 +57,13 @@ global:
   datastores: {}
   # -- Observability (OTel collector) shared by ALL components: enabled / otlpEndpoint
   #    / deploymentEnvironment -> ENABLE_TELEMETRY / OTEL_EXPORTER_OTLP_ENDPOINT /
-  #    OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT. Example:
+  #    OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT; allowInsecureOtel -> ALLOW_INSECURE_OTEL on
+  #    the plaintext node-local hop (see the README). Example:
   #    observability: { enabled: true, otlpEndpoint: "otel-collector:4317" }
   observability: {}
+  # example ↓ (uncomment & fill; comments render nothing = default stays empty):
+  #   enabled: true
+  #   allowInsecureOtel: "node-local collector on the pod's own node"
   # -- Auth (plugin-access-manager) shared by ALL components -> PLUGIN_AUTH_ENABLED +
   #    PLUGIN_AUTH_HOST. Example: auth: { enabled: true, host: "http://plugin-access-manager-auth:4000" }
   auth: {}
@@ -85,7 +86,6 @@ global:
   #    serviceDiscovery: { enabled: true, address: "consul-server.consul:8500",
   #      tls: false, tlsSkipVerify: false, workload: "my-env" }
   serviceDiscovery: {}
-
   # ---------------------------------------------------------------------------
   # External PostgreSQL bootstrap
   # ---------------------------------------------------------------------------
@@ -129,16 +129,32 @@ global:
     # -- Postgres admin credentials (used to create role+databases)
     postgresAdminLogin:
       useExistingSecret:
-        name: ""   # PRODUCTION: set this, leave password empty
+        name: "" # PRODUCTION: set this, leave password empty
       username: "postgres"
-      password: ""   # required when useExistingSecret.name is empty
+      password: "" # required when useExistingSecret.name is empty
     # -- Application credentials for the role created by the bootstrap Job
     pixLerianCredentials:
       useExistingSecret:
-        name: ""   # PRODUCTION: set this, leave password empty
+        name: "" # PRODUCTION: set this, leave password empty
       username: "pixswitch"
       password: ""
-
+# -- Antifraud partner settings shared by the SPI workloads. Leave allowedPrivateHosts
+# empty on Lerian Cloud; Lerian Cloud sets secretsBackend to aws through GitOps.
+# A component's own configmap.<KEY> wins over this block.
+antifraud:
+  # -- ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: comma-separated private hosts the partner
+  # route may target. Sent to spi (checks it on every call) and spiSystemplane
+  # (checks it when a route is written) so the two never disagree. Empty renders nothing.
+  allowedPrivateHosts: ""
+  # -- ANTIFRAUD_PARTNER_HOSTS: comma-separated hosts (or host:port) a route's endpoint
+  # and feedbackEndpoint may target. Sent to spi and spiSystemplane. Empty approves none.
+  partnerHosts: ""
+  # -- ANTIFRAUD_PARTNER_TOKEN_URLS: comma-separated absolute token URLs, matched exactly.
+  # Sent to spi and spiSystemplane. Empty approves none.
+  partnerTokenUrls: ""
+  # -- ANTIFRAUD_SECRETS_BACKEND: "aws" or "vault". Sent to spi only, the one process
+  # that reads the credential. Empty renders nothing and every enabled flow denies.
+  secretsBackend: ""
 # Port allocation: 4111 and 4112 are intentionally unused. Allocate new
 # components from 4118 upward rather than filling the gap.
 # =============================================================================
@@ -156,23 +172,19 @@ spi:
   description: "PIX SPI (Single Person Interface)"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     # Defaults to the per-component image published from
     # apps/<path>/Dockerfile by the plugin-br-pix-lerian build pipeline.
     # Override only when pinning to a different registry or fork.
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-spi-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -185,24 +197,20 @@ spi:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: true
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4101
-
   resources:
     limits:
       cpu: 500m
@@ -210,28 +218,25 @@ spi:
     requests:
       cpu: 100m
       memory: 128Mi
-
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 3
     targetCPUUtilizationPercentage: 80
     targetMemoryUtilizationPercentage: 80
-
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
-  readinessProbe:
-    path: "/spi/readyz"
-  livenessProbe:
-    path: "/spi/health"
-
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- Dedicated datastore connections for this component (override
   #    global.datastores.*). postgres: {host,user,name,port,ssl,replica*};
   #    redis: {host,port,user,db,tls}.
@@ -241,6 +246,15 @@ spi:
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -263,9 +277,7 @@ spi:
     SYSTEMPLANE_POSTGRES_DSN: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
   # -- golang-migrate Job that applies SQL migrations from the component's
   # /migrations directory against the database referenced by DATABASE_URL.
   # The migrate binary ships in the same image; the chart renders a Job
@@ -277,31 +289,25 @@ spi:
     migrationsPath: /migrations
     ttlSecondsAfterFinished: 300
     backoffLimit: 3
-
 # -----------------------------------------------------------------------------
 # spi/systemplane/api — runtime config plane for SPI
 # -----------------------------------------------------------------------------
-
 spiSystemplane:
   enabled: true
   name: "spi-systemplane"
   description: "Runtime config plane for SPI"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-spi-systemplane-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -314,51 +320,54 @@ spiSystemplane:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: false
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4102
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 1
-
-  readinessProbe:
-    path: "/spi/readyz"
-  livenessProbe:
-    path: "/spi/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- App configuration. PRODUCTIZED: every default now lives in
   #    templates/spi-systemplane/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -376,32 +385,26 @@ spiSystemplane:
     SYSTEMPLANE_SECRET_MASTER_KEY: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 # -----------------------------------------------------------------------------
 # adapter-provider-mock/api — BTG provider mock (DO NOT enable in production)
 # -----------------------------------------------------------------------------
 adapterProviderMock:
-  enabled: false   # safety default — explicitly enable in dev/staging values
+  enabled: false # safety default — explicitly enable in dev/staging values
   name: "adapter-provider-mock"
   description: "BTG provider mock"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-provider-mock-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -414,54 +417,56 @@ adapterProviderMock:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: false
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4103
-
   ingress:
     enabled: false
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 1
-
-  readinessProbe:
-    path: "/provider-mock/readyz"
-  livenessProbe:
-    path: "/provider-mock/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- App configuration. PRODUCTIZED: every default now lives in
   #    templates/adapter-provider-mock/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -473,9 +478,7 @@ adapterProviderMock:
     PROVIDER_CLIENT_SECRET: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 # -----------------------------------------------------------------------------
 # dict/hub/api — DICT hub (Postgres + Valkey)
 # -----------------------------------------------------------------------------
@@ -485,20 +488,16 @@ dictHub:
   description: "DICT hub (key directory operations)"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-hub-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -511,46 +510,40 @@ dictHub:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: true
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4104
-
   resources:
-    limits: { cpu: 500m, memory: 512Mi }
-    requests: { cpu: 100m, memory: 128Mi }
-
+    limits: {cpu: 500m, memory: 512Mi}
+    requests: {cpu: 100m, memory: 128Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 3
-
-  readinessProbe:
-    path: "/dict-hub/readyz"
-  livenessProbe:
-    path: "/dict-hub/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- Dedicated datastore connections for this component (override
   #    global.datastores.*). postgres: {host,user,name,port,ssl,replica*};
   #    redis: {host,port,user,db,tls}.
@@ -560,6 +553,15 @@ dictHub:
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -579,9 +581,7 @@ dictHub:
     SYSTEMPLANE_POSTGRES_DSN: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
   # -- golang-migrate Job that applies SQL migrations from the component's
   # /migrations directory against the database referenced by DATABASE_URL.
   # The migrate binary ships in the same image; the chart renders a Job
@@ -593,11 +593,9 @@ dictHub:
     migrationsPath: /migrations
     ttlSecondsAfterFinished: 300
     backoffLimit: 3
-
 # -----------------------------------------------------------------------------
 # dict/hub/vsync — DICT verification sync worker (background, no ingress)
 # -----------------------------------------------------------------------------
-
 dictHubVsync:
   # -- Ships DISABLED. The worker is a RabbitMQ queue consumer and cannot do
   # anything without secrets.RABBITMQ_URI, which has no safe default; shipping
@@ -610,20 +608,16 @@ dictHubVsync:
   description: "DICT verification sync worker"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-hub-vsync"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -636,46 +630,38 @@ dictHubVsync:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: false
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4105
-
   resources:
-    limits: { cpu: 500m, memory: 512Mi }
-    requests: { cpu: 100m, memory: 128Mi }
-
+    limits: {cpu: 500m, memory: 512Mi}
+    requests: {cpu: 100m, memory: 128Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
-    maxReplicas: 1   # vsync is a singleton worker
-
-  readinessProbe:
-    path: "/readyz"
-  livenessProbe:
-    path: "/health"
+    maxReplicas: 1 # vsync is a singleton worker
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099, 15 s drain,
+  # 30 s shutdown, grace 55. Owned by the preset.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- Dedicated datastore connections for this component (override
   #    global.datastores.*). postgres: {host,user,name,port,ssl,replica*};
   #    redis: {host,port,user,db,tls}.
@@ -684,7 +670,18 @@ dictHubVsync:
   #    templates/dict-hub-vsync/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
+  #    VSYNC_GATE_TTL_SEC has no chart default. When unset, VSync uses the
+  #    application default of 57600 seconds.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -699,9 +696,7 @@ dictHubVsync:
     SYSTEMPLANE_POSTGRES_DSN: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 # -----------------------------------------------------------------------------
 # dict/proxy/api — DICT proxy to BCB (BaseConfig only)
 # -----------------------------------------------------------------------------
@@ -716,20 +711,16 @@ dictProxy:
   description: "DICT proxy to BCB"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-proxy-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -742,51 +733,54 @@ dictProxy:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: true
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4106
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 3
-
-  readinessProbe:
-    path: "/dict-proxy/readyz"
-  livenessProbe:
-    path: "/dict-proxy/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- App configuration. PRODUCTIZED: every default now lives in
   #    templates/dict-proxy/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -796,9 +790,7 @@ dictProxy:
     LICENSE_KEY: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 # -----------------------------------------------------------------------------
 # dict/systemplane/api — runtime config plane for DICT
 # -----------------------------------------------------------------------------
@@ -808,20 +800,16 @@ dictSystemplane:
   description: "Runtime config plane for DICT"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-systemplane-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -834,51 +822,54 @@ dictSystemplane:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: false
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4107
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 1
-
-  readinessProbe:
-    path: "/dict/readyz"
-  livenessProbe:
-    path: "/dict/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- App configuration. PRODUCTIZED: every default now lives in
   #    templates/dict-systemplane/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -894,9 +885,7 @@ dictSystemplane:
     SYSTEMPLANE_SECRET_MASTER_KEY: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 # -----------------------------------------------------------------------------
 # cob/hub/api — COB hub (Postgres)
 # -----------------------------------------------------------------------------
@@ -906,20 +895,16 @@ cobHub:
   description: "COB hub (BR Code / charge operations)"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-hub-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -932,46 +917,40 @@ cobHub:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: true
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4108
-
   resources:
-    limits: { cpu: 500m, memory: 512Mi }
-    requests: { cpu: 100m, memory: 128Mi }
-
+    limits: {cpu: 500m, memory: 512Mi}
+    requests: {cpu: 100m, memory: 128Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 3
-
-  readinessProbe:
-    path: "/cob-hub/readyz"
-  livenessProbe:
-    path: "/cob-hub/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- Dedicated datastore connections for this component (override
   #    global.datastores.*). postgres: {host,user,name,port,ssl,replica*};
   #    redis: {host,port,user,db,tls}.
@@ -981,6 +960,15 @@ cobHub:
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -998,9 +986,7 @@ cobHub:
     SYSTEMPLANE_POSTGRES_DSN: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
   # -- golang-migrate Job that applies SQL migrations from the component's
   # /migrations directory against the database referenced by DATABASE_URL.
   # The migrate binary ships in the same image; the chart renders a Job
@@ -1012,11 +998,9 @@ cobHub:
     migrationsPath: /migrations
     ttlSecondsAfterFinished: 300
     backoffLimit: 3
-
 # -----------------------------------------------------------------------------
 # cob/proxy/api — COB proxy to BCB (BaseConfig only)
 # -----------------------------------------------------------------------------
-
 cobProxy:
   # -- Ships DISABLED. The proxy tier is structural only in this release: it serves
   # health, readyz and an OpenAPI document with no operations, and answers 404 to
@@ -1028,20 +1012,16 @@ cobProxy:
   description: "COB proxy to BCB"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-proxy-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -1054,51 +1034,54 @@ cobProxy:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: true
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4109
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 3
-
-  readinessProbe:
-    path: "/cob-proxy/readyz"
-  livenessProbe:
-    path: "/cob-proxy/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- App configuration. PRODUCTIZED: every default now lives in
   #    templates/cob-proxy/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -1108,9 +1091,7 @@ cobProxy:
     LICENSE_KEY: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 # -----------------------------------------------------------------------------
 # cob/systemplane/api — runtime config plane for COB
 # -----------------------------------------------------------------------------
@@ -1120,20 +1101,16 @@ cobSystemplane:
   description: "Runtime config plane for COB"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-systemplane-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -1146,51 +1123,54 @@ cobSystemplane:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: false
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4110
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 1
-
-  readinessProbe:
-    path: "/cob/readyz"
-  livenessProbe:
-    path: "/cob/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- App configuration. PRODUCTIZED: every default now lives in
   #    templates/cob-systemplane/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -1205,9 +1185,7 @@ cobSystemplane:
     SYSTEMPLANE_SECRET_MASTER_KEY: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 # =============================================================================
 # OPTIONAL DEPENDENCIES (subcharts) — all disabled by default
 #
@@ -1274,7 +1252,6 @@ cobSystemplane:
 # NO path rewriting is performed at the ingress — apps own their /<component>
 # path namespace (e.g. SPI's router registers /spi/health, /spi/keys/lookup).
 # =============================================================================
-
 appsIngress:
   enabled: false
   className: "nginx"
@@ -1333,8 +1310,8 @@ appsIngress:
     # notification-outbox reprocess endpoint, and the streaming manifest, which
     # the app mounts at {prefix}/v1/streaming/manifest.
     #
-    # /pixauto/readyz is kept as an Exact route because the gethomepage.dev/href
-    # dashboard annotation targets it. Exact, so it cannot widen into a prefix.
+    # /pixauto/health: Exact liveness route on the main port; readiness is on 8099,
+    # which no Ingress routes to.
     #
     # /pixauto/internal/v1/* is deliberately absent and must stay absent.
     # templates/ingress-apps.yaml fails the render if a route reintroduces it.
@@ -1342,34 +1319,29 @@ appsIngress:
       pathType: Prefix
       component: pixauto
       serviceName: pixauto
-    - path: /pixauto/readyz
+    - path: /pixauto/health
       pathType: Exact
       component: pixauto
       serviceName: pixauto
-
 # -----------------------------------------------------------------------------
 # adapter-lerian (api) — Lerian provider adapter HTTP entry (br-sfn)
 # -----------------------------------------------------------------------------
 adapterLerian:
-  enabled: false   # safety default — explicitly enable in dev/staging values
+  enabled: false # safety default — explicitly enable in dev/staging values
   name: "adapter-lerian"
   description: "Lerian provider adapter (API)"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-lerian-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -1382,49 +1354,42 @@ adapterLerian:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: false
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4113
-
   ingress:
     enabled: false
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 1
-
-  readinessProbe:
-    path: "/lerian/readyz"
-  livenessProbe:
-    path: "/lerian/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- Dedicated datastore connections for this component (override
   #    global.datastores.*). postgres: {host,user,name,port,ssl,replica*};
   #    redis: {host,port,user,db,tls}.
@@ -1434,6 +1399,15 @@ adapterLerian:
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -1448,9 +1422,7 @@ adapterLerian:
     SYSTEMPLANE_POSTGRES_DSN: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
   # -- golang-migrate Job that applies SQL migrations from the component's
   # /migrations directory against the database referenced by DATABASE_URL.
   # Runs as a Helm hook on pre-install + pre-upgrade.
@@ -1459,30 +1431,25 @@ adapterLerian:
     migrationsPath: /migrations
     ttlSecondsAfterFinished: 300
     backoffLimit: 3
-
 # -----------------------------------------------------------------------------
 # adapter-lerian (systemplane) — runtime config plane for adapter-lerian
 # -----------------------------------------------------------------------------
 adapterLerianSystemplane:
-  enabled: false   # safety default — explicitly enable in dev/staging values
+  enabled: false # safety default — explicitly enable in dev/staging values
   name: "adapter-lerian-systemplane"
   description: "Runtime config plane for adapter-lerian"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-lerian-systemplane-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -1495,51 +1462,54 @@ adapterLerianSystemplane:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: false
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4115
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 1
-
-  readinessProbe:
-    path: "/lerian/readyz"
-  livenessProbe:
-    path: "/lerian/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- App configuration. PRODUCTIZED: every default now lives in
   #    templates/adapter-lerian-systemplane/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -1557,9 +1527,7 @@ adapterLerianSystemplane:
     WEBHOOK_INGRESS_SECRET: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 # -----------------------------------------------------------------------------
 # pixauto/api — Pix Automático payer side (recurrence authorization)
 #
@@ -1578,20 +1546,16 @@ pixauto:
   description: "Pix Automático payer API"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-pixauto-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -1604,24 +1568,20 @@ pixauto:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: true
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4116
-
   resources:
     limits:
       cpu: 500m
@@ -1629,28 +1589,25 @@ pixauto:
     requests:
       cpu: 100m
       memory: 128Mi
-
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 3
     targetCPUUtilizationPercentage: 80
     targetMemoryUtilizationPercentage: 80
-
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
-  readinessProbe:
-    path: "/pixauto/readyz"
-  livenessProbe:
-    path: "/pixauto/health"
-
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- Dedicated datastore connections for this component (override
   #    global.datastores.*). postgres: {host,user,name,port,ssl,replica*};
   #    redis: {host,port,user,db,tls}.
@@ -1660,6 +1617,15 @@ pixauto:
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -1685,9 +1651,7 @@ pixauto:
     SYSTEMPLANE_POSTGRES_DSN: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
   # -- golang-migrate Job that applies SQL migrations from the component's
   # /migrations directory against the database referenced by DATABASE_URL.
   # The migrate binary ships in the same image; the chart renders a Job with
@@ -1701,7 +1665,6 @@ pixauto:
     migrationsPath: /migrations
     ttlSecondsAfterFinished: 300
     backoffLimit: 3
-
 # -----------------------------------------------------------------------------
 # pixauto/systemplane/api — runtime config plane for Pix Automático
 #
@@ -1718,20 +1681,16 @@ pixautoSystemplane:
   description: "Runtime config plane for Pix Automático"
   replicaCount: 1
   revisionHistoryLimit: 10
-
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-pixauto-systemplane-api"
     pullPolicy: ""
-    tag: ""
-
+    tag: "1.6.0"
   imagePullSecrets: []
-
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
   command: []
   # -- Container args
   args: []
-
   podAnnotations: {}
   podSecurityContext: {}
   securityContext:
@@ -1744,51 +1703,54 @@ pixautoSystemplane:
     allowPrivilegeEscalation: false
     seccompProfile:
       type: RuntimeDefault
-
   pdb:
     enabled: false
     # Set EXACTLY ONE of minAvailable / maxUnavailable (0 is honoured; an
     # explicit null unsets a key). Setting both fails the render.
     # minAvailable: 1
     maxUnavailable: 1
-
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 1
-
   service:
     type: ClusterIP
     port: 4117
-
   resources:
-    limits: { cpu: 200m, memory: 256Mi }
-    requests: { cpu: 50m, memory: 64Mi }
-
+    limits: {cpu: 200m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 64Mi}
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 1
-
-  readinessProbe:
-    path: "/pixauto/readyz"
-  livenessProbe:
-    path: "/pixauto/health"
+  # -- Health preset (lerian-common.health): probes on HEALTH_PORT 8099 (/health,
+  # /readyz), drain 15s, shutdown 30s, grace 55s. Owned by the preset; the render
+  # refuses livenessProbe, readinessProbe, terminationGracePeriodSeconds and
+  # HEALTH_PORT / SHUTDOWN_* keys set here.
+  health:
+    stack: go
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
   serviceAccount:
     create: true
     annotations: {}
     name: ""
-
   # -- App configuration. PRODUCTIZED: every default now lives in
   #    templates/pixauto-systemplane/configmap.yaml as `$cm.<KEY> | default "<value>"`.
   #    Set a KEY here ONLY to override a default; un-enumerated keys pass
   #    through too. Credentials are NOT configmap -- see `secrets` below.
   configmap: {}
+  # ALLOW_INSECURE_OTEL — with telemetry on and no endpoint set, the Deployment
+  # ships to the node-local collector at $(HOST_IP):4317 in plaintext, which
+  # lib-observability refuses in production unless ALLOW_INSECURE_OTEL carries a
+  # reason. The chart sets it on the container: configmap.ALLOW_INSECURE_OTEL,
+  # else global.observability.allowInsecureOtel, else "node-local collector on
+  # the pod's own node". "" or "false" refuses (the app then will not boot on the
+  # node-local hop in production); null is unset. See the README.
+  # configmap:
+  #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
   # -- Credentials (never rendered in the ConfigMap). Provide via a
   #    protected values source or useExistingSecret. DATABASE_URL is a
   #    composed URI consumed by the migration Job (and parsed by the
@@ -1802,9 +1764,7 @@ pixautoSystemplane:
     SYSTEMPLANE_SECRET_MASTER_KEY: ""
   useExistingSecret: false
   existingSecretName: ""
-
   extraEnvVars: {}
-
 systemplaneIngress:
   enabled: false
   className: "nginx"
@@ -1832,7 +1792,6 @@ systemplaneIngress:
       pathType: Prefix
       component: adapterLerianSystemplane
       serviceName: adapter-lerian-systemplane
-
 # -----------------------------------------------------------------------------
 # Providers Ingress — outbound-provider adapters (provider mock, BACEN, JD, ...).
 #
@@ -1861,17 +1820,16 @@ providersIngress:
       pathType: Prefix
       component: adapterLerian
       serviceName: adapter-lerian
-    # Reserved for future components — uncomment when the bacen/jd
-    # adapter components ship in the chart:
-    # - path: /bacen
-    #   pathType: Prefix
-    #   component: bacenAdapter
-    #   serviceName: bacen-adapter
-    # - path: /jd
-    #   pathType: Prefix
-    #   component: jdAdapter
-    #   serviceName: jd-adapter
-
+      # Reserved for future components — uncomment when the bacen/jd
+      # adapter components ship in the chart:
+      # - path: /bacen
+      #   pathType: Prefix
+      #   component: bacenAdapter
+      #   serviceName: bacen-adapter
+      # - path: /jd
+      #   pathType: Prefix
+      #   component: jdAdapter
+      #   serviceName: jd-adapter
 postgresql:
   enabled: false
   global:
@@ -1889,7 +1847,6 @@ postgresql:
     username: "pixswitch"
     password: ""
     database: "postgres"
-
 # Valkey (Bitnami chart, OCI registry)
 # Used by spi, dict-hub, dict-hub-vsync, cob-hub, pixauto and adapter-lerian
 # through the discrete REDIS_* keys (optional — caching; required by
@@ -1909,13 +1866,11 @@ valkey:
   auth:
     enabled: true
     password: ""
-
 # RabbitMQ (groundhog2k chart — same as plugin-br-bank-transfer / matcher)
 # Used only by dict-hub-vsync for RABBITMQ_URI.
 # Chosen path: EXTERNAL broker with a CA-signed TLS cert (trusted by the system
 # trust store) on amqps://:5671. The in-cluster subchart would present a
-# self-signed cert that lib-commons rejects, so it stays disabled — the anacleto
-# chaos/fuzzing overlays also migrate off the embedded broker to external.
+# self-signed cert that lib-commons rejects, so it stays disabled.
 rabbitmq:
   enabled: false
   image:
@@ -1948,10 +1903,9 @@ rabbitmq:
     password:
       value: ""
     erlangCookie:
-      value: ""                  # MUST be set when enabled=true
-                                 # (groundhog2k chart requires it; generate
-                                 #  with `openssl rand -base64 32`)
-
+      value: "" # MUST be set when enabled=true
+      # (groundhog2k chart requires it; generate
+      #  with `openssl rand -base64 32`)
 # OpenTelemetry Collector (Lerian)
 # Optional in-cluster collector. Disabled by default — set per-component
 # OTEL_EXPORTER_OTLP_ENDPOINT to an external collector for production.

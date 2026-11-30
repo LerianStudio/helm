@@ -1,10 +1,157 @@
 # Plugin-br-payments Changelog
 
-## [2.2.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.2.1)
+## [2.9.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.9.0)
+
+⚠️ Breaking changes / action required:
+- plugin-br-payments is updated to `1.7.0` and introduces new environment variables that may require configuration. Before upgrading, review your deployment configuration and set any new variables your environment needs. (#3364, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.8.0...plugin-br-payments-v2.9.0)
+
+---
+
+## [2.8.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.8.0)
+
+✨ Features:
+- The plugin now renders the source keys of its accounting routes. (#3337, @arthurkz)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.7.2...plugin-br-payments-v2.8.0)
+
+---
+
+## [2.7.2](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.7.2)
+
+Fixes:
+- Update `plugin-br-payments` to `@1.6.0`. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.7.1...plugin-br-payments-v2.7.2)
+
+---
+
+## [2.7.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.7.1)
+
+Fixes:
+- Update `plugin-br-payments` to `@1.5.1`. (@lerian-studio)
+
+Improvements:
+- Add Helm upgrade guide for `plugin-br-payments` `v2.3.0`. (@victorlazari)
+- Document sandbox simulation under `ENV_NAME=production` in `plugin-br-payments`. (@arthurkz)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.7.0...plugin-br-payments-v2.7.1)
+
+---
+
+## [2.7.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.7.0)
+
+Features:
+
+- Wire the `plugin-br-payments` `1.5.0` environment variables into the chart. (@guimoreirar)
+- Update `plugin-br-payments` to `1.5.0` with new environment variables. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.6.0...plugin-br-payments-v2.7.0)
+
+---
+
+## [2.6.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.6.0)
+
+Features:
+- Accept the sandbox `fakebtg` admin key in `plugin-br-payments`. (@arthurkz)
+
+Improvements:
+- Add a Helm upgrade guide for `plugin-br-payments` `v2.5.1`. (@victorlazari)
+- Clarify the upgrade process for `plugin-br-payments` `2.5.1`. (@victorlazari)
+- Add a Helm upgrade guide for `plugin-br-payments` `v2.5.0`. (@victorlazari)
+- Add a Helm upgrade guide for `plugin-br-payments` `v2.3.1`. (@victorlazari)
+- Add TLS cutover recovery steps. (@victorlazari)
+- Clarify the TLS contract for `plugin-br-payments`. (@victorlazari)
+
+Fixes:
+- Correct the payments upgrade guidance. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.5.1...plugin-br-payments-v2.6.0)
+
+---
+
+## [2.5.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.5.1)
+
+Features:
+- Updated `plugin-br-payments` to `@1.4.0`. (@bedatty, @lerian-studio)
+
+Improvements:
+- Added a Helm upgrade guide for `plugin-br-payments` `v2.4.0`. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.5.0...plugin-br-payments-v2.5.1)
+
+---
+
+## [2.5.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.5.0)
+
+Features:
+- Accept sandbox simulation keys in `plugin-br-payments`. (@arthurkz)
+
+Fixes:
+- Render `TRUSTED_PROXIES` and HTTP timeouts for `plugin-br-payments`. (@MarcoBuarque)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.4.0...plugin-br-payments-v2.5.0)
+
+---
+
+## [2.4.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.4.0)
+
+Features:
+
+- Update `plugin-br-payments` to `1.3.0`, introducing new environment variables. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.3.1...plugin-br-payments-v2.4.0)
+
+---
+
+## [2.3.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.3.1)
+
+Fixes:
+- Removed the main-listener native TLS keys from `plugin-br-payments`. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.3.0...plugin-br-payments-v2.3.1)
+
+---
+
+## [2.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.3.0)
+
+Features:
+- Added a license file mount and migrator key to `plugin-br-payments`. (@fredcamaral)
+
+Fixes:
+- Projected only the license key in the license file volume for `plugin-br-payments`. (@fredcamaral)
+
+Improvements:
+- Added the `plugin-br-payments` `2.2.2` upgrade guide. (@fredcamaral)
+- Marked the release and namespace as examples in the `2.2.2` guide for `plugin-br-payments`. (@fredcamaral)
+- Stated the `REQUEST_TIMEOUT_SEC` floor in the `2.2.2` guide for `plugin-br-payments`. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.2.2...plugin-br-payments-v2.3.0)
+
+---
+
+## [2.2.2](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.2.2)
 
 Fixes:
 
-- Use stable payments `1.2.0` in charts. (@fredcamaral)
+- Keep control-plane guard on API pods and trim comments to ensure proper functionality. (@fredcamaral)
+- Align starter overlay, schema, and pod labels for consistency. (@fredcamaral)
+
+Improvements:
+
+- Fix secret commands in the `plugin-br-payments` `1.1.2` documentation to ensure accuracy. (@fredcamaral)
+- Correct the upgrade guide for `plugin-br-payments` `1.1.2` to provide clear instructions. (@fredcamaral)
+- Add verified upgrade guides for versions `1.1.3` to `2.2.1` to assist users in transitioning between versions. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.2.1...plugin-br-payments-v2.2.2)
+
+---
+
+## [2.2.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.2.1)
+
+Fixes:
+- Updated charts to use stable payments `1.2.0`. (@fredcamaral)
 
 [Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.2.0...plugin-br-payments-v2.2.1)
 

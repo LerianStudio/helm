@@ -3,7 +3,7 @@
 ## Chart Contract
 
 - Chart type: `single-service`
-- Required secrets: `app.secrets.LICENSE_KEY` in every environment; `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `INTERNAL_API_KEY`, `CREDENTIAL_ENCRYPTION_KEY` and `BTG_WEBHOOK_HMAC_SECRET` (at least 32 characters) for the default production worker-enabled render; `CONSULT_AUDIT_HMAC_KEY` wherever the API is served (`SERVICE_TYPE` `both`, the default, or `api`); and `PLUGIN_AUTH_CLIENT_ID` / `PLUGIN_AUTH_CLIENT_SECRET` in single-tenant while `MIDAZ_AUTH_ENABLED` is `"true"` (the default). The `PROVIDER_CLIENT_*` pair is required in **single-tenant only**; in multi-tenant it is resolved per tenant and must be left empty. With the bundled PostgreSQL subchart the database password is auto-generated and read via `secretKeyRef` — only supply `POSTGRES_PASSWORD` for an external Postgres without `postgresql.auth.existingSecret`.
+- Required secrets: `app.secrets.LICENSE_KEY` in every environment (unless `app.licenseFile.existingSecret` mounts a signed licence file); `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `INTERNAL_API_KEY`, `CREDENTIAL_ENCRYPTION_KEY` and `BTG_WEBHOOK_HMAC_SECRET` (at least 32 characters) for the default production worker-enabled render; `CONSULT_AUDIT_HMAC_KEY` wherever the API is served (`SERVICE_TYPE` `both`, the default, or `api`); and `PLUGIN_AUTH_CLIENT_ID` / `PLUGIN_AUTH_CLIENT_SECRET` in single-tenant while `MIDAZ_AUTH_ENABLED` is `"true"` (the default); and `SANDBOX_FAKEBTG_ADMIN_KEY` (at least 32 characters) when `SANDBOX_SIMULATION_ENABLED` is `"true"` under `ENV_NAME=production`. The `PROVIDER_CLIENT_*` pair is required in **single-tenant only**; in multi-tenant it is resolved per tenant and must be left empty. With the bundled PostgreSQL subchart the database password is auto-generated and read via `secretKeyRef` — only supply `POSTGRES_PASSWORD` for an external Postgres without `postgresql.auth.existingSecret`.
 - Dependency notes: Uses a local PostgreSQL dependency chart unless external PostgreSQL is configured.
 - Production overrides: Provide provider and database credentials through chart secrets or an existing Secret where supported; override BTG/Midaz URLs, image tags, ingress, resources, and persistence.
 - Source/license: Source is in `github.com/LerianStudio/helm`; license is Elastic License 2.0.
@@ -60,7 +60,8 @@ The chart **fails fast** on `helm install` if any of the following are missing:
 | `app.configmap.BTG_AUTH_URL` | BTG OAuth2 token URL. |
 | `app.configmap.MIDAZ_LEDGER_URL` | Midaz Ledger service URL: one URL serves onboarding and transaction. Must be `https://` under `ENV_NAME=production` (the default). The former `MIDAZ_ONBOARDING_URL` / `MIDAZ_TRANSACTION_URL` pair is refused at render with the rename named. |
 | `app.configmap.ORGANIZATION_IDS` | `"global"` or the comma-separated organization UUIDs the license covers. The app validates its license at startup in every environment. |
-| `app.secrets.LICENSE_KEY` | License key. Required in every environment. |
+| `app.secrets.LICENSE_KEY` | License key. Required in every environment unless `app.licenseFile.existingSecret` is set. The control-plane migrations Job receives it too. |
+| `app.licenseFile.existingSecret` | Optional Secret holding a signed licence file under the key `license`, mounted read-only as the directory `/etc/lerian/license` on the app and the control-plane migrations Job; sets `LICENSE_FILE_PATH`. Replaces `LICENSE_KEY`. The Secret must exist before the sync: the PreSync migrations Job mounts it. File mode needs an image on lib-license-go v5. |
 | `app.secrets.PLUGIN_AUTH_CLIENT_ID` / `PLUGIN_AUTH_CLIENT_SECRET` | Access Manager client credentials of the Midaz client. Single-tenant, while `MIDAZ_AUTH_ENABLED` is `"true"` (the default). |
 | `app.secrets.PROVIDER_CLIENT_ID` | Provider OAuth2 client ID. **Single-tenant only** — in multi-tenant it is resolved per tenant and must be left empty. Named for the role rather than the vendor; renamed from `BTG_CLIENT_ID`. |
 | `app.secrets.PROVIDER_CLIENT_SECRET` | Provider OAuth2 client secret. Same conditionality as above; renamed from `BTG_CLIENT_SECRET`. |
@@ -98,7 +99,7 @@ Before upgrading, in your overlay:
    `MULTI_TENANT_CACHE_TTL_SEC` in seconds, `MULTI_TENANT_CB_*`) to their canonical names.
 2. **Remove** keys the application no longer reads: `OUTBOX_ENABLED`, `OUTBOX_TABLE_NAME`,
    `CIRCUIT_BREAKER_ENABLED`, `RATE_LIMIT_READ`, `RATE_LIMIT_WRITE`,
-   `RECONCILIATION_LOOKBACK_HOURS`, `RECONCILIATION_MAX_PROVIDER_PAGES`, `TRUSTED_PROXIES`,
+   `RECONCILIATION_LOOKBACK_HOURS`, `RECONCILIATION_MAX_PROVIDER_PAGES`,
    `EXAMPLE_STATUS_PROVIDER_MODE`.
 3. **Drop the `null` workarounds** for `OUTBOX_PUBLISH_MAX_ATTEMPTS`,
    `OUTBOX_RETRY_WINDOW_SEC`, `OUTBOX_PROCESSING_TIMEOUT_SEC` and `RECONCILIATION_INTERVAL`:
@@ -110,6 +111,17 @@ Before upgrading, in your overlay:
    `openssl rand -hex 32`, from the platform secret manager) for `SERVICE_TYPE` `both` or
    `api`, or add it to the Secret named by `app.existingSecretName`. Without it the render
    fails, and the application would refuse to boot.
+6. **HTTP edge**: `TRUSTED_PROXIES` is read by the application again (it is no longer
+   refused at render). Set `app.configmap.TRUSTED_PROXIES` to the CIDRs of the proxies or
+   load balancers in front of the service, comma separated (for example
+   `"10.123.0.0/16,10.42.0.0/16"`). Only CIDR notation is accepted, and nothing broader
+   than `/8` (IPv4) or `/48` (IPv6). It is the platform-wide variable: the auth library
+   uses the same value for the client IP it sends to the Access Manager. Unset, the
+   application warns at boot and uses the socket peer. `HTTP_RECEIVE_TIMEOUT_SEC` and
+   `HTTP_IDLE_TIMEOUT_SEC` render only when set. The `HTTP_BODY_LIMIT_BYTES` chart
+   default drops from `"104857600"` to `"4194304"` (4 MiB), which is also the
+   application's ceiling: an overlay that sets a larger value is clamped to 4 MiB and
+   logs a `SECURITY:` warning on every boot, so remove it or set it at or below 4 MiB.
 
 Optionally move connection endpoints to the `global:` block (see `values-template.yaml`);
 native `app.configmap.<KEY>` values keep working and win over it. Pods now roll on a
@@ -144,11 +156,11 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | Key | Default |
 |-----|---------|
 | `SERVER_ADDRESS` | `"0.0.0.0:8080"` |
-| `HTTP_BODY_LIMIT_BYTES` | `"104857600"` |
+| `HTTP_BODY_LIMIT_BYTES` | `"4194304"` (4 MiB, also the application's ceiling: a larger value is clamped to 4 MiB and logs a `SECURITY:` warning on every boot) |
 | `HTTP_READ_BUFFER_SIZE` | unset (app default) |
-| `TLS_TERMINATED_UPSTREAM` | `"true"` |
-| `SERVER_TLS_CERT_FILE` | unset (app default) |
-| `SERVER_TLS_KEY_FILE` | unset (app default) |
+| `HTTP_RECEIVE_TIMEOUT_SEC` | unset (app default `30`) |
+| `HTTP_IDLE_TIMEOUT_SEC` | unset (app default `120`) |
+| `TRUSTED_PROXIES` | unset (app default: no proxy is trusted, `X-Forwarded-For` is ignored and the socket peer is used, with a warning at boot) |
 | `INTERNAL_WORKER_URL` | `""` |
 
 </details>
@@ -178,6 +190,8 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `RELAXED_RATE_LIMIT_WINDOW_SEC` | `"60"` |
 | `CONSULT_RATE_LIMIT_MAX` | unset (app default `100`) |
 | `CONSULT_RATE_LIMIT_WINDOW_SEC` | unset (app default `60`) |
+| `CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX` | read only by app versions from 1.7.0; unset (app default `60` downloads of a CNAB return file per tenant per window; zero or negative stops the boot) |
+| `CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC` | read only by app versions from 1.7.0; unset (app default `60`; zero or negative stops the boot) |
 
 `CONSULT_RATE_LIMIT_*` is the bill consult route's own in-process limit per (tenantId, sub). It is not the `AGGRESSIVE_*` tier, and `RATE_LIMIT_ENABLED` does not turn it off.
 
@@ -191,6 +205,7 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `MULTI_TENANT_URL` | `global.multiTenant.url`, else `""` |
 | `MULTI_TENANT_SERVICE_NAME` | `"plugin-br-payments"` |
 | `MULTI_TENANT_POSTGRES_MODULE` | `""` |
+| `MULTI_TENANT_COLLECTIONS_POSTGRES_MODULE` | unset (no app default; read only by app versions from 1.5.0). Names the Tenant Manager module that carries each tenant's collections database and turns the collections module on in multi-tenant; it must differ from `MULTI_TENANT_POSTGRES_MODULE` or the app refuses to boot. Set `MULTI_TENANT_POSTGRES_MODULE` too wherever the collections run |
 | `MULTI_TENANT_ALLOW_INSECURE_HTTP` | `"false"` |
 | `MULTI_TENANT_TIMEOUT` | `"10"` |
 | `MULTI_TENANT_CACHE_TTL_SEC` | `"3600"` |
@@ -228,6 +243,46 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `MIGRATION_LOCK_TIMEOUT_MS` | `"10000"` |
 | `DB_METRICS_INTERVAL_SEC` | `"15"` |
 | `IDEMPOTENCY_RECORD_TTL_HOURS` | `"48"` |
+
+</details>
+
+<details><summary><b>COLLECTIONS (Gestão de Cobrança)</b></summary>
+
+Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_TENANT_COLLECTIONS_POSTGRES_MODULE` nor `COLLECTIONS_POSTGRES_HOST` set, the app reads none of these keys. With the module on, a value outside its bounds stops the boot. `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_SILOC_CLIENT_ID`, `COLLECTIONS_SILOC_CLIENT_SECRET` and `COLLECTIONS_CURSOR_HMAC_KEY` are `app.secrets` keys: the cursor HMAC key (standard base64 of exactly 32 bytes) is required once the module is on, and the PCR and SILOC client credentials are single-tenant only, set both or neither (the SILOC pair from app 1.7.0).
+
+| Key | Default |
+|-----|---------|
+| `COLLECTIONS_POSTGRES_HOST` | unset (no app default). Turns the collections module on in single-tenant; the app then refuses to boot without `COLLECTIONS_POSTGRES_USER` and `COLLECTIONS_POSTGRES_DB`, or when host:port/database is the main `POSTGRES_*` database. In production it also needs `COLLECTIONS_POSTGRES_PASSWORD` and an sslmode of `require`, `verify-ca` or `verify-full` |
+| `COLLECTIONS_POSTGRES_PORT` | unset (app default `5432`) |
+| `COLLECTIONS_POSTGRES_USER` | unset (no app default; required with `COLLECTIONS_POSTGRES_HOST`) |
+| `COLLECTIONS_POSTGRES_DB` | unset (app default `plugin-br-payments-collections`) |
+| `COLLECTIONS_POSTGRES_SSLMODE` | unset (app default `disable`; production and `DEPLOYMENT_MODE=saas` require `require`, `verify-ca` or `verify-full`) |
+| `COLLECTIONS_POSTGRES_MAX_OPEN_CONNS` | unset (app default `10`; in multi-tenant, the pool limit of each tenant's collections database) |
+| `COLLECTIONS_POSTGRES_MAX_IDLE_CONNS` | unset (app default `5`; in multi-tenant, the pool limit of each tenant's collections database) |
+| `COLLECTIONS_COMMAND_RESEND_INTERVAL_SEC` | unset (app default `10`, bounds 1–3600) |
+| `COLLECTIONS_COMMAND_PROCESSING_TIMEOUT_SEC` | unset (app default `300`, bounds 180–3600) |
+| `COLLECTIONS_COMMAND_DISPATCH_CONCURRENCY` | unset (app default `4`, bounds 1–64) |
+| `COLLECTIONS_SUBSCRIPTION_CHECK_INTERVAL_SEC` | unset (app default `300`, bounds 60–3600) |
+| `COLLECTIONS_NOTICE_APPLY_INTERVAL_SEC` | unset (app default `5`, bounds 1–300) |
+| `COLLECTIONS_BENEFICIARY_POLL_INTERVAL_SEC` | unset (app default `30`, bounds 5–3600) |
+| `COLLECTIONS_AGREEMENT_BRANCH_SWEEP_INTERVAL_SEC` | unset (app default `3600`, bounds 60–86400) |
+| `COLLECTIONS_INVENTORY_INTERVAL_SEC` | unset (app default `900`, bounds 60–86400) |
+| `COLLECTIONS_ENABLEMENT_ITEM_INTERVAL_SEC` | unset (app default `5`, bounds 1–300) |
+| `COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC` | unset (app default `5`, bounds 1–300) |
+| `COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC` | unset (app default `30`, bounds 5–3600) |
+| `COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 60–86400) |
+| `COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 60–86400) |
+| `COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `60`, bounds 10–3600) |
+| `COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `300`, bounds 30–86400) |
+| `COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `60`, bounds 10–900) |
+| `COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `30`, bounds 5–900) |
+| `COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 60–86400) |
+| `COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `60`, bounds 10–3600) |
+| `COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `300`, bounds 10–3600) |
+| `COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `5`, bounds 1–300) |
+| `COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 300–86400) |
+| `COLLECTIONS_SILOC_BASE_URL` | read only by app versions from 1.7.0; unset (no app default). Single-tenant only: the SILOC the business-day calendar is read from, an http or https `scheme://host[:port]` with no path; with authentication on, plain http only on loopback unless `MIDAZ_ALLOW_INSECURE_HTTP` is on. Unset still boots, and every calendar read answers that the SILOC is not configured. In multi-tenant the address comes from the tenant's `br-siloc` credential in the Tenant Manager |
+| `COLLECTIONS_DISABLED` | unset (app default `"false"`; single-tenant only: `"true"` refuses new issuances with 422 PBP-0833 while what was already issued keeps closing) |
 
 </details>
 
@@ -272,6 +327,7 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `BTG_COMMON_BASE_URL` | `""` |
 | `BTG_TOKEN_REFRESH_INTERVAL` | `"4m"` |
 | `BTG_HTTP_TIMEOUT` | unset (app default) |
+| `REQUEST_TIMEOUT_SEC` | unset (app default; app 1.2.0 and later; must be at least four `BTG_HTTP_TIMEOUT`s) |
 | `BTG_CREDENTIAL_SYNC_INTERVAL` | unset (app default) |
 | `PROVIDER_CREDENTIAL_CLAIM_LEASE` | unset (app default) |
 | `BTG_MTLS_OUTBOUND_ENABLED` | unset (app default) |
@@ -282,6 +338,9 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `BTG_MTLS_INBOUND_CERT_HEADER` | unset (app default) |
 | `BTG_WEBHOOK_CERTIFICATE_URL` | unset (app default) |
 | `BTG_BULK_MAX_BODY_BYTES` | read only by app versions after 1.0.2; unset (app default `7680` bytes; zero, negative or non-numeric stops the boot) |
+| `SANDBOX_SIMULATION_ENABLED` | unset (app default `"false"`; `"true"` enables `POST /v1/sandbox/boletos/{id}/simulate-payment`, `POST /v1/sandbox/boletos/{id}/simulate-cancellation` and `POST /v1/sandbox/payments/{id}/simulate-status`; with it on, the app requires `BTG_API_BASE_URL`, `BTG_AUTH_URL`, `BTG_COMMON_BASE_URL` and `SANDBOX_FAKEBTG_ADMIN_URL` to share one origin, `scheme://host:port`, so no provider call can reach the real BTG. Allowed under `ENV_NAME=production` since app 1.5.0, for a BYOC or SaaS sandbox: the app logs a `SECURITY:` WARN at boot and requires `SANDBOX_FAKEBTG_ADMIN_KEY` of at least 32 characters) |
+| `SANDBOX_FAKEBTG_ADMIN_URL` | unset (no app default; required when `SANDBOX_SIMULATION_ENABLED` is `"true"`) |
+| `SANDBOX_FAKEBTG_ADMIN_KEY` | unset; an `app.secrets` key, rendered into the Secret (no app default; read only when `SANDBOX_SIMULATION_ENABLED` is `"true"`; sent as `X-Admin-Key` on the fakebtg `/admin/*` calls, for a keyed fakebtg such as the BYOC sandbox; empty means no header. Required, at least 32 characters, when `ENV_NAME=production`; the app refuses to boot otherwise. With `MULTI_TENANT_ENABLED=true` it also derives each tenant's synthetic BTG secret, `hex(HMAC-SHA256(key, tenantId))`, instead of the shared constant. The API and the worker both read it; this chart's single Deployment gets it through `envFrom`. Rotating it changes every tenant's derived secret: follow the fakebtg rotation procedure) |
 
 </details>
 
@@ -293,6 +352,45 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `BOLETO_BATCH_UNKNOWN_ATTEMPTS_BEFORE_SEARCH` | read only by app versions after 1.0.2; unset (app default `3`; non-numeric stops the boot) |
 | `BOLETO_BATCH_ITEM_OVERDUE_AFTER` | read only by app versions after 1.0.2; unset (app default `30m`; an overdue item is reported, never failed) |
 | `BOLETO_BATCH_CANCEL_CONCURRENCY` | read only by app versions after 1.0.2; unset (app default `5`; non-numeric stops the boot) |
+
+</details>
+
+<details><summary><b>BOLETO MAINTENANCE</b></summary>
+
+How the app confers the cancellation and amendment requests a provider left without an answer.
+
+| Key | Default |
+|-----|---------|
+| `BOLETO_CANCELLATION_PENDING_CHECK_AFTER` | read only by app versions from 1.7.0; unset (app default `2m`) |
+| `BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER` | read only by app versions from 1.7.0; unset (app default `30m`) |
+| `BOLETO_AMENDMENT_PENDING_CHECK_AFTER` | read only by app versions from 1.7.0; unset (app default `10m`) |
+| `BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF` | read only by app versions from 1.7.0; unset (app default `1h`) |
+| `BOLETO_MAINTENANCE_CHECK_ERROR_AFTER` | read only by app versions from 1.7.0; unset (app default `3`) |
+| `BOLETO_MAINTENANCE_PENDING_ALERT_AFTER` | read only by app versions from 1.7.0; unset (app default `24h`; past it a request still waiting is logged at ERROR on every tick) |
+
+</details>
+
+<details><summary><b>CNAB</b></summary>
+
+Read only by app versions from 1.7.0. `CNAB_FILE_ENCRYPTION_KEYS` is an `app.secrets` key: a JSON object of key id to the standard base64 of a secret of at least 32 bytes. It and `CNAB_FILE_ENCRYPTION_KEY_ID` are set together or not at all, and the key id must be one of its keys. With neither set the app boots without CNAB files: new CNAB remittances answer 503 and the CNAB dispatch does not start. Anything else invalid stops the boot.
+
+| Key | Default |
+|-----|---------|
+| `CNAB_FILE_ENCRYPTION_KEY_ID` | unset (no app default). The key of `CNAB_FILE_ENCRYPTION_KEYS` that seals new files, matching `^[a-z0-9_-]{1,32}$` |
+| `CNAB_AMENDMENTS_ENABLED` | unset (app default `"false"`). The deployment's lock on the remittance's title amendments: off, every amendment is refused whatever the tenant's setting; on, each tenant releases them with its own `cnab_amendments_enabled` |
+
+</details>
+
+<details><summary><b>ANTIFRAUD</b></summary>
+
+Read only by app versions from 1.7.0. The destinations a tenant's antifraud partner route may reach, comma-separated and set only by the deploy. With none set, every partner route is refused.
+
+| Key | Default |
+|-----|---------|
+| `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | unset. Exact hosts or IPs, any port, also reachable over http or a private address |
+| `ANTIFRAUD_PARTNER_HOSTS` | unset. `host` or `host:port` of public https endpoints and feedback endpoints |
+| `ANTIFRAUD_PARTNER_TOKEN_URLS` | unset. Exact token URLs, compared byte for byte |
+| `ANTIFRAUD_SECRETS_BACKEND` | unset. Where the partner credentials live: `aws` or `vault`. Unset builds no credential reader, and a validation that is on denies with `INVALID_CONFIG` |
 
 </details>
 
@@ -312,6 +410,8 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `ACCOUNTING_ROUTES_ENABLED` | unset (app default) |
 | `ACCOUNTING_ROUTES_CACHE_TTL_SEC` | unset (app default) |
 | `ACCOUNTING_ROUTES_FETCH_TIMEOUT_SEC` | unset (app default) |
+| `ACCOUNTING_ROUTES_SOURCE` | unset (app default) |
+| `SYSTEMPLANE_ENABLED` | unset (app default) |
 
 </details>
 
@@ -340,6 +440,7 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `RECONCILIATION_INSTALLMENT_DISCOUNT_CUTOFF_MARGIN` | read only by app versions after 1.0.2; unset (app default `30m`; capped at `6h`; zero, negative or unparseable takes the default) |
 | `RECONCILIATION_INSTALLMENT_RECOVERY_ALERT_AGE` | read only by app versions after 1.0.2; unset (app default `1h`; the alert never changes the installment) |
 | `RECONCILIATION_INSTALLMENT_RECOVERY_ESCALATION_AGE` | read only by app versions after 1.0.2; unset (app default `24h`; an escalation not greater than the alert age is replaced at boot, with a warning) |
+| `RECONCILIATION_OUTCOME_SOURCE_MIN_AGE` | read only by app versions from 1.7.0; unset (app default `30m`, bounds 5m–24h) |
 
 </details>
 
@@ -348,6 +449,7 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | Key | Default |
 |-----|---------|
 | `WEBHOOK_PUBLIC_BASE_URL` | unset (app default) |
+| `WEBHOOK_PUBLIC_ALLOW_INSECURE_HTTP` | unset (app default `"false"`; development only: `"true"` acknowledges an `http://` `WEBHOOK_PUBLIC_BASE_URL`, and the app refuses it unless `ENV_NAME` is `local`, `development` or `test`) |
 | `WEBHOOK_SKIP_URL_VALIDATION` | unset (app default) |
 | `WEBHOOK_CONNECTION_GRACE_WINDOW_SEC` | unset (app default) |
 | `WEBHOOK_DISPATCHER_INTERVAL` | unset (app default) |
@@ -372,9 +474,11 @@ The chart injects `ALLOW_INSECURE_OTEL` only together with the node-local collec
 
 </details>
 
-**Secret keys** (`app.secrets`, each rendered only when set): `POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `BTG_WEBHOOK_HMAC_SECRET`, `INTERNAL_API_KEY`, `INTERNAL_API_KEY_PREVIOUS`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`, `LICENSE_KEY`, `PLUGIN_AUTH_CLIENT_ID`, `PLUGIN_AUTH_CLIENT_SECRET`, `MULTI_TENANT_SERVICE_API_KEY`, `CONSULT_AUDIT_HMAC_KEY`, `IDP_M2M_CLIENT_ID`, `IDP_M2M_CLIENT_SECRET`.
+**Secret keys** (`app.secrets`, each rendered only when set): `POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `BTG_WEBHOOK_HMAC_SECRET`, `INTERNAL_API_KEY`, `INTERNAL_API_KEY_PREVIOUS`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`, `LICENSE_KEY`, `PLUGIN_AUTH_CLIENT_ID`, `PLUGIN_AUTH_CLIENT_SECRET`, `MULTI_TENANT_SERVICE_API_KEY`, `CONSULT_AUDIT_HMAC_KEY`, `IDP_M2M_CLIENT_ID`, `IDP_M2M_CLIENT_SECRET`, `SANDBOX_FAKEBTG_ADMIN_KEY`, `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_CURSOR_HMAC_KEY`, `COLLECTIONS_SILOC_CLIENT_ID`, `COLLECTIONS_SILOC_CLIENT_SECRET`, `CNAB_FILE_ENCRYPTION_KEYS`.
 
-**Refused at render**, with the replacement named: `MULTI_TENANCY_ENABLED`, `MULTI_TENANT_MANAGER_URL`, `MULTI_TENANT_CLIENT_TIMEOUT_SEC`, `MULTI_TENANT_CACHE_TTL_MINUTES`, `MULTI_TENANT_CB_THRESHOLD`, `MULTI_TENANT_CB_TIMEOUT_SEC`, `MIDAZ_ONBOARDING_URL`, `MIDAZ_TRANSACTION_URL`, `OUTBOX_ENABLED`, `OUTBOX_TABLE_NAME`, `CIRCUIT_BREAKER_ENABLED`, `RATE_LIMIT_READ`, `RATE_LIMIT_WRITE`, `RECONCILIATION_LOOKBACK_HOURS`, `EXAMPLE_STATUS_PROVIDER_MODE`, `RECONCILIATION_MAX_PROVIDER_PAGES`, `TRUSTED_PROXIES` (`app.configmap`); `BTG_CLIENT_ID`, `BTG_CLIENT_SECRET`, `BTG_WEBHOOK_SECRET` (`app.secrets`). The retired ones are no longer read by the application.
+**Refused at render**, with the replacement named: `MULTI_TENANCY_ENABLED`, `MULTI_TENANT_MANAGER_URL`, `MULTI_TENANT_CLIENT_TIMEOUT_SEC`, `MULTI_TENANT_CACHE_TTL_MINUTES`, `MULTI_TENANT_CB_THRESHOLD`, `MULTI_TENANT_CB_TIMEOUT_SEC`, `MIDAZ_ONBOARDING_URL`, `MIDAZ_TRANSACTION_URL`, `OUTBOX_ENABLED`, `OUTBOX_TABLE_NAME`, `CIRCUIT_BREAKER_ENABLED`, `RATE_LIMIT_READ`, `RATE_LIMIT_WRITE`, `RECONCILIATION_LOOKBACK_HOURS`, `EXAMPLE_STATUS_PROVIDER_MODE`, `RECONCILIATION_MAX_PROVIDER_PAGES` (`app.configmap`); `BTG_CLIENT_ID`, `BTG_CLIENT_SECRET`, `BTG_WEBHOOK_SECRET` (`app.secrets`). The retired ones are no longer read by the application.
+
+Also refused at render (`app.configmap`): `SERVER_TLS_CERT_FILE`, `SERVER_TLS_KEY_FILE`. The main port serves plain HTTP; terminate TLS at the Ingress or mesh. `TLS_TERMINATED_UPSTREAM` is no longer rendered: the app stopped reading it.
 
 ## Probes
 
@@ -449,6 +553,8 @@ The accounting-route resolver attaches a `routeId` to the plugin's Midaz transac
 | `ACCOUNTING_ROUTES_ENABLED` | `false` | Gates the resolver as a whole. |
 | `ACCOUNTING_ROUTES_CACHE_TTL_SEC` | `900` | Per-tenant route inventory cache TTL, in seconds; `<= 0` disables the cache. |
 | `ACCOUNTING_ROUTES_FETCH_TIMEOUT_SEC` | `60` | Budget for one full route resolution, in seconds; `<= 0` falls back to the default. |
+| `ACCOUNTING_ROUTES_SOURCE` | `discovery` | Where the routes come from: `discovery` (route markers in Midaz), `shadow` (discovery answers, the tenant policy document is compared and measured) or `systemplane` (the tenant policy document `routing.organizations` answers). Any value other than `discovery` needs `ACCOUNTING_ROUTES_ENABLED` and `SYSTEMPLANE_ENABLED` set to `"true"`, or the pod does not start. |
+| `SYSTEMPLANE_ENABLED` | `false` | Turns on the tenant policy plane: the `/tenant-system` admin API and the `routing.organizations` document. Needs the core migrations `000097` (`systemplane_entries`) and `000098` (`systemplane_history`), which the app applies at startup. |
 | `RECONCILIATION_WEBHOOK_CLAIM_LEASE` | `2h` | How long one replica's claim on a webhook row stays exclusive. |
 
 Turn it on per environment, one deployment at a time, after the per-tenant credentials exist — a tenant whose credential is not provisioned yet is taken down, not degraded, by the first request that reaches the resolver:
@@ -457,6 +563,16 @@ Turn it on per environment, one deployment at a time, after the per-tenant crede
 app:
   configmap:
     ACCOUNTING_ROUTES_ENABLED: "true"
+```
+
+To take the routes from the tenant policy document instead of the Midaz markers, set all three keys. Write each tenant's document before switching the source: an organization the document does not enable posts without routes. The plugin's accounting-routes source cutover runbook has the full sequence, with the export of the discovered routes and the preflight check.
+
+```yaml
+app:
+  configmap:
+    ACCOUNTING_ROUTES_ENABLED: "true"
+    SYSTEMPLANE_ENABLED: "true"
+    ACCOUNTING_ROUTES_SOURCE: "systemplane"
 ```
 
 If you also disable the routes cache (`ACCOUNTING_ROUTES_CACHE_TTL_SEC` `<= 0`), raise `RECONCILIATION_WEBHOOK_CLAIM_LEASE` first, to at least `RECONCILIATION_MAX_MONEY_ITEMS_PER_CYCLE x (65s + ACCOUNTING_ROUTES_FETCH_TIMEOUT_SEC)` — `3h30m` at the defaults. The lease is a fencing token's lifetime, not a timeout: shorter than the batch it covers, it lets a second replica take rows the first is still working. The full rollout sequence is the plugin's accounting-routes runbook.

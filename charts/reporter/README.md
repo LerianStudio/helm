@@ -3,7 +3,7 @@
 ## Chart Contract
 
 - Chart type: `multi-component`
-- Required secrets: `secrets.RABBITMQ_DEFAULT_PASS`, `secrets.RABBITMQ_ERLANG_COOKIE` (required when the bundled RabbitMQ subchart is enabled — must be stable across upgrades), `secrets.DATASOURCE_ONBOARDING_PASSWORD`, and `secrets.LICENSE_KEY` (app 4.6.0 and later, which includes the default image: the render fails without it, and the manager and the worker refuse to boot without it). The MongoDB password is **not** operator-provided with the bundled subchart: it is generated into the `<release>-mongodb` Secret (key `mongodb-root-password`), which this chart owns and keeps across uninstall, and read via `secretKeyRef`.
+- Required secrets: `secrets.RABBITMQ_DEFAULT_PASS`, `secrets.RABBITMQ_ERLANG_COOKIE` (required when the bundled RabbitMQ subchart is enabled — must be stable across upgrades), `secrets.DATASOURCE_ONBOARDING_PASSWORD`, and `secrets.LICENSE_KEY` (app 4.6.0 and later, which includes the default image: the render fails without it, and the manager and the worker refuse to boot without it; not needed when `manager.licenseFile.existingSecret` and `worker.licenseFile.existingSecret` are set). The MongoDB password is **not** operator-provided with the bundled subchart: it is generated into the `<release>-mongodb` Secret (key `mongodb-root-password`), which this chart owns and keeps across uninstall, and read via `secretKeyRef`.
 - Required from app 3.0.0 on: `secrets.DATASOURCE_CRED_ENC_KEY` — a hex-encoded AES key (16/24/32 bytes; `openssl rand -hex 32`) that both components use to encrypt registered data-source credentials at rest. It must be **identical** on the manager and the worker, and it **cannot be rotated** in that release. The render fails when either component's `image.tag` is `>= 3.0.0` and the key is empty; the default image (`4.7.0-beta.1`) needs it. See `docs/UPGRADE-4.1.md`.
 - Single-source infra secrets: MongoDB follows Pattern A, except that the chart, not the subchart, owns the `<release>-mongodb` Secret; the subchart reads it through `mongodb.auth.existingSecret`. RabbitMQ follows Pattern B (the groundhog2k broker is pointed at the application `reporter-manager` Secret via `rabbitmq.authentication.existingSecret`, so the broker password lives only in `secrets.RABBITMQ_DEFAULT_PASS`; this also removes the prior `midaz`-vs-`plugin` user mismatch). Valkey: the valkey.io subchart exposes no Secret-based password mechanism (auth is an inline ACL) and ships with `auth.enabled: false`, so there is no single-source wiring for it here. See `docs/helm-chart-standard.md` "Single-Source Infra Secrets".
 - Release name: the hardcoded infra hosts assume the release is installed as `reporter`; the `<release>-mongodb` Secret reference follows the release name. If you override `manager.name`/`manager.existingSecretName`, set `rabbitmq.authentication.existingSecret` to match.
@@ -135,6 +135,19 @@ render-equivalent for the bundled dev topology (no override needed) unless noted
 (FQDN `<svc>.reporter.svc.cluster.local` form) are unchanged from the
 pre-adoption defaults — kept byte-identical for existing installs.
 
+### Plaintext OTEL to the node-local collector (`ALLOW_INSECURE_OTEL`)
+
+With `otel-collector-lerian.enabled` on (the default), the manager and the worker (Deployment or KEDA ScaledJob) ship telemetry to the collector on their own node at `$(HOST_IP):4317`, in plaintext. lib-observability refuses a plaintext exporter in production unless `ALLOW_INSECURE_OTEL` carries a reason, so the chart sets that variable on each of those containers. The value resolves in this order:
+
+1. `manager.configmap.ALLOW_INSECURE_OTEL` / `worker.configmap.ALLOW_INSECURE_OTEL`
+2. `common.configmap.ALLOW_INSECURE_OTEL`, the chart's shared tier for both components
+3. `global.observability.allowInsecureOtel`, one value for the whole environment
+4. the default reason, `node-local collector on the pod's own node`
+
+`null` counts as unset. An empty string or `"false"` is an explicit refusal, and the app then refuses the plaintext exporter in production. Each component ConfigMap also carries the value, so the setting reaches the app when `otel-collector-lerian.enabled` is off and the app ships to an explicit plaintext endpoint (the KEDA ScaledJob worker reads the worker ConfigMap). The component and common ConfigMaps pass a non-null `configmap` value through; otherwise the ConfigMap takes `global.observability.allowInsecureOtel`, unless the key is in that component's `extraEnvVars`. Do not set the key in both `common.configmap` and a component `configmap`: that component's ConfigMap would carry it twice.
+
+A key in `manager.extraEnvVars` / `worker.extraEnvVars` or a non-empty `secrets.ALLOW_INSECURE_OTEL` in the chart's own Secret is the legacy route, and the chart then adds no entry of its own. The Secret counts only while nothing in the order above is set: a configmap or global value, a refusal included, keeps the chart's entry, which wins over the Secret. That holds with the collector off too: when a Secret could carry the key (`secrets.ALLOW_INSECURE_OTEL` present at all, an empty value included, or `useExistingSecret: true`) and the order above is set, the chart puts the modeled value on the container, since the worker reads its Secret after its ConfigMap. With `manager.useExistingSecret` / `worker.useExistingSecret: true` the chart cannot see the Secret, so the container entry overrides any `ALLOW_INSECURE_OTEL` held there; set `<component>.configmap.ALLOW_INSECURE_OTEL` instead. This needs `lerian-common-helm` 2.7.0 or later, which the chart depends on.
+
 ### Pod Spreading (`global.scheduling.spread`)
 
 Every Deployment of this chart (the manager, and the worker when it runs as a
@@ -226,6 +239,7 @@ template exactly, set `global.scheduling.spread.enabled: false`.
 | `manager.resources` | CPU/Memory resource requests/limits | See `values.yaml` |
 | `manager.useExistingSecret` | Use an existing secret instead of creating a new one | `false` |
 | `manager.existingSecretName` | Name of the existing secret to use | `""` |
+| `manager.licenseFile.existingSecret` | Secret holding the signed licence file (key `license`), mounted as a directory at `/etc/lerian/license` and replacing `LICENSE_KEY`; file mode needs an image on lib-license-go v5 | `""` |
 | `manager.clusterRole.create` | Enable or disable ClusterRole and ClusterRoleBinding creation | `true` |
 | `manager.keda.scaledObject` | KEDA ScaledObject configuration | See `values.yaml` |
 
@@ -239,6 +253,7 @@ template exactly, set `global.scheduling.spread.enabled: false`.
 | `worker.resources` | CPU/Memory resource requests/limits | See `values.yaml` |
 | `worker.useExistingSecret` | Use an existing secret instead of creating a new one | `false` |
 | `worker.existingSecretName` | Name of the existing secret to use | `""` |
+| `worker.licenseFile.existingSecret` | Secret holding the signed licence file (key `license`), mounted as a directory at `/etc/lerian/license` and replacing `LICENSE_KEY`; file mode needs an image on lib-license-go v5 | `""` |
 | `worker.keda.scaledJob` | KEDA ScaledJob configuration | See `values.yaml` |
 
 ### Dependency Settings

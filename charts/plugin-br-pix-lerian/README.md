@@ -5,7 +5,7 @@
 - Chart type: `multi-component`
 - Required secrets: None for the default render, which is **not** a working installation. A working installation requires per-component Postgres DSNs and `LICENSE_KEY` outside `local` mode; see [Required before installation](#required-before-installation). Credential-bearing DSNs, URLs, tokens, and passwords belong in a component's `secrets` block or an existing Secret — never in `configmap`.
 - Dependency notes: PostgreSQL, Valkey, and RabbitMQ ship as local subcharts that are **disabled by default**. Production points the components at externally managed services.
-- Production overrides: Per-component `secrets` (or `useExistingSecret` + `existingSecretName`), `global.externalPostgresDefinitions`, `PLUGIN_AUTH_ENABLED` / `PLUGIN_AUTH_HOST`, and the ingress blocks. An existing Secret **replaces** the chart-rendered Secret for that component; it is not merged.
+- Production overrides: Per-component `secrets` (or `useExistingSecret` + `existingSecretName`), `global.externalPostgresDefinitions`, `PLUGIN_AUTH_ENABLED` / `PLUGIN_AUTH_HOST`, `antifraud.secretsBackend` when an antifraud flow is on, and the ingress blocks. An existing Secret **replaces** the chart-rendered Secret for that component; it is not merged.
 - Source/license: Source is in [github.com/LerianStudio/helm](https://github.com/LerianStudio/helm); chart license is Elastic License 2.0.
 
 ## Overview
@@ -20,6 +20,7 @@ This chart manages 14 independently deployable Pix Lerian workloads. Each gets i
 
 | Chart version | App image tag |
 |---|---|
+| 2.1.x | 1.3.0 |
 | 1.0.2, 2.0.x | 1.1.0 |
 | 1.0.0, 1.0.1 | 1.0.0 |
 
@@ -116,9 +117,9 @@ kubectl get events -n <namespace> --sort-by=.lastTimestamp | tail -30
 kubectl logs -n <namespace> job/plugin-br-pix-lerian-<component>-migrations
 kubectl logs -n <namespace> <pod> --previous | head -30
 
-# Readiness from inside the cluster
-kubectl port-forward -n <namespace> svc/plugin-br-pix-lerian-spi 4101:4101
-curl --fail -sS http://localhost:4101/spi/readyz
+# Readiness from inside the cluster (served on the internal health port 8099)
+kubectl port-forward -n <namespace> svc/plugin-br-pix-lerian-spi 8099:8099
+curl --fail -sS http://localhost:8099/readyz
 ```
 
 `readyz` must return 200 on every enabled workload. A 200 on `health` with 503 on `readyz` is a configuration problem, not a crash — read the body, then [Health and readiness reference](#health-and-readiness-reference).
@@ -209,18 +210,13 @@ Routing mode accepts `hub` and `proxy`, defaulting to `hub`. **Leave it at `hub`
 
 `adapterLerian` / `adapterLerianSystemplane` — **Development only.** `adapterLerian` **fails to boot when `DEPLOYMENT_MODE` is anything other than `local`.** The default is `byoc` and the workload ships disabled, so nothing breaks out of the box; enabling it in `byoc` or `saas` crash-loops the pod. The `pix-adapter-lerian` database is still created by the bootstrap Job, because the default `databases` list does not depend on which workloads are enabled.
 
-`adapterProviderMock` — **Development only**, shipped `enabled: false`. A provider test double for development and homologation: it stands in for a real provider so the rest of the platform can be exercised end to end without one. Its default target is the Lerian sandbox mock server:
+`adapterProviderMock` — **Development only**, shipped `enabled: false`. A provider test double for development and homologation: it stands in for a real provider so the rest of the platform can be exercised end to end without one. Set `adapterProviderMock.configmap.PROVIDER_BASE_URL` to the mock server it should target.
 
-```yaml
-adapterProviderMock:
-  configmap:
-    PROVIDER_BASE_URL: "https://mock-pix-lerian-server.sandbox.lerian.net"
-```
-
-The `plugin-br-pix-lerian-adapter-provider-mock-api` image is not public: to enable the component, ask Lerian for read access and name a ghcr.io pull secret in `global.imagePullSecrets` (or `adapterProviderMock.imagePullSecrets`). Because the component ships disabled, that default reaches no installation that does not enable it explicitly. Override it only to target your own mock server. These settings cannot get a default, because they identify *your* sandbox access, which you receive together with them:
+The `plugin-br-pix-lerian-adapter-provider-mock-api` image is not public: to enable the component, ask Lerian for read access and name a ghcr.io pull secret in `global.imagePullSecrets` (or `adapterProviderMock.imagePullSecrets`). These settings cannot get a default, because they identify *your* sandbox access, which you receive together with them:
 
 | Setting | Where | Notes |
 |---|---|---|
+| `PROVIDER_BASE_URL` | `configmap` | **Required** — the mock provider server the component targets, issued with your sandbox access |
 | `PROVIDER_CLIENT_ID` | `secrets` | **Required** — the component does not start without it |
 | `PROVIDER_CLIENT_SECRET` | `secrets` | **Required** — the component does not start without it |
 | `SPI_BASE_URL` | `configmap` | **Required** — validated at boot. The chart ships an in-cluster default |
@@ -293,7 +289,7 @@ Set these before `helm install`. **"Required" does not mean the same thing on ev
 | `MULTI_TENANT_URL`, `MULTI_TENANT_SERVICE_API_KEY` | `configmap` / `secrets` | Application boot | **Required when `MULTI_TENANT_ENABLED=true`** on the five Systemplane workloads, `cobHub`, `dictHubVsync`, `pixauto`, `adapterLerian`. |
 | `PLUGIN_AUTH_ENABLED`, `PLUGIN_AUTH_HOST` | `configmap` | Application boot / Security posture | Defaults to `false` / an in-cluster placeholder. When enabled, `PLUGIN_AUTH_HOST` **must be non-empty** or the workload refuses to start. **Required to be `true`** on `pixauto` whenever `ENV_NAME` is not `local` or `development`; in single-tenant, set it on `pixautoSystemplane` too. |
 | `RABBITMQ_URI` | `secrets` | Render | **Required when `dictHubVsync` is enabled.** The render fails without it. |
-| `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET` | `secrets` | Application boot | **Required when `adapterProviderMock` is enabled** — it does not start without both. Issued with your sandbox access; see [Development-only components](#development-only-components). |
+| `PROVIDER_BASE_URL` (`configmap`), `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET` (`secrets`) | `configmap`, `secrets` | Application boot | **Required when `adapterProviderMock` is enabled** — it does not start without all three. Issued with your sandbox access; see [Development-only components](#development-only-components). |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_USER`, `REDIS_DB`, `REDIS_TLS` | `configmap` | Application boot / Optional degradation | The discrete keys the application actually reads for its cache, emitted by the `redis` datastore mask on `spi`, `dictHub`, `dictHubVsync`, `cobHub`, `pixauto`, `adapterLerian`. `REDIS_HOST` is what marks the cache configured: **required** on `dictHubVsync`, which does not start without it; optional on `spi`, `dictHub`, `cobHub`, `pixauto`, where its absence degrades the cache rather than failing the workload. Set them per component, or once for the whole release under `global.datastores.redis`. `REDIS_HOST` is also what the `wait-for-dependencies` init container probes with `nc -z` before the app container starts; a loopback host (the unset default `localhost`) is read as "no cache" and the probe is skipped, so an unconfigured lane rolls out normally. A `REDIS_HOST` pointing at an unreachable host is the one way this bites: the init container retries for five minutes and then fails, so the Pod never starts. |
 | `REDIS_PASSWORD` | `secrets` | Application boot | The cache credential, paired with `REDIS_HOST` above. Required wherever that host authenticates; it never renders into the ConfigMap. |
 | `ADAPTER_BASE_URL` | `configmap` | First request | Not validated at startup, so a missing value surfaces as rejected requests at runtime rather than a failed rollout. Include the provider's route prefix. |
@@ -374,7 +370,7 @@ Two edits move a values file across:
 | `global.externalPostgresDefinitions.pixswitchCredentials` | `global.externalPostgresDefinitions.pixLerianCredentials` |
 | `DB_PASSWORD_PIXSWITCH`, on the Secret named by `useExistingSecret.name` | `DB_PASSWORD_PIX_LERIAN`, on the same Secret |
 
-Nothing else changes: `username`, `password` and `useExistingSecret` keep their names and meaning. This is the only key in the retired chart's `values.yaml` that this chart refuses; a values file that never set `global.externalPostgresDefinitions` renders here unchanged.
+Nothing else changes: `username`, `password` and `useExistingSecret` keep their names and meaning. This is the only key in the retired chart's `values.yaml` that this chart refuses; a values file that never set `global.externalPostgresDefinitions` renders here unchanged, except for the health inputs listed under [Upgrade and rollback](#upgrade-and-rollback).
 
 ### Migration Jobs
 
@@ -501,6 +497,48 @@ Two things this precedence does **not** mean:
 
 The chart reserves the pod annotation carrying the ConfigMap/Secret checksum, which is what rolls the pods when configuration changes. Overriding it would stop configuration updates from restarting pods, so the chart refuses it.
 
+## Plaintext OTEL to the node-local collector (`ALLOW_INSECURE_OTEL`)
+
+When telemetry is on and no endpoint is set (see **OTLP endpoint** above), each Deployment ships telemetry to the collector on its own node at `$(HOST_IP):4317`, in plaintext. lib-observability refuses a plaintext exporter in production unless `ALLOW_INSECURE_OTEL` carries a reason, so wherever the chart itself injects `HOST_IP` (from `status.hostIP`) and that node-local endpoint, it also sets `ALLOW_INSECURE_OTEL` on the container. This applies to all 14 workloads. The value resolves in this order:
+
+1. `<component>.configmap.ALLOW_INSECURE_OTEL`
+2. `global.observability.allowInsecureOtel`, one value for the whole environment
+3. the default reason, `node-local collector on the pod's own node`
+
+`null` counts as unset. An empty string or `"false"` is an explicit refusal, and the app then refuses the plaintext exporter in production. When you set your own endpoint (`<component>.configmap.OTEL_EXPORTER_OTLP_ENDPOINT`, `global.observability.otlpEndpoint`, or `OTEL_EXPORTER_OTLP_ENDPOINT` in `extraEnvVars`), or supply `HOST_IP` through `extraEnvVars` (the endpoint then points wherever you decided, so it is not the node-local hop), the chart sets no default reason on the container. The ConfigMap still carries the setting, so it reaches the app with an explicit plaintext endpoint too: `<component>.configmap.ALLOW_INSECURE_OTEL` when set, or else `global.observability.allowInsecureOtel`, and no key when both are unset (a `null` component value falls through to the global). A key in `<component>.extraEnvVars` keeps it out of the ConfigMap, since that entry already sets it.
+
+A key in `<component>.extraEnvVars` or a non-empty `<component>.secrets.ALLOW_INSECURE_OTEL` in the chart's own Secret is the legacy route, and the chart then adds no entry of its own. Any value the Secret renders non-empty counts, a YAML `false` or `0` included (it renders as `"false"` / `"0"`). The Secret counts only while nothing in the order above is set: a configmap or global value, a refusal included, wins over the Secret. On the node-local hop that is the chart's entry. With your own endpoint or `HOST_IP` (or telemetry off), the chart adds a container entry carrying the configmap or global value whenever a Secret may hold the key: `useExistingSecret: true`, or `ALLOW_INSECURE_OTEL` present in `<component>.secrets` (an empty value included, since the Secret renders it). The Secret is imported after the ConfigMap and would otherwise win. With `useExistingSecret: true` the chart cannot see the Secret, so on the node-local hop the container entry (the modeled value or the default reason), and off it the modeled value when set, overrides any `ALLOW_INSECURE_OTEL` held there; set `<component>.configmap.ALLOW_INSECURE_OTEL` instead. This needs `lerian-common-helm` 2.7.0 or later, which the chart depends on.
+
+## Antifraud partner
+
+One block sets the antifraud values the SPI workloads need. The three destination lists reach `spi` and `spiSystemplane`; the backend reaches `spi` only. Set them here, once.
+
+| Value | Env | Workloads | Meaning |
+|---|---|---|---|
+| `antifraud.allowedPrivateHosts` | `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | `spi`, `spiSystemplane` | Comma-separated hosts a route's `endpoint` and `feedbackEndpoint` may target; also exempt from https and the private-address check. `spi` checks it on every call; `spiSystemplane` checks it when a route is written. |
+| `antifraud.partnerHosts` | `ANTIFRAUD_PARTNER_HOSTS` | `spi`, `spiSystemplane` | Comma-separated hosts a route's `endpoint` and `feedbackEndpoint` may target. Entry: `host` (a URL without an explicit port) or `host:port`. Empty approves none. |
+| `antifraud.partnerTokenUrls` | `ANTIFRAUD_PARTNER_TOKEN_URLS` | `spi`, `spiSystemplane` | Comma-separated absolute URLs a route's `tokenUrl` may name, matched exactly. Empty approves none. |
+| `antifraud.secretsBackend` | `ANTIFRAUD_SECRETS_BACKEND` | `spi` | `aws` or `vault`: where the partner credential is read from. Only `spi` reads it. Empty denies every enabled flow. |
+
+The plugin sends a partner credential, a token minted with it, its signature and its headers only to destinations approved here.
+
+| Env | Approves | Entry (comma-separated) |
+|---|---|---|
+| `ANTIFRAUD_PARTNER_HOSTS` | the host of a route's `endpoint` and `feedbackEndpoint` | `host` (a URL without an explicit port) or `host:port` |
+| `ANTIFRAUD_PARTNER_TOKEN_URLS` | a route's `tokenUrl`, by exact match | absolute URL |
+| `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | the host of a route's `endpoint` and `feedbackEndpoint`, also exempt from https and the private-address check | host or IP |
+
+- Empty approves nothing, and every flow that is on denies. An entry with `=`, `*`, a path or an invalid port stops the boot.
+- Whoever guards the credential store sets them, before the image that reads them (in Lerian Cloud, Lerian). List a host only if every route on it authenticates the caller. A host is never approved because a stored route names it.
+- A route naming an unlisted destination is refused on save (HTTP 400 `validation_error`, naming the field and the host) and denies every call (`INVALID_CONFIG`); outcome reports queued for it are dropped.
+- See [Antifraud partner](https://docs.lerian.studio/en/interfaces/pix-lerian/pix-lerian-environment-variables#antifraud-partner).
+
+- An empty value renders nothing. Leave the allowlist empty on Lerian Cloud; Lerian Cloud sets `secretsBackend` to `aws` through GitOps.
+- A component's own `configmap.ANTIFRAUD_*` still wins over the block. Set the allowlist only in the block, or the two workloads can disagree.
+- `aws` uses the pod's AWS identity (IRSA, through `spi.serviceAccount.annotations`). `vault` needs `VAULT_ADDR` in `spi.configmap` and `VAULT_TOKEN` in `spi.secrets`.
+- `ANTIFRAUD_OUT_REVIEW_ALLOWED` is read by `spi` only: set it in `spi.configmap`.
+- Application 1.5.0 and later read these values. 1.5.0 no longer reads the 1.4.0 boolean `ANTIFRAUD_HOOK_ALLOW_PRIVATE_NETWORK`: list the exact hosts here instead. Earlier images ignore the block.
+
 ## Authentication
 
 `PLUGIN_AUTH_ENABLED=true` with a resolvable `PLUGIN_AUTH_HOST` mounts per-route authorization on the business and machine-to-machine routes of the workloads that carry it. In single-tenant mode a domain application takes the toggle from the store its Systemplane workload seeds, so set both keys on that Systemplane workload too ([Single-tenant configuration](#single-tenant-configuration)). It does not cover probes, OpenAPI routes, or the provider mock — those need network-level controls from your platform.
@@ -570,32 +608,33 @@ A proxy workload your topology requires is configuration only — it gains no bu
 
 ## Health and readiness reference
 
-Every workload serves liveness and readiness over HTTP on its Service port. Paths carry the workload's route prefix, **except `dictHubVsync`, which serves both at the root.** The `readyz` response is the authoritative list for the active version, tenant mode, and configuration.
+Every workload serves its probes on the internal **health port 8099** (`HEALTH_PORT`), a ClusterIP Service port that no Ingress ever routes to: `/health` (liveness and startup, constant), `/readyz` (readiness) and `/metrics`. The chart owns the probe paths, the drain and the grace period: `startupProbe` and `livenessProbe` hit `/health`, `readinessProbe` hits `/readyz`, both on the named container port `health`. Shutdown drains `SHUTDOWN_DRAIN_DELAY` (15 s), then budgets `SHUTDOWN_TIMEOUT` (30 s), inside `terminationGracePeriodSeconds: 55`. Tune them per component with `<component>.health.drainSeconds` / `shutdownSeconds`; setting `<component>.livenessProbe`, `readinessProbe`, `startupProbe` or `terminationGracePeriodSeconds`, or `HEALTH_PORT` / `SHUTDOWN_*` in `configmap` or `extraEnvVars`, fails the render.
 
-| Workload | Service port | Liveness | Readiness | Always probed | Probed when configured |
-|---|---|---|---|---|---|
-| `spi` | 4101 | `/spi/health` | `/spi/readyz` | `required_keys`; Postgres in single-tenant | adapter and Midaz, each when its base URL is set; notification outbox relay in multi-tenant with streaming on; streaming when enabled |
-| `spiSystemplane` | 4102 | `/spi/health` | `/spi/readyz` | Postgres | — |
-| `adapterProviderMock` | 4103 | `/provider-mock/health` | `/provider-mock/readyz` | — | its configured provider over HTTP |
-| `dictHub` | 4104 | `/dict-hub/health` | `/dict-hub/readyz` | `required_keys`; Postgres in single-tenant | CRM and adapter, each when its base URL is set; Valkey when the cache connected at boot; notification outbox relay in multi-tenant with streaming on; streaming when enabled |
-| `dictHubVsync` | 4105 | `/health` | `/readyz` | `required_keys`, Valkey; Postgres and RabbitMQ in single-tenant; `scheduler` and `chunk_consumer` during startup | CRM when its base URL is set; adapter in single-tenant when its base URL is set; `tenant_consumers` in multi-tenant |
-| `dictProxy` | 4106 | `/dict-proxy/health` | `/dict-proxy/readyz` | `required_keys` | — |
-| `dictSystemplane` | 4107 | `/dict/health` | `/dict/readyz` | Postgres | — |
-| `cobHub` | 4108 | `/cob-hub/health` | `/cob-hub/readyz` | `required_keys`; Postgres in single-tenant | notification outbox relay in multi-tenant with streaming on; streaming when enabled |
-| `cobProxy` | 4109 | `/cob-proxy/health` | `/cob-proxy/readyz` | `required_keys` | — |
-| `cobSystemplane` | 4110 | `/cob/health` | `/cob/readyz` | Postgres | — |
-| `adapterLerian` | 4113 | `/lerian/health` | `/lerian/readyz` | Postgres | — |
-| `adapterLerianSystemplane` | 4115 | `/lerian/health` | `/lerian/readyz` | Postgres | — |
-| `pixauto` | 4116 | `/pixauto/health` | `/pixauto/readyz` | `required_keys`; Postgres in single-tenant | `auth.url` when auth is on; streaming when enabled |
-| `pixautoSystemplane` | 4117 | `/pixauto/health` | `/pixauto/readyz` | Postgres | — |
+The main port still answers a constant `<prefix>/health` and `<prefix>/version` (for `dictHubVsync`, at the root); its `<prefix>/readyz` is transitional and a later Pix release removes it, so do not build on it. The chart refuses a component whose `image.tag` is below `1.3.0` (the first stable release that serves the health port; its pre-releases are refused too) and reads the tag from `Chart.appVersion` when you set none. The `readyz` response is the authoritative list for the active version, tenant mode, and configuration.
+
+| Workload | Service ports | Startup checks (`readyz` is 503 until each first passes) | Report-only checks (named in the body, never turn `readyz` red) |
+|---|---|---|---|
+| `spi` | 4101, 8099 | `required_keys`; Postgres in single-tenant | `permission_declaration` when auth is on; notification outbox relay in multi-tenant with streaming on; streaming when enabled |
+| `spiSystemplane` | 4102, 8099 | Postgres | — |
+| `adapterProviderMock` | 4103, 8099 | — | — |
+| `dictHub` | 4104, 8099 | `required_keys`; Postgres in single-tenant | `permission_declaration` when auth is on; Valkey; notification outbox relay in multi-tenant with streaming on; streaming when enabled |
+| `dictHubVsync` | 4105, 8099 | `required_keys`; Postgres in single-tenant | Valkey; RabbitMQ in single-tenant; `tenant_consumers` in multi-tenant |
+| `dictProxy` | 4106, 8099 | `required_keys` | — |
+| `dictSystemplane` | 4107, 8099 | Postgres | — |
+| `cobHub` | 4108, 8099 | `required_keys`; Postgres in single-tenant | `permission_declaration` when auth is on; notification outbox relay in multi-tenant with streaming on; streaming when enabled |
+| `cobProxy` | 4109, 8099 | `required_keys` | — |
+| `cobSystemplane` | 4110, 8099 | Postgres | — |
+| `adapterLerian` | 4113, 8099 | — | `permission_declaration` when auth is on |
+| `adapterLerianSystemplane` | 4115, 8099 | Postgres | — |
+| `pixauto` | 4116, 8099 | `required_keys`; Postgres in single-tenant | `permission_declaration` when auth is on; notification outbox relay in multi-tenant with streaming on; streaming when enabled |
+| `pixautoSystemplane` | 4117, 8099 | Postgres | — |
 
 Reading the responses:
 
 - **200 on `health`** means the process is up. It does **not** mean the workload can serve traffic.
-- **200 on `readyz`** means the process is up and its checked dependencies are satisfied.
-- **503 on `readyz`** means a check failed. The two right-hand columns say which checks a workload runs; a conditional probe exists only when that dependency or feature is configured. The proxies gate on configuration keys only, and `adapterProviderMock` probes its provider rather than a database, so "Postgres is checked everywhere" is not true. **Read the `readyz` body** — it names each check and its status.
-- Failure modes by check: `required_keys` — the configuration store has nothing for a key the workload needs, which is the usual reason a correctly configured pod stays 503; Postgres, Valkey, RabbitMQ — the dependency is unreachable; adapter, Midaz, CRM, provider, `auth.url` — an HTTP dependency did not answer; notification outbox relay or streaming — the event path is not healthy.
-- **Tenant mode changes the set, not just the values.** A check on a deployment-wide connection pool is registered only where that pool exists — single-tenant, not multi-tenant. So `spi`, `dictHub`, `cobHub`, `dictHubVsync`, and `pixauto` carry a Postgres check in single-tenant and none in multi-tenant, and `dictHubVsync` also drops its RabbitMQ and adapter checks there while gaining `tenant_consumers`. The relay check runs the other way round: multi-tenant only, and only with streaming enabled. **Ready in multi-tenant is therefore a narrower claim,** and a tenant whose own configuration is missing still fails at the request, not at `readyz`.
+- **503 on `readyz`** is a start-up state: a Startup check has not passed yet. Once every Startup check has passed once, `readyz` answers 200, or a degraded 200 when a check fails later, and keeps the pod in rotation. A Postgres outage after start-up therefore shows in the `readyz` body and in the logs, not in the status code. **Read the `readyz` body** — it names each check and its status.
+- Why a correctly configured pod stays 503: `required_keys` — the configuration store has nothing for a key the workload needs; Postgres — the dependency is unreachable or the DSN is wrong.
+- **Tenant mode changes the set, not just the values.** A check on a deployment-wide connection pool is registered only where that pool exists — single-tenant, not multi-tenant. So `spi`, `dictHub`, `cobHub`, `dictHubVsync`, and `pixauto` carry a Postgres check in single-tenant and none in multi-tenant, and `dictHubVsync` also drops its RabbitMQ check there while gaining `tenant_consumers`. The relay check runs the other way round: multi-tenant only, and only with streaming enabled. **Ready in multi-tenant is therefore a narrower claim,** and a tenant whose own configuration is missing still fails at the request, not at `readyz`.
 - `health` and `readyz` are unauthenticated on every workload. See [Authentication](#authentication).
 
 ## Troubleshooting
@@ -628,7 +667,7 @@ Also check the mode value itself: it is matched **case-sensitively and untrimmed
 
 ### `health` is 200 but `readyz` is 503
 
-**Causes** — a dependency check failing, or required configuration keys absent from the store.
+**Causes** — a Startup check has not passed yet: required configuration keys absent from the store, or Postgres unreachable. After the first pass `readyz` no longer returns 503; read its body for a later failure.
 
 **Fix** — if the response points at required keys, set the domain's identity and dependency values on the **Systemplane** workload, which seeds them; in multi-tenant those keys arrive by provisioning instead, so provision them and restart the workload if the key is boot-captured ([Systemplane configuration lifecycle](#systemplane-configuration-lifecycle)). If it points at Postgres, check the DSN and network reachability.
 
@@ -675,6 +714,8 @@ Before upgrading:
 **`dictProxy` and `cobProxy` default to disabled.** An existing release that relied on the earlier `enabled: true` default loses the `dict-proxy` and `cob-proxy` workloads (Deployment, Service, ConfigMap, Secret, and any ServiceAccount, HPA and PodDisruptionBudget) on `helm upgrade`. To keep them, set `dictProxy.enabled=true` / `cobProxy.enabled=true`. See [Hub and proxy are not interchangeable](#hub-and-proxy-are-not-interchangeable).
 
 **`ENV_NAME` now defaults to `production`.** A release that never set it ran `development`, and so did `pixauto` and `pixautoSystemplane` in releases built from `values-template.yaml`, which set it on every other component. API docs turn off on every workload. Multi-tenant workloads also read `ENV_NAME` at every boot, so after `helm upgrade` `pixauto` refuses to boot with auth off, `cobHub` refuses an invalid DICT adapter configuration, `pixauto` regulatory dispatch (when enabled) refuses missing adapter credentials and logs switch to JSON. Single-tenant domain workloads keep the `app.env_name` their Systemplane stored at first boot, so on app `1.1.0` the upgrade alone does not change their posture: check it and set it to `production` through `/v1/system`. App releases after `1.1.0` read `ENV_NAME` from the deployment only and ignore the stored value. To keep a development lane, set `ENV_NAME` to `development` or `local` on every enabled component, Systemplanes included, before upgrading.
+
+**From 2.0.x to the health chart (app `1.3.0`).** The chart now owns probes, drain and grace, and refuses inputs it used to accept. Drop them from the values file before upgrading: `<component>.readinessProbe`, `livenessProbe`, `startupProbe` and `terminationGracePeriodSeconds`; `HEALTH_PORT`, `SHUTDOWN_DRAIN_DELAY` and `SHUTDOWN_TIMEOUT` in `configmap` or `extraEnvVars`; any `image.tag` below `1.3.0`, `1.3.0` pre-releases included; and an Ingress path with a `readyz` or `metrics` segment (a copied `/pixauto/readyz` route becomes `/pixauto/health`). Each one fails the render with a message naming it, so nothing changes silently. In single-tenant, an earlier chart seeded `vsync.gate_ttl_sec=3600` into the DICT Systemplane store, the stored row wins over the environment, and app `1.3.0` refuses to boot `dictHubVsync` below its floor (about 45540 s). Before upgrading, set it to `57600` with `PUT <prefix>/v1/system/vsync/gate_ttl_sec` on `dictSystemplane`, or with a guarded update of that `systemplane_entries` row where the admin API is fenced. Multi-tenant installs seed nothing and are unaffected.
 
 Then run the same command as [step 4 of the quickstart](#production-quickstart) with the new `--version`. Migration hooks run **before** the new pods roll out, so a failing migration blocks the release rather than leaving a partial rollout.
 

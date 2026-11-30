@@ -46,7 +46,7 @@
 | `global.externalMongoDefinitions.midazCredentials.password` | string | `""` | Password for midaz user (ignored if useExistingSecret.name is set) |
 | `global.externalMongoDefinitions.midazCredentials.roles` | list | `readWrite` on `onboarding`, `transaction`, `crm`, `fees` | List of roles to grant to the user. Each item is a {role, db} pair. |
 | `global.datastores` | object | `{}` | Shared datastore masks. Keys: postgresOnboarding / postgresTransaction / mongoOnboarding / mongoTransaction / mongoCrm / mongoFees / mongo / redis / broker. Each accepts host/port/user/replicaHost/name; `ssl` is honored only under the generic `postgres` key (and `global.cloud`), not under `postgresOnboarding`/`postgresTransaction`. |
-| `global.observability` | object | `{}` | Env-wide observability (OTel collector): enabled / otlpEndpoint / deploymentEnvironment. |
+| `global.observability` | object | `{}` | Env-wide observability (OTel collector): enabled / otlpEndpoint / deploymentEnvironment / allowInsecureOtel. |
 | `global.multiTenant` | object | `{}` | Env-wide multi-tenant (tenant-manager): url / redisHost / redisPort / redisTls / ... |
 | `global.streaming` | object | `{}` | Env-wide streaming (lib-streaming / RedPanda): brokers / saslMechanism / saslUsername / tlsEnabled / ... |
 | `global.auth` | object | `{}` | Env-wide auth (plugin-access-manager): enabled / host. |
@@ -87,9 +87,16 @@
 | `ledger.partition.schedule` | string | `"0 6 * * *"` | Cron schedule of the `partition ensure` run, read in `timeZone`. The default, 06:00 in that zone, stays clear of the early-morning backup and maintenance windows managed PostgreSQL services often default to; pick a time outside your database's own windows. |
 | `ledger.partition.timeZone` | string | `""` | IANA time zone for `schedule` (e.g. "America/Sao_Paulo"). Empty uses the time zone of the kube-controller-manager, UTC on most managed clusters; set it to pin the schedule to a zone. |
 | `ledger.partition.activeDeadlineSeconds` | int | `1800` | Hard timeout for one run, in seconds |
+| `ledger.partition.maxBuildBytes` | int | `12884901888` | Largest relation, in bytes (the table, or one partition), whose index build the scheduled `ensure --reconcile-indexes` run starts, rendered as `PARTITION_INDEX_BUILD_MAX_BYTES`. A larger one is not started: the entry stays `pending` with detail `build_deferred` and the run exits 1 until the index exists. `0` sets no limit. Default 12 GiB. Read by ledger images 4.7.0 and later; older images ignore it. |
+| `ledger.partition.buildWindowSeconds` | int | `600` | Seconds, from the start of the scheduled run, during which it starts index builds, rendered as `PARTITION_INDEX_BUILD_WINDOW_SECONDS`; a build due later is deferred. `0` sets no window. Images 4.7.0 and later. |
 | `ledger.partition.reconcile.enabled` | bool | `true` | Run `partition reconcile-indexes` as a Sync/upgrade hook Job after the migration Job. It exits 0 on an empty registry, an unpartitioned table or a database without the partition support migration, so it never blocks a sync on an older schema. |
 | `ledger.partition.reconcile.syncWave` | string | `"1"` | Argo CD sync wave of the reconcile Job (after the migration Job's default wave 0). On plain Helm the hook weight "10" orders it instead. |
 | `ledger.partition.reconcile.activeDeadlineSeconds` | int | `1800` | Hard timeout for the reconcile Job, in seconds (a concurrent index build on a large partition can take a while) |
+| `ledger.partition.reconcile.maxBuildBytes` | int | `2147483648` | Largest relation, in bytes, whose index build the reconcile hook starts. A larger one stays `pending` (`build_deferred`) and the hook still exits 0, leaving it to the scheduled run or to `partition.build`. `0` sets no limit. Default 2 GiB. Raise it together with `reconcile.activeDeadlineSeconds` (and Helm `--timeout`) to keep building a larger table in the hook. Images 4.7.0 and later. |
+| `ledger.partition.reconcile.buildWindowSeconds` | int | `60` | Seconds, from the start of the reconcile hook, during which it starts index builds. `0` sets no window. Images 4.7.0 and later. |
+| `ledger.partition.build.enabled` | bool | `false` | Render `<fullname>-partition-build`, a suspended CronJob that runs `partition reconcile-indexes` with both build bounds at `0` (no limit, no window), for an index the bounded runs deferred. It never runs by itself: start it with `kubectl create job --from=cronjob/<name> <job-name> -n <namespace>`, then set this back to false. |
+| `ledger.partition.build.activeDeadlineSeconds` | int | `nil` | Hard timeout for the on-demand build, in seconds. Empty sets no deadline. |
+| `ledger.partition.build.ttlSecondsAfterFinished` | int | `259200` | How long a finished on-demand build Job is kept for inspection |
 | `ledger.partition.resources.limits` | object | See `values.yaml` | CPU and memory limits for the partition runner |
 | `ledger.partition.resources.requests` | object | See `values.yaml` | Minimum CPU and memory requests for the partition runner |
 | `ledger.imagePullSecrets` | list | `[]` | Secrets for pulling images from a private registry |
@@ -123,6 +130,7 @@
 | `ledger.datastores` | object | `templates/ledger/configmap.yaml` | Dedicated datastore masks for this component (override global.datastores). Sub-keys: postgresOnboarding / postgresTransaction / mongoOnboarding / mongoTransaction / mongoCrm / mongoFees / redis / broker (host/port/user/replicaHost). The Postgres `ssl` field is read from the generic `postgres` key (`postgres.ssl`), not from `postgresOnboarding`/`postgresTransaction`: those keys' `ssl` is ignored. |
 | `ledger.configmap` | object | `{}` | Escape hatch: any native env var (e.g. DB_ONBOARDING_MAX_OPEN_CONNS) overrides the template default. |
 | `ledger.useExistingSecret` | bool | `false` | Existing secrets name |
+| `ledger.licenseFile.existingSecret` | string | `""` | Existing Secret with a signed licence file (key `license`), mounted as a directory at /etc/lerian/license; `ledger.secrets.LICENSE_KEY` is then not required. Needs an image on lib-license-go v5. |
 | `ledger.extraEnvVars` | object | `{}` | Extra environment variables |
 | `ledger.secrets` | object | `templates/ledger/secrets.yaml` | Secrets for storing sensitive data |
 | `ledger.secrets.DB_ONBOARDING_PASSWORD` | string | `""` | Onboarding module passwords. DB_ONBOARDING_PASSWORD / DB_ONBOARDING_REPLICA_PASSWORD are single-sourced from the Bitnami postgresql subchart Secret (key `password`, replicas included) and MONGO_ONBOARDING_PASSWORD from the mongodb subchart Secret (key `mongodb-root-password`). Only set these for an EXTERNAL backend (subchart disabled / .external=true) without an existingSecret override. |
@@ -130,7 +138,7 @@
 | `ledger.secrets.MONGO_CRM_PASSWORD` | string | `""` | CRM and Fees module passwords. The unified ledger binary (midaz v4) opens these Mongo databases in-process; same single-source rule as the modules above. Rendered into the ledger Secret, never the ConfigMap. |
 | `ledger.secrets.LCRYPTO_HASH_SECRET_KEY` | string | `""` | CRM holder-field crypto (lib-crypto). Operator-provided key material protecting PII at rest. Required when the ledger serves CRM and KMS_VENDOR is unset or "none" (legacy mode, local symmetric keys). |
 | `ledger.secrets.KMS_VAULT_SECRET_ID` | string | `""` | Vault AppRole SecretID, the credential half of the KMS auth pair. Only set when ledger.configmap.KMS_VENDOR="hashicorp-vault" (envelope encryption). The RoleID counterpart is not secret and stays in the ConfigMap. |
-| `ledger.secrets.LICENSE_KEY` | string | `""` | Product license key. Required: the ledger refuses to boot when empty. |
+| `ledger.secrets.LICENSE_KEY` | string | `""` | Product license key. Required unless `ledger.licenseFile.existingSecret` is set. |
 | `ledger.secrets.REDIS_PASSWORD` | string | `""` | Shared passwords. REDIS_PASSWORD is single-sourced from the Bitnami valkey subchart Secret (key `valkey-password`); only set it for an EXTERNAL Valkey/Redis without an existingSecret override. RABBITMQ_* are operator-provided; the bundled RabbitMQ gives them to its `transaction` and `consumer` users. |
 | `ledger.secrets.SD_TOKEN` | string | `""` | Service discovery (lib-service-discovery) Consul ACL token. Operator-provided; only set when the Consul server enforces ACLs. Rendered into the ledger Secret. |
 | `ledger.secrets.STREAMING_SASL_PASSWORD` | string | `""` | Streaming (lib-streaming) SASL/TLS material. Operator-provided; only set when the streaming backend uses SASL auth and/or a private TLS CA. When set, they are rendered into the ledger Secret (never the ConfigMap). |
@@ -178,8 +186,8 @@
 | `crm.ingress.className` | string | `""` | Ingress class name |
 | `crm.ingress.annotations` | object | `{}` | Additional ingress annotations |
 | `crm.ingress.tls` | list | `[]` | TLS configuration for ingress |
-| `crm.resources.limits` | string | See `values.yaml` | CPU and memory limits for pods |
-| `crm.resources.requests` | string | See `values.yaml` | Minimum CPU and memory requests |
+| `crm.resources.limits` | object | See `values.yaml` | CPU and memory limits for pods |
+| `crm.resources.requests` | object | See `values.yaml` | Minimum CPU and memory requests |
 | `crm.autoscaling.enabled` | bool | `true` | Enable or disable horizontal pod autoscaling |
 | `crm.autoscaling.minReplicas` | int | `1` | Minimum number of replicas |
 | `crm.autoscaling.maxReplicas` | int | `3` | Maximum number of replicas |
@@ -222,6 +230,24 @@
 | `tracer.migrations.waitForPostgres.image.tag` | string | `"1.37"` | Image tag for the wait-for-postgres init container image |
 | `tracer.migrations.resources.limits` | object | See `values.yaml` | CPU and memory limits for the migration Job |
 | `tracer.migrations.resources.requests` | object | See `values.yaml` | Minimum CPU and memory requests for the migration Job |
+| `tracer.partition` | object | `{}` | Partition runner (`/partition`, shipped in the Tracer image). A CronJob runs `partition ensure --reconcile-indexes` on its schedule, daily by default: it creates the time partitions of the validation record ahead of the clock and reports their health through its exit code (0 healthy or unpartitioned, 1 needs attention, 2 invalid configuration). In multi-tenant mode it visits every active tenant. Takes the keys and defaults of `ledger.partition`. |
+| `tracer.partition.enabled` | bool | `nil` | Run the scheduled runner. Unset (the default) means auto: on for tracer tags >= 4.6.0-beta.30 (`4.6.0-beta.30` is the first Tracer tag with the `/partition` command), off below that and for non-SemVer tags. Set true or false to override. |
+| `tracer.partition.schedule` | string | `"0 6 * * *"` | Cron schedule of the `partition ensure` run, read in `timeZone`. The default, 06:00 in that zone, stays clear of the early-morning backup and maintenance windows managed PostgreSQL services often default to; pick a time outside your database's own windows. |
+| `tracer.partition.timeZone` | string | `""` | IANA time zone for `schedule` (e.g. "America/Sao_Paulo"). Empty uses the time zone of the kube-controller-manager, UTC on most managed clusters; set it to pin the schedule to a zone. |
+| `tracer.partition.activeDeadlineSeconds` | int | `1800` | Hard timeout for one run, in seconds |
+| `tracer.partition.maxBuildBytes` | int | `12884901888` | Largest relation, in bytes (the table, or one partition), whose index build the scheduled `ensure --reconcile-indexes` run starts, rendered as `PARTITION_INDEX_BUILD_MAX_BYTES`. A larger one is not started: the entry stays `pending` with detail `build_deferred` and the run exits 1 until the index exists. `0` sets no limit. Default 12 GiB. Read by tracer images 4.7.0 and later; older images ignore it. |
+| `tracer.partition.buildWindowSeconds` | int | `600` | Seconds, from the start of the scheduled run, during which it starts index builds, rendered as `PARTITION_INDEX_BUILD_WINDOW_SECONDS`; a build due later is deferred. `0` sets no window. Images 4.7.0 and later. |
+| `tracer.partition.reconcile.enabled` | bool | `true` | Run `partition reconcile-indexes` as a hook Job after the migration Job. It exits 0 on an empty registry, an unpartitioned table or a database without the partition support migration, so an older schema does not fail it; a startup error (licence gateway included) still does. |
+| `tracer.partition.reconcile.syncWave` | string | `"1"` | Argo CD sync wave of the reconcile Job (after the migration Job's default wave 0). On plain Helm it runs post-install and post-upgrade, ordered by hook weight "10". |
+| `tracer.partition.reconcile.activeDeadlineSeconds` | int | `1800` | Hard timeout for the reconcile Job, in seconds (a concurrent index build on a large partition can take a while) |
+| `tracer.partition.reconcile.ttlSecondsAfterFinished` | int | `259200` | How long a reconcile Job that stays after finishing, a failed one, is kept for inspection; a successful hook Job is deleted at once |
+| `tracer.partition.reconcile.maxBuildBytes` | int | `2147483648` | Largest relation, in bytes, whose index build the reconcile hook starts. A larger one stays `pending` (`build_deferred`) and the hook still exits 0, leaving it to the scheduled run or to `partition.build`. `0` sets no limit. Default 2 GiB. Raise it together with `reconcile.activeDeadlineSeconds` (and Helm `--timeout`) to keep building a larger table in the hook. Images 4.7.0 and later. |
+| `tracer.partition.reconcile.buildWindowSeconds` | int | `60` | Seconds, from the start of the reconcile hook, during which it starts index builds. `0` sets no window. Images 4.7.0 and later. |
+| `tracer.partition.build.enabled` | bool | `false` | Render `<fullname>-partition-build`, a suspended CronJob that runs `partition reconcile-indexes` with both build bounds at `0` (no limit, no window), for an index the bounded runs deferred. It never runs by itself: start it with `kubectl create job --from=cronjob/<name> <job-name> -n <namespace>`, then set this back to false. |
+| `tracer.partition.build.activeDeadlineSeconds` | int | `nil` | Hard timeout for the on-demand build, in seconds. Empty sets no deadline. |
+| `tracer.partition.build.ttlSecondsAfterFinished` | int | `259200` | How long a finished on-demand build Job is kept for inspection |
+| `tracer.partition.resources.limits` | object | See `values.yaml` | CPU and memory limits for the partition runner |
+| `tracer.partition.resources.requests` | object | See `values.yaml` | Minimum CPU and memory requests for the partition runner |
 | `tracer.imagePullSecrets` | list | `[]` | Secrets for pulling images from a private registry |
 | `tracer.nameOverride` | string | `""` | Overrides the default generated name by Helm |
 | `tracer.fullnameOverride` | string | `""` | Overrides the full name generated by Helm |
@@ -253,11 +279,12 @@
 | `tracer.affinity` | object | `{}` | Affinity rules for pod scheduling |
 | `tracer.datastores` | object | `templates/tracer/configmap.yaml` | Dedicated datastore mask (override global.datastores). Sub-key: postgres (host/port/user/ssl). |
 | `tracer.configmap` | object | `{}` | Escape hatch: any native env var overrides the template default. |
+| `tracer.licenseFile.existingSecret` | string | `""` | Existing Secret with a signed licence file (key `license`), mounted as a directory at /etc/lerian/license; `tracer.secrets.LICENSE_KEY` is then not required. Needs an image on lib-license-go v5. |
 | `tracer.extraEnvVars` | object | `{}` | Extra environment variables |
 | `tracer.secrets` | object | `templates/tracer/secrets.yaml` | Secrets for storing sensitive data |
 | `tracer.secrets.DB_PASSWORD` | string | `""` | PostgreSQL password. Single-sourced from the Bitnami postgresql subchart Secret (key `password`) when internal; only set for an EXTERNAL PostgreSQL (subchart disabled / .external=true) without an existingSecret override. |
 | `tracer.secrets.API_KEY` | string | `""` | API Key value (read by the app as $API_KEY when API_KEY_ENABLED=true). |
-| `tracer.secrets.LICENSE_KEY` | string | `""` | Product license key. Required: the tracer refuses to boot when empty. |
+| `tracer.secrets.LICENSE_KEY` | string | `""` | Product license key. Required unless `tracer.licenseFile.existingSecret` is set. |
 | `tracer.secrets.SD_TOKEN` | string | `""` | Service discovery (lib-service-discovery) Consul ACL token. Operator-provided; only set when the Consul server enforces ACLs. Emitted into the tracer Secret only when set. |
 | `otel-collector-lerian` | object | `{}` | OTEL exporter configuration for midaz services. When enabled, HOST_IP, POD_IP, OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_RESOURCE_ATTRIBUTES are injected into the `ledger`, `crm` and `tracer` deployments. Port is fixed at 4317. If you need a different collector endpoint, leave enabled=false and configure OTEL env vars directly in the application configmap (ledger.configmap / crm.configmap). |
 | `otel-collector-lerian.enabled` | bool | `true` | Inject OTEL env vars into the midaz ledger, crm and tracer deployments |

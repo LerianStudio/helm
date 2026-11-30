@@ -58,7 +58,8 @@
           "properties": {
             "deploymentEnvironment": {},
             "enabled": {},
-            "otlpEndpoint": {}
+            "otlpEndpoint": {},
+            "allowInsecureOtel": {}
           },
           "description": "Env-wide observability. Consumed by lerian-common.globalValue (block \"observability\")."
         },
@@ -613,6 +614,7 @@
                   "STREAMING_CLOUDEVENTS_SOURCE",
                   "STREAMING_COMPRESSION",
                   "STREAMING_ENABLED",
+                  "STREAMING_KAFKA_BROKERS",
                   "STREAMING_REQUIRED_ACKS",
                   "SWAGGER_BASE_PATH",
                   "SWAGGER_DESCRIPTION",
@@ -652,6 +654,17 @@
           "items": {
             "type": "object"
           }
+        },
+        "licenseFile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          "description": "Signed licence file instead of LICENSE_KEY: a Secret with key license, mounted at /etc/lerian/license. Needs an image on lib-license-go v5"
         },
         "autoscaling": {
           "type": "object",
@@ -752,13 +765,13 @@
           "properties": {
             "limits": {
               "type": "object",
-              "description": "CPU and memory limits for pods",
+              "description": "CPU and memory limits for pods. The worker holds the rows of a report in memory while it renders, so the memory limit bounds the size of the report it can generate.",
               "properties": {
                 "cpu": {
-                  "default": "200m"
+                  "default": "1000m"
                 },
                 "memory": {
-                  "default": "256Mi"
+                  "default": "4Gi"
                 }
               },
               "additionalProperties": true
@@ -1062,6 +1075,7 @@
                   "STREAMING_CLOUDEVENTS_SOURCE",
                   "STREAMING_COMPRESSION",
                   "STREAMING_ENABLED",
+                  "STREAMING_KAFKA_BROKERS",
                   "STREAMING_REQUIRED_ACKS",
                   "SWAGGER_BASE_PATH",
                   "SWAGGER_DESCRIPTION",
@@ -1131,6 +1145,17 @@
           "items": {
             "type": "object"
           }
+        },
+        "licenseFile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          "description": "Signed licence file instead of LICENSE_KEY: a Secret with key license, mounted at /etc/lerian/license. Needs an image on lib-license-go v5"
         },
         "keda": {
           "type": "object",
@@ -1312,6 +1337,7 @@
                   "STREAMING_CLOUDEVENTS_SOURCE",
                   "STREAMING_COMPRESSION",
                   "STREAMING_ENABLED",
+                  "STREAMING_KAFKA_BROKERS",
                   "STREAMING_REQUIRED_ACKS",
                   "SWAGGER_BASE_PATH",
                   "SWAGGER_DESCRIPTION",

@@ -162,12 +162,13 @@ global:
   # A native `<component>.configmap.ENV_NAME` still wins.
   # Example: env: { name: "production" }
   env: {}
-  # -- Env-wide observability (OTel collector): enabled / otlpEndpoint / deploymentEnvironment.
+  # -- Env-wide observability (OTel collector): enabled / otlpEndpoint / deploymentEnvironment / allowInsecureOtel.
   observability: {}
   # example ↓ (uncomment & fill; comments render nothing = default stays empty):
   #   enabled: true
   #   otlpEndpoint: "otel-collector-lerian:4317"
   #   deploymentEnvironment: "production"
+  #   allowInsecureOtel: "node-local collector on the pod's own node"
   # -- Env-wide multi-tenant (tenant-manager): url / redisHost / redisPort / redisTls / ...
   multiTenant: {}
   # example ↓ (uncomment & fill; comments render nothing = default stays empty):
@@ -182,6 +183,8 @@ global:
   #   saslMechanism: "PLAIN"
   #   saslUsername: "midaz"
   #   tlsEnabled: "true"
+  # Per-component opt-out: set ledger.configmap.STREAMING_SASL_MECHANISM: "" and
+  # STREAMING_SASL_USERNAME: "" (and leave its STREAMING_SASL_PASSWORD empty) to drop the shared SASL.
   # -- Env-wide auth (plugin-access-manager): enabled / host.
   auth: {}
   # example ↓ (uncomment & fill; comments render nothing = default stays empty):
@@ -258,7 +261,7 @@ ledger:
     # -- Image tag used for deployment. The default is the stable 4.4.0. A tag from
     # 4.5.0-beta.94 on turns on the health preset (HEALTH_PORT 8099, preset probes, PDB and
     # rollout); the partition runner is on from 4.5.0-beta.1; a lower tag keeps the 4.4 probes and ports.
-    tag: "4.4.0"
+    tag: "4.6.0"
   # -- Dedicated migration runner (`midaz-ledger-migrations`, built FROM
   # migrate/migrate) applying the onboarding and transaction migration sets.
   migrations:
@@ -325,6 +328,10 @@ ledger:
     timeZone: ""
     # -- Hard timeout for one run, in seconds
     activeDeadlineSeconds: 1800
+    # -- Largest relation, in bytes, whose index build the scheduled run starts (12 GiB); 0 sets no limit
+    maxBuildBytes: 12884901888
+    # -- Seconds from the start of the scheduled run during which it starts index builds; 0 sets no window
+    buildWindowSeconds: 600
     reconcile:
       # -- Run reconcile-indexes after migration as a Sync/upgrade hook. Empty
       # registries, unpartitioned tables and older schemas exit 0 without blocking sync.
@@ -337,6 +344,17 @@ ledger:
       activeDeadlineSeconds: 1800
       # -- How long a reconcile Job that stays after finishing, a failed one,
       # is kept for inspection; a successful hook Job is deleted at once
+      ttlSecondsAfterFinished: 259200
+      # -- Largest relation, in bytes, whose index build the reconcile hook starts (2 GiB); 0 sets no limit
+      maxBuildBytes: 2147483648
+      # -- Seconds from the start of the reconcile hook during which it starts index builds; 0 sets no window
+      buildWindowSeconds: 60
+    build:
+      # -- Render a suspended CronJob that runs reconcile-indexes with no build bounds
+      enabled: false
+      # -- Hard timeout for the on-demand build, in seconds; empty sets none
+      activeDeadlineSeconds:
+      # -- How long a finished on-demand build Job is kept for inspection
       ttlSecondsAfterFinished: 259200
     resources:
       # -- CPU and memory limits for the partition runner
@@ -458,6 +476,8 @@ ledger:
     # (intentionally conservative) "false" fallback — pinned explicitly here so
     # this component's shipped default doesn't depend on the mask's fallback.
     ENABLE_TELEMETRY: "true"
+    # -- Trust inbound W3C trace context. "true" only when every caller is trusted (behind a gateway or mesh).
+    OTEL_TRUST_INBOUND_TRACE_CONTEXT: "false"
     # -- Schema Registry used by the billing serializer. Leave empty to keep billing emission disabled.
     STREAMING_SCHEMA_REGISTRY_URL: ""
     # -- RI permission declaration to the IdP identity service (:4001, distinct from auth :4000).
@@ -486,6 +506,10 @@ ledger:
   # -- Existing secrets name
   useExistingSecret: false
   existingSecretName: ""
+  # -- Existing Secret with a signed licence file (key `license`), mounted as a directory at
+  # /etc/lerian/license; secrets.LICENSE_KEY is then not required. Needs an image on lib-license-go v5.
+  licenseFile:
+    existingSecret: ""
   # -- Extra environment variables
   extraEnvVars: {}
   # -- Secrets for storing sensitive data
@@ -520,7 +544,7 @@ ledger:
     # encryption). The RoleID counterpart is not secret and stays in the
     # ConfigMap.
     KMS_VAULT_SECRET_ID: ""
-    # -- Product license key. Required: the ledger refuses to boot when empty.
+    # -- Product license key. Required unless licenseFile.existingSecret is set.
     LICENSE_KEY: ""
     # -- Shared passwords.
     # REDIS_PASSWORD is single-sourced from the Bitnami valkey subchart Secret
@@ -791,7 +815,7 @@ tracer:
     # -- Image tag used for deployment. The default is the stable 4.4.0. A tag from
     # 4.5.0-beta.94 on turns on the health preset (HEALTH_PORT 8099, preset probes, PDB and
     # rollout); a lower tag keeps the 4.4 probes and ports.
-    tag: "4.4.0"
+    tag: "4.6.0"
   # -- Dedicated migration runner (`midaz-tracer-migrations`, built FROM
   # migrate/migrate). The v4 tracer no longer migrates at startup: it boots
   # against an already-migrated schema, so this Job has to apply it.
@@ -839,6 +863,60 @@ tracer:
         cpu: 500m
         memory: 256Mi
       # -- Minimum CPU and memory requests for the migration Job
+      requests:
+        cpu: 50m
+        memory: 64Mi
+  # -- Partition runner creates the validation record's partitions ahead of time
+  # and reports health via exit codes (0 healthy/unpartitioned, 1 attention, 2 invalid).
+  # It visits every active tenant in multi-tenant mode.
+  partition:
+    # -- Run the scheduled runner. Unset enables tags >= 4.6.0-beta.30 (the first Tracer tag
+    # with the `/partition` command); older and non-SemVer tags default off. Set true or false to override.
+    enabled:
+    # -- Cron schedule in `timeZone`, defaulting to 06:00 outside common managed
+    # PostgreSQL maintenance windows; choose a time outside your database's windows.
+    schedule: "0 6 * * *"
+    # -- IANA time zone for `schedule` (e.g. "America/Sao_Paulo"). Empty uses
+    # the time zone of the kube-controller-manager, UTC on most managed
+    # clusters; set it to pin the schedule to a zone.
+    timeZone: ""
+    # -- Hard timeout for one run, in seconds
+    activeDeadlineSeconds: 1800
+    # -- Largest relation, in bytes, whose index build the scheduled run starts (12 GiB); 0 sets no limit
+    maxBuildBytes: 12884901888
+    # -- Seconds from the start of the scheduled run during which it starts index builds; 0 sets no window
+    buildWindowSeconds: 600
+    reconcile:
+      # -- Run reconcile-indexes after migration as a Sync hook (post-install/post-upgrade on plain Helm). Empty
+      # registries, unpartitioned tables and older schemas exit 0; a startup error
+      # (licence gateway included) still fails the hook.
+      enabled: true
+      # -- Argo CD sync wave of the reconcile Job (after the migration Job's
+      # default wave 0). On plain Helm it runs post-install and post-upgrade, ordered by hook weight "10".
+      syncWave: "1"
+      # -- Hard timeout for the reconcile Job, in seconds (a concurrent index
+      # build on a large partition can take a while)
+      activeDeadlineSeconds: 1800
+      # -- How long a reconcile Job that stays after finishing, a failed one,
+      # is kept for inspection; a successful hook Job is deleted at once
+      ttlSecondsAfterFinished: 259200
+      # -- Largest relation, in bytes, whose index build the reconcile hook starts (2 GiB); 0 sets no limit
+      maxBuildBytes: 2147483648
+      # -- Seconds from the start of the reconcile hook during which it starts index builds; 0 sets no window
+      buildWindowSeconds: 60
+    build:
+      # -- Render a suspended CronJob that runs reconcile-indexes with no build bounds
+      enabled: false
+      # -- Hard timeout for the on-demand build, in seconds; empty sets none
+      activeDeadlineSeconds:
+      # -- How long a finished on-demand build Job is kept for inspection
+      ttlSecondsAfterFinished: 259200
+    resources:
+      # -- CPU and memory limits for the partition runner
+      limits:
+        cpu: 200m
+        memory: 128Mi
+      # -- Minimum CPU and memory requests for the partition runner
       requests:
         cpu: 50m
         memory: 64Mi
@@ -939,6 +1017,8 @@ tracer:
   datastores: {}
   # -- Escape hatch: any native env var overrides the template default.
   configmap:
+    # -- Trust inbound W3C trace context. "true" only when every caller is trusted (behind a gateway or mesh).
+    OTEL_TRUST_INBOUND_TRACE_CONTEXT: "false"
     # -- Schema Registry used by the billing serializer. Leave empty to keep billing emission disabled.
     STREAMING_SCHEMA_REGISTRY_URL: ""
     # -- RI permission declaration to the IdP identity service (:4001, distinct from auth :4000).
@@ -958,7 +1038,7 @@ tracer:
     DB_PASSWORD: ""
     # -- API Key value (read by the app as $API_KEY when API_KEY_ENABLED=true).
     API_KEY: ""
-    # -- Product license key. Required: the tracer refuses to boot when empty.
+    # -- Product license key. Required unless licenseFile.existingSecret is set.
     LICENSE_KEY: ""
     # -- Tenant Manager service API key (required when MULTI_TENANT_ENABLED=true).
     # MULTI_TENANT_SERVICE_API_KEY: ""
@@ -979,6 +1059,10 @@ tracer:
     STREAMING_TLS_CA_CERT: ""
   useExistingSecret: false
   existingSecretName: ""
+  # -- Existing Secret with a signed licence file (key `license`), mounted as a directory at
+  # /etc/lerian/license; secrets.LICENSE_KEY is then not required. Needs an image on lib-license-go v5.
+  licenseFile:
+    existingSecret: ""
 valkey:
   # Valkey holds ledger state no other store has: balances not yet synced to PostgreSQL, idempotency keys,
   # engine receipts and open fee debts. It is a datastore, not a cache: nothing in it may be evicted.
@@ -1023,8 +1107,6 @@ valkey:
 postgresql:
   # PostgreSQL is the backbone of Midaz for managing structured data that demands transactional reliability and consistency.
   # This component is responsible for providing a robust relational database
-  # For more details, refer to the documentation:
-  # https://docs.lerian.studio/docs/midaz-components#why-postgresql
   enabled: true
   global:
     security:
@@ -1128,10 +1210,14 @@ mongodb:
     existingSecret: '{{ if eq .Chart.Name "mongodb" }}{{ include "common.names.fullname"
       . }}{{ end }}'
   resourcesPreset: "medium"
-  # Recreate, not a rolling update: a new mongod cannot open the data directory the old pod still holds.
-  # architecture: replicaset or useStatefulSet: true needs updateStrategy.type: RollingUpdate; a StatefulSet refuses Recreate.
+  # A replica set: the ledger records fee quota usage in a Mongo transaction.
+  architecture: replicaset
+  replicaCount: 1
+  arbiter:
+    enabled: false # one data member needs no arbiter
+  # A StatefulSet refuses Recreate: an install pinned to architecture: standalone must also pin Recreate.
   updateStrategy:
-    type: Recreate
+    type: RollingUpdate
   persistence:
     size: 8Gi
     # -- The data volume outlives the release, like the PostgreSQL ones.
@@ -1184,7 +1270,7 @@ otel-collector-lerian:
   enabled: true
 midaz-ledger-migrations:
   image:
-    tag: 4.4.0
+    tag: 4.6.0
 midaz-tracer-migrations:
   image:
-    tag: 4.4.0
+    tag: 4.6.0

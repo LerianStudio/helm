@@ -75,24 +75,6 @@ app.kubernetes.io/component: migrations
 {{- end }}
 
 {{/*
-Topics fullname, e.g. br-sisbajud-topics — the PreSync topics Job and Secret reference this.
-*/}}
-{{- define "br-sisbajud-topics.fullname" -}}
-{{- printf "%s-topics" (include "br-sisbajud.fullname" . | trunc 56 | trimSuffix "-") | trunc 63 | trimSuffix "-" -}}
-{{- end }}
-
-{{/*
-Topics labels.
-*/}}
-{{- define "br-sisbajud-topics.labels" -}}
-helm.sh/chart: {{ include "br-sisbajud.chart" . }}
-app.kubernetes.io/name: {{ include "br-sisbajud-topics.fullname" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
-app.kubernetes.io/component: topics
-{{- end }}
-
-{{/*
 Collapse-aware subchart resource name. Kept as a 1-line alias to the library
 helper so bundled-subchart Secret/Service names follow the Bitnami rule.
 */}}
@@ -249,9 +231,9 @@ NOTES.txt warns in a production-like environment.
 {{- end -}}
 
 {{/*
-br-sisbajud.presyncJobAnnotations — hook annotations for the migrations/topics
-Jobs. Against EXTERNAL infra they are ArgoCD PreSync hooks (the dependency
-already exists, so the app never boots unmigrated / without topics). When the
+br-sisbajud.presyncJobAnnotations — hook annotations for the migrations
+Job. Against EXTERNAL infra they are ArgoCD PreSync hooks (the dependency
+already exists, so the app never boots unmigrated). When the
 dependency is BUNDLED it is created in the same sync, so a PreSync hook would
 wait forever: the Job then runs as a Helm post-install/post-upgrade hook /
 ArgoCD Sync hook next to the subchart and waits for it in its initContainer.
@@ -276,8 +258,8 @@ argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
 {{- end -}}
 
 {{/*
-br-sisbajud.presyncSecretAnnotations — the dedicated migrations/topics hook
-Secrets (they carry credentials): created one weight BEFORE their Job.
+br-sisbajud.presyncSecretAnnotations — the dedicated migrations hook
+Secret (they carry credentials): created one weight BEFORE their Job.
   Helm: hook-succeeded removes them once the WHOLE hook phase has succeeded
         (Helm deletes succeeded hooks after the last hook of the phase, so the
         Job has already read the Secret). Nothing credential-bearing is left
@@ -310,7 +292,7 @@ envFrom, as a YAML list: one secretKeyRef entry per brSisbajud.secretRefs.<KEY>
 ({name, key[, optional]}), sorted by KEY, followed by brSisbajud.extraEnvVars
 verbatim. extraEnvVars wins on a name clash (the secretRefs entry is dropped, so
 server-side apply never sees a duplicate). Every consumer that inspects "what
-reaches the pod explicitly" (fail-fast gates, migrations/topics credential
+reaches the pod explicitly" (fail-fast gates, migrations credential
 resolution, CORS mirroring) reads this list.
 */}}
 {{- define "br-sisbajud.podEnvList" -}}
@@ -334,73 +316,10 @@ resolution, CORS mirroring) reads this list.
 {{- end -}}
 
 {{/*
-br-sisbajud.effectiveEnvEntry — the env entry the app container actually gets for
-one key, as JSON: the explicit pod env entry (secretRefs / extraEnvVars, verbatim
-incl. valueFrom) when present, else {name, value} from the rendered ConfigMap
-(or `default`). Init containers that probe or reuse an app connection key read
-this, so they can never target a different endpoint than the app.
-Input: dict "context" . "name" KEY ["default" VALUE].
-*/}}
-{{- define "br-sisbajud.effectiveEnvEntry" -}}
-{{- $ctx := .context -}}
-{{- $entry := dict -}}
-{{- range (include "br-sisbajud.podEnvList" $ctx | fromYamlArray) -}}{{- if eq (toString .name) $.name -}}{{- $entry = . -}}{{- end -}}{{- end -}}
-{{- if not $entry -}}
-{{- $data := include "br-sisbajud.configmapData" $ctx | fromYaml -}}
-{{- $entry = dict "name" .name "value" (index $data .name | default .default | default "" | toString) -}}
-{{- end -}}
-{{- toJson $entry -}}
-{{- end -}}
-
-{{/*
-br-sisbajud.appEnvEntries — the app container's effective source for each key in
-`names`, for init containers in the app pod: the explicit pod env entry
-(secretRefs / extraEnvVars) when present; else, when the selected app Secret can
-carry the key (brSisbajud.useExistingSecret, or brSisbajud.secrets sets it), an
-optional secretKeyRef to it, with the ConfigMap as fallback through envFrom (the
-same order the app's envFrom gives: Secret over ConfigMap); else the ConfigMap
-value as a literal. Returns JSON {entries: [...], configMapFallback: bool}; a
-caller adds `envFrom: [configMapRef]` when configMapFallback is true.
-Input: dict "context" . "names" (list) ["defaults" (dict)].
-*/}}
-{{- define "br-sisbajud.appEnvEntries" -}}
-{{- $ctx := .context -}}
-{{- $b := $ctx.Values.brSisbajud -}}
-{{- $chartSecrets := $b.secrets | default dict -}}
-{{- $secretName := ternary $b.existingSecretName (include "br-sisbajud.fullname" $ctx) (and $b.useExistingSecret true) -}}
-{{- $explicit := dict -}}
-{{- range (include "br-sisbajud.podEnvList" $ctx | fromYamlArray) -}}{{- if .name -}}{{- $_ := set $explicit (toString .name) . -}}{{- end -}}{{- end -}}
-{{- $out := list -}}
-{{- $fallback := false -}}
-{{- range $k := .names -}}
-{{- if hasKey $explicit $k -}}
-{{- $out = append $out (index $explicit $k) -}}
-{{- else if or $b.useExistingSecret (index $chartSecrets $k) -}}
-{{- $out = append $out (dict "name" $k "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" $k "optional" true))) -}}
-{{- $fallback = true -}}
-{{- else -}}
-{{- $out = append $out (include "br-sisbajud.effectiveEnvEntry" (dict "context" $ctx "name" $k "default" (index ($.defaults | default dict) $k | default "")) | fromJson) -}}
-{{- end -}}
-{{- end -}}
-{{- toJson (dict "entries" $out "configMapFallback" $fallback) -}}
-{{- end -}}
-
-{{/*
-br-sisbajud.waitBrokerScript — waits for the first endpoint of $STREAMING_BROKERS,
-read at runtime so a valueFrom entry works too.
-*/}}
-{{- define "br-sisbajud.waitBrokerScript" -}}
-HP="${STREAMING_BROKERS%%,*}"; HP="$(echo "$HP" | tr -d ' ')"; H="${HP%:*}"; P="${HP##*:}";
-echo "waiting for broker $H:$P...";
-until nc -z "$H" "$P"; do echo "broker $H:$P not ready, waiting..."; sleep 5; done;
-echo "broker is ready"
-{{- end -}}
-
-{{/*
 br-sisbajud.extraEnv — brSisbajud.extraEnvVars as a YAML map {NAME: value},
 with "__valueFrom__" for entries sourced via valueFrom. Lets the fail-fast gates
-and the topics Job see values an operator supplies as explicit pod env (the
-1.1.x way of wiring Vault/SASL/STA credentials), so those installs keep passing.
+see values an operator supplies as explicit pod env (the 1.1.x way of wiring
+Vault/SASL/STA credentials), so those installs keep passing.
 */}}
 {{- define "br-sisbajud.extraEnv" -}}
 {{- $out := dict -}}
@@ -1244,23 +1163,18 @@ an app initContainer so the app never boots on an unmigrated schema.
 
 {{/*
 br-sisbajud.bundleInitContainers — boot ordering for the dev bundle. The bundled
-Postgres, Redpanda and OpenBao are created in the SAME install/sync as the app,
-and their bootstrap Jobs are post-install hooks that start only after the
-Deployment exists. Without these initContainers, the app boots:
+Postgres and OpenBao are created in the SAME install/sync as the app, and their
+bootstrap Jobs are post-install hooks that start only after the Deployment
+exists. Without these initContainers, the app boots:
   - before the schema exists (outbox queries fail),
-  - before its streaming topics exist (the balance consumer on `.commands` would
-    subscribe to a missing topic and fail silently),
   - before Transit is mounted (KEK provisioning fails the boot).
-Each step is idempotent: `migrate up` is lock-protected, the topics entrypoint
-lists then creates, and the Transit step only WAITS for the mount the
-openbao-transit Job creates. Nothing renders against external infra: there the
-migrations/topics Jobs are PreSync hooks and already run first.
+Each step is idempotent: `migrate up` is lock-protected, and the Transit step
+mounts the engine itself when it is absent. Nothing renders against external
+infra: there the migrations Job is a PreSync hook and already runs first.
 */}}
 {{- define "br-sisbajud.bundleInitContainers" -}}
 {{- $data := include "br-sisbajud.configmapData" . | fromYaml -}}
 {{- $sc := dict "runAsUser" 65532 "runAsGroup" 65532 "runAsNonRoot" true "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL")) -}}
-{{- $wait := .Values.brSisbajud.waitImage | default "busybox:1.36" -}}
-{{- $secretName := ternary .Values.brSisbajud.existingSecretName (include "br-sisbajud.fullname" .) .Values.brSisbajud.useExistingSecret -}}
 {{- if and .Values.migrations.enabled (eq (include "br-sisbajud.postgresInternal" .) "true") }}
 {{- /* The migrations hook Secret is a post-install hook here (created after the
    Deployment, deleted once the hooks succeed), so this initContainer can never
@@ -1269,52 +1183,6 @@ migrations/topics Jobs are PreSync hooks and already run first.
 {{- fail "\n\nERROR: br-sisbajud: migrations.postgres.password cannot be used with the bundled postgresql.\n  The app's migrations initContainer would read it from the migrations hook Secret, which only exists while the post-install hooks run.\n  unset: migrations.postgres.password (the bundled subchart Secret is used), or set migrations.useExistingSecret + migrations.existingSecretName\n" }}
 {{- end }}
 {{ include "br-sisbajud.migrationsContainer" . }}
-{{- end }}
-{{- $streamingOn := eq (include "br-sisbajud.isTrue" (index $data "STREAMING_ENABLED")) "true" }}
-{{- if and .Values.topics.enabled $streamingOn (eq (include "br-sisbajud.redpandaEnabled" .) "true") }}
-{{- $brk := include "br-sisbajud.appEnvEntries" (dict "context" . "names" (list "STREAMING_BROKERS")) | fromJson }}
-{{- $tls := include "br-sisbajud.appEnvEntries" (dict "context" . "names" (list "STREAMING_BROKERS" "STREAMING_TLS_ENABLED") "defaults" (dict "STREAMING_TLS_ENABLED" "false")) | fromJson }}
-- name: wait-for-broker
-  image: {{ $wait }}
-  {{- if $brk.configMapFallback }}
-  envFrom:
-    - configMapRef:
-        name: {{ include "br-sisbajud.fullname" . }}
-  {{- end }}
-  env:
-    {{- toYaml $brk.entries | nindent 4 }}
-  command:
-    - /bin/sh
-    - -c
-    - >
-      {{- include "br-sisbajud.waitBrokerScript" . | nindent 6 }}
-  securityContext:
-    {{- toYaml $sc | nindent 4 }}
-- name: topics
-  image: "{{ .Values.topics.image.repository }}:{{ .Values.topics.image.tag | default .Chart.AppVersion }}"
-  imagePullPolicy: {{ .Values.topics.image.pullPolicy | default "IfNotPresent" }}
-  {{- if $tls.configMapFallback }}
-  envFrom:
-    - configMapRef:
-        name: {{ include "br-sisbajud.fullname" . }}
-  {{- end }}
-  env:
-    - name: HOME
-      value: /tmp
-    - name: TOPICS
-      value: {{ join " " .Values.topics.list | quote }}
-    - name: TOPIC_PARTITIONS
-      value: {{ .Values.topics.partitions | default 1 | quote }}
-    - name: TOPIC_REPLICAS
-      value: {{ .Values.topics.replicationFactor | default 1 | quote }}
-    {{- toYaml $tls.entries | nindent 4 }}
-  securityContext:
-    {{- toYaml $sc | nindent 4 }}
-  volumeMounts:
-    - name: bundle-tmp
-      mountPath: /tmp
-  resources:
-    {{- toYaml .Values.topics.resources | nindent 4 }}
 {{- end }}
 {{- if eq (include "br-sisbajud.openbaoEnabled" .) "true" }}
 - name: transit
@@ -1409,7 +1277,7 @@ other key names works: postgresql.auth.secretKeys.userPasswordKey (default
 {{- end -}}
 
 {{/*
-Pod scheduling of the chart's Jobs (migrations, topics, SeaweedFS buckets, OpenBao
+Pod scheduling of the chart's Jobs (migrations, SeaweedFS buckets, OpenBao
 Transit): the app's brSisbajud.nodeSelector / affinity / tolerations, so a
 dedicated or spot-only node pool schedules them like the app. Input: root.
 */}}

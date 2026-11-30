@@ -234,11 +234,11 @@ spec:
             failureThreshold: {{ .Values.brSisbajud.readinessProbe.failureThreshold | default 3 }}
           resources:
             {{- toYaml .Values.brSisbajud.resources | nindent 12 }}
-      {{- $bundleTmp := or (and .Values.topics.enabled (eq (include "br-sisbajud.redpandaEnabled" .) "true")) (eq (include "br-sisbajud.openbaoEnabled" .) "true") }}
+      {{- $bundleTmp := eq (include "br-sisbajud.openbaoEnabled" .) "true" }}
       {{- if or $bundleTmp $appVolumes }}
       volumes:
         {{- if $bundleTmp }}
-        # Writable HOME for the bundled topics (rpk) / transit (bao) initContainers, read-only rootfs.
+        # Writable HOME for the bundled transit (bao) initContainer, read-only rootfs.
         - name: bundle-tmp
           emptyDir: {}
         {{- end }}

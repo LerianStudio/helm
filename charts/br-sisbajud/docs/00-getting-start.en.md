@@ -18,8 +18,8 @@
 | Field | Value |
 |---|---|
 | Product / Chart | `br-sisbajud-helm` **1.4.3** / app **1.1.0** |
-| Components | one Go binary (main HTTP API `:4031`, execution API `:4032`, background workers), migrations Job, topics Job (off by default) |
-| Images | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations`, `br-sisbajud-topics` (all public on GHCR) |
+| Components | one Go binary (main HTTP API `:4031`, execution API `:4032`, background workers), migrations Job |
+| Images | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations` (both public on GHCR) |
 | Upgrade guide | coming from chart 1.1.x: [`UPGRADE-1.2.md`](UPGRADE-1.2.md) |
 | Last review of this runbook | 2026-10-05, against chart 1.2.0 / app 1.2.0 |
 | Escalation contact | `@LerianStudio/G_Github_Devops` (see `.github/CODEOWNERS`) |
@@ -34,7 +34,7 @@
 |---|---|---|---|
 | **Dev bundle (quickstart)** | `values-dev.yaml` | the app, plus bundled PostgreSQL, Valkey, SeaweedFS (S3), OpenBao (Vault Transit, dev mode) and Redpanda; `ENVIRONMENT_NAME=development`; inbound auth, the br-sta consumer/transfers client and multi-tenancy off | Evaluation, local development, chart testing |
 | **br-sisbajud + br-sta together** | `values-dev.yaml` + `values-dev-with-br-sta.yaml` | the app with its own PostgreSQL, Valkey and OpenBao, reusing a br-sta dev bundle's SeaweedFS and Redpanda in the same namespace; br-sta transfers client on; the br-sta consumer stays off (it requires SASL, which the br-sta dev Redpanda does not offer) | Integrated dev of the STA flow (return files) |
-| **Production / external infra** | your file, started from `values-template.yaml` | the app + migrations Job (the topics Job is off by default); every dependency external | Real tiers. Default environment `production` (fail-closed) |
+| **Production / external infra** | your file, started from `values-template.yaml` | the app + migrations Job; every dependency external | Real tiers. Default environment `production` (fail-closed) |
 
 Chart defaults alone do not render: the environment defaults to `production`, so the
 chart fails fast until the external connections and secrets are set (section 5).
@@ -84,7 +84,7 @@ without the `secretRefs` above, the render fails and names the key.
 The images are public, so no pull secret is needed (top-level `imagePullSecrets` is
 only for a private mirror/registry). With
 the bundled dependencies the app pod runs idempotent initContainers (migrations and
-the Transit mount; wait-for-broker and topics only with `topics.enabled`) before it
+the Transit mount) before it
 starts, so it never boots on a missing schema or Transit mount.
 
 Expected once the release is up:
@@ -128,8 +128,8 @@ Expected: br-sisbajud pods Ready without restarts, and these Jobs Complete:
 |---|---|
 | `br-sisbajud-*`, `br-sisbajud-postgresql-0`, `br-sisbajud-valkey-primary-0`, `br-sisbajud-openbao-0` | `br-sisbajud-migrations`, `br-sisbajud-openbao-transit` |
 
-Topics `lerian.streaming.br-sisbajud` and `.dlq` are created on br-sta's
-Redpanda next to `lerian.streaming.br-sta`.
+The service creates its topics `lerian.streaming.br-sisbajud` and `.dlq` on the
+broker itself, next to `lerian.streaming.br-sta` when they share it.
 
 Upgrades: a second `helm upgrade` with the same values does not change any
 Deployment/StatefulSet generation and does not recreate pods (the dev passwords are
@@ -176,7 +176,7 @@ only):
   `license validation enabled`.
 - `/readyz` is `healthy`, with `kms`, `postgres`, `redis`, `seaweedfs` and `streaming`
   `up`.
-- The topics `lerian.streaming.br-sisbajud` and `.dlq` exist on the broker.
+- The topics `lerian.streaming.br-sisbajud` and `.dlq` exist on the broker (the service creates them at boot).
 - The effective connections are the TLS ones: PostgreSQL `sslmode=require`, Valkey and
   Kafka over TLS (SASL when set), Vault Transit or AWS KMS as the KMS, an explicit CORS
   origin, `ORGANIZATION_IDS=global`.
@@ -191,7 +191,7 @@ only):
    or fill `brSisbajud.secrets` with `<path:...>` placeholders.
 3. Pull secret: optional. The images are public on GHCR and the chart default is
    `imagePullSecrets: []`. Only for a private mirror/registry, create the Secret and set
-   the root list, which the app, migrations, topics and bucket pods all use:
+   the root list, which the app, migrations and bucket pods all use:
 
    ```bash
    kubectl -n <namespace> create secret docker-registry <your-secret> \
@@ -209,8 +209,8 @@ only):
    ```
 
    Install a released version from the registry, never a branch checkout.
-   Against external infra the migrations and topics Jobs are Helm
-   `pre-install/pre-upgrade` + ArgoCD PreSync hooks, so the app never rolls unmigrated.
+   Against external infra the migrations Job is a Helm
+   `pre-install/pre-upgrade` + ArgoCD PreSync hook, so the app never rolls unmigrated.
 5. Seed institutions through the admin API (`POST /v1/institutions`).
 
 ---
@@ -257,7 +257,7 @@ br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`, `trans
 | STA transfers client | Needs a reachable plugin-access-manager to mint its m2m bearer | Without it, return-file submission to br-sta fails |
 | br-sta facts for unknown transfers | Known app behaviour: a `lerian.streaming.br-sta` fact for a transfer br-sisbajud did not create is retried (holding the partition) until its retry budget is spent, then parked in the DLQ (`transfer_not_found_after_retry`) | Watch `sta_consumer` in `/readyz` (`consumer_not_polling`) |
 | Image gate with AWS KMS | Images before `1.1.0-beta.13` ignore `KMS_AWS_KEY_MODE`/`KMS_AWS_KEY_ARN` and create their own KMS key; with `KMS_PROVIDER=aws` the render refuses those tags. Only the canonical form `vX.Y.Z[-(alpha\|beta\|rc).N]` (no leading zeros, no `@`) is compared with the minimum | Any other tag (`@` digest, arch suffix, `+build`, non-SemVer) needs `brSisbajud.kms.allowUnverifiableImageTag: true` (not read from `global.kms`); with the flag a non-canonical tag passes without any version check. A canonical tag below `1.1.0-beta.13` fails even with the flag |
-| Images | App, migrations and topics images are public on GHCR | A pull secret (`imagePullSecrets`) only for a private mirror/registry |
+| Images | App and migrations images are public on GHCR | A pull secret (`imagePullSecrets`) only for a private mirror/registry |
 
 ### License
 
@@ -280,16 +280,17 @@ br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`, `trans
 ```bash
 kubectl -n <ns> get pods
 kubectl -n <ns> get jobs
-kubectl -n <ns> port-forward svc/br-sisbajud 14029:4031
-curl -s localhost:14029/readyz     # readiness probe path
-curl -s localhost:14029/health     # liveness probe path
+kubectl -n <ns> port-forward svc/br-sisbajud 14029:4031 18099:8099
+curl -s localhost:18099/readyz     # readiness probe path (health port)
+curl -s localhost:18099/health     # liveness probe path (health port)
+curl -s localhost:14029/health     # main port
 ```
 
 | Check | Command/URL | Expected | If it doesn't match, check first |
 |---|---|---|---|
 | Pods | `kubectl get pods` | app `1/1 Running`, 0 restarts | `CrashLoopBackOff`: the log names the missing dependency |
-| Jobs | `kubectl get jobs` | Dev bundle: `migrations`, `openbao-transit`, `seaweedfs-buckets` `Complete` (until the 600 s TTL). External infra: Helm and ArgoCD delete the migrations/topics hook Jobs once they succeed, so no Job left means success | A Job left `Failed` (kept for its logs): Postgres host/password; broker reachability for topics |
-| Readiness | `GET /readyz` | `healthy`; `postgres`, `redis`, `kms`, `seaweedfs`, `streaming` `up`; with br-sta wired: `sta_bucket_parity` `up` and `sta_consumer` `up` | `sta_bucket_parity` stays `up` with a reason (`unreachable`, `endpoint_mismatch`, `bucket_mismatch`): the sta store is unreachable or its bucket/endpoint differ from br-sta's |
+| Jobs | `kubectl get jobs` | Dev bundle: `migrations`, `openbao-transit`, `seaweedfs-buckets` `Complete` (until the 600 s TTL). External infra: Helm and ArgoCD delete the migrations hook Job once it succeeds, so no Job left means success | A Job left `Failed` (kept for its logs): Postgres host/password |
+| Readiness | `GET /readyz` on the health port (`8099`) | `healthy`; `postgres`, `redis`, `kms`, `seaweedfs`, `streaming` `up`; with br-sta wired: `sta_bucket_parity` `up` and `sta_consumer` `up` | `sta_bucket_parity` stays `up` with a reason (`unreachable`, `endpoint_mismatch`, `bucket_mismatch`): the sta store is unreachable or its bucket/endpoint differ from br-sta's |
 | br-sta integration | create a transfer on br-sta (see the br-sta runbook): the mock STA takes it to `Accepted` and br-sta publishes a fact on `lerian.streaming.br-sta` | The fact reaches br-sisbajud's STA consumer (group `br-sisbajud-sta-intake-v1`) | A fact for a transfer br-sisbajud did not create is retried (section 5) |
 | Known limitation | br-sisbajud → br-sta `POST /v1/transfers` needs plugin-access-manager (the m2m bearer) and seeded institutions/orders; without it, transfer submission fails | — | Set `global.auth.host` to a real plugin-access-manager |
 
@@ -302,7 +303,6 @@ curl -s localhost:14029/health     # liveness probe path
 | Valkey and the app restart on every `helm upgrade` | The Valkey subchart regenerates a password left empty | `values-dev.yaml` pins public dev passwords for PostgreSQL and Valkey; set yours explicitly in other dev files |
 | Postgres `password authentication failed` after changing the dev passwords | The data volume keeps the password it was initialised with | `helm uninstall`, delete the PVCs, reinstall |
 | `sta_consumer` `consumer_not_polling`, log `STA inbound event requeued: transfer_not_found` then `partition halted (head-of-line blocked)` | Known app behaviour: a br-sta fact that references a transfer unknown to br-sisbajud is retried (holding the partition) until its retry budget is spent, then parked in the DLQ (`transfer_not_found_after_retry`) | Monitor `sta_consumer`; in dev, do not create br-sta transfers outside br-sisbajud on a shared topic |
-| Topics Job fails with TLS on | The topics image needs the broker CA as a file when `STREAMING_TLS_ENABLED=true`, even for a public-CA broker | Set `brSisbajud.secrets.STREAMING_TLS_CA_CERT`, or provision the topics out of band and set `topics.enabled=false` |
 | Render fails naming `STA_INBOUND_BUCKET` | No default by policy | `global.objectStorage.sta.bucket` = br-sta's transfer bucket |
 | Boot refused (any environment), license errors | `LICENSE_KEY` missing, a key for another product (`LCS-1005`) or an unknown key (`LCS-1002`), or no egress to the license gateway (no offline license mode in this app version) | Set this product's key and allow egress (section 5, License) |
 | Browser calls blocked although CORS origins are set | lib-commons' CORS middleware reads `ACCESS_CONTROL_ALLOW_ORIGIN` | Use `brSisbajud.cors.allowedOrigins` (the chart maps it); a wildcard needs the explicit opt-in |

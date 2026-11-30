@@ -28,18 +28,6 @@ Migrations: the {{ include "br-sisbajud-migrations.fullname" . }} Job applies th
 as a pre-install/pre-upgrade hook (ArgoCD PreSync) before the app boots.
 {{- end }}
 {{- end }}
-{{- if and .Values.topics.enabled (eq (include "br-sisbajud.isTrue" (include "br-sisbajud.streamingEnabledRaw" .)) "true") }}
-
-{{- if eq (include "br-sisbajud.redpandaEnabled" .) "true" }}
-
-Topics: the app's `topics` initContainer and the {{ include "br-sisbajud-topics.fullname" . }}
-post-install/post-upgrade (ArgoCD Sync) hook Job ensure: {{ join ", " .Values.topics.list }}.
-{{- else }}
-
-Topics: the {{ include "br-sisbajud-topics.fullname" . }} pre-install/pre-upgrade (ArgoCD PreSync)
-hook Job ensures: {{ join ", " .Values.topics.list }}.
-{{- end }}
-{{- end }}
 {{- $removed := include "br-sisbajud.removedKeys" . | fromJsonArray }}
 {{- $set := list }}
 {{- range $k := $removed }}

@@ -52,7 +52,7 @@ global:
   streaming:
     # REQUIRED on: the Mensageria refuses to boot with streaming off (R-03; the
     # release notice plugin-br-sisbajud consumes). Needs OUTBOX_ENABLED=true (the
-    # chart default). lib-streaming creates lerian.streaming.br-sisbajud + .dlq at
+    # chart default). The service creates lerian.streaming.br-sisbajud + .dlq at
     # boot when the principal holds CreateTopics.
     enabled: true
     brokers: ""                        # <- REQUIRED (host:port[,host:port])
@@ -77,6 +77,7 @@ brSisbajud:
     tag: ""                            # optional — defaults to Chart.appVersion
   streaming:
     topicAutoProvision: "true"         # the app creates its own topics at boot; "false" if IaC provisions them
+    topicReplicationFactor: "3"        # for that creation; must not exceed the broker count
     closeTimeoutS: "20"                # drain window on shutdown; must stay below the 30s shutdown budget (inside terminationGracePeriodSeconds)
   ingress:
     enabled: false
@@ -147,10 +148,6 @@ brSisbajud:
 
 migrations:
   enabled: true                        # connection follows global.datastores.postgres
-
-topics:
-  enabled: false                       # lib-streaming auto-creates the topics; true only if the principal lacks CreateTopics
-  replicationFactor: 3                 # must not exceed the broker count
 
 # External infra is the production path. Enable only for a self-contained
 # (dev / evaluation) install — broker and KMS stay external either way.

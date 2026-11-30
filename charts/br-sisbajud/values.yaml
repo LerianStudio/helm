@@ -101,7 +101,7 @@ global:
   #   kms: { vendor: "hashicorp-vault", vaultAddr: "https://vault.internal:8200", vaultAuthMethod: "approle", vaultRoleId: "<role-id>", vaultMount: "transit" }
   kms: {}
 
-# -- Pull secrets for the app + migrations/topics/bucket pods. The
+# -- Pull secrets for the app + migrations/bucket pods. The
 # ghcr.io/lerianstudio/br-sisbajud* images are public, so none is needed; set one
 # only to pull from a private mirror/registry (e.g. [{name: my-registry}]).
 imagePullSecrets: []
@@ -352,7 +352,7 @@ brSisbajud:
   outbox: {}
   # -- Per-app streaming identity: cloudeventsSource (must stay "br-sisbajud"),
   # clientId, healthCheckTimeout, topicAutoProvision (STREAMING_TOPIC_AUTO_PROVISION,
-  # default "true": lib-streaming creates lerian.streaming.br-sisbajud and .dlq at
+  # default "true": the service creates lerian.streaming.br-sisbajud and .dlq at
   # boot when the principal holds CreateTopics, else it only WARNs; "false" when
   # topics are pre-provisioned by IaC), topicPartitions / topicReplicationFactor
   # (STREAMING_TOPIC_PARTITIONS / _REPLICATION_FACTOR for that auto-creation;
@@ -410,7 +410,7 @@ brSisbajud:
   # -- Per-key references to Secrets the chart does not manage (e.g. a Vault/ESO
   # synced Secret): {ENV_KEY: {name, key[, optional]}} renders an explicit
   # secretKeyRef pod env entry, so credentials never need raw extraEnvVars.
-  # The fail-fast gates and the migrations/topics Jobs honor them.
+  # The fail-fast gates and the migrations Job honor them.
   # Example:
   #   secretRefs:
   #     STREAMING_SASL_PASSWORD: { name: redpanda-admin, key: password }
@@ -459,48 +459,6 @@ migrations:
     database: ""
     sslMode: ""
     password: ""
-  backoffLimit: 3
-  activeDeadlineSeconds: 600
-  ttlSecondsAfterFinished: 600
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      memory: 256Mi
-
-# =============================================================================
-# Detached topic provisioning — OFF by default. An optional ArgoCD PreSync Job
-# that idempotently ensures the Redpanda topics exist before the app boots
-# (list-then-create `rpk`). It reuses the app's resolved STREAMING_* connection
-# (global.streaming / configmap / extraEnvVars); SASL password and CA cert come
-# from a dedicated PreSync Secret (or from the existing Secret / extraEnvVars).
-#
-# The Mensageria's only topics are its own `lerian.streaming.br-sisbajud` and
-# `.dlq`, and lib-streaming v4.1 creates both at boot (the producer Builder's
-# ensureOwnTopics) when STREAMING_TOPIC_AUTO_PROVISION is true (the default) and
-# its principal holds CreateTopics on them. Enable this Job only for a broker
-# whose app principal lacks CreateTopics (or set topicAutoProvision "false" and
-# let IaC create them). br-sfn publishes no Mensageria topics image: the Job
-# runs the product-agnostic monolith image (rpk + list-then-create entrypoint),
-# pinned below independently of appVersion. `lerian.streaming.br-sta` (STA
-# consumer) belongs to br-sta: never list it.
-# =============================================================================
-topics:
-  enabled: false
-  image:
-    repository: ghcr.io/lerianstudio/br-sisbajud-topics
-    # -- Pinned: the last published topics image (generic rpk entrypoint).
-    # NOT Chart.appVersion — br-sfn does not publish a Mensageria topics image.
-    tag: "1.2.0"
-    pullPolicy: IfNotPresent
-  imagePullSecrets: []
-  partitions: 1
-  replicationFactor: 1        # per-env; 3 on multi-broker prod
-  retentionMs: ""             # optional; empty = broker default
-  list:
-    - lerian.streaming.br-sisbajud
-    - lerian.streaming.br-sisbajud.dlq
   backoffLimit: 3
   activeDeadlineSeconds: 600
   ttlSecondsAfterFinished: 600
@@ -727,8 +685,8 @@ redpandaBundle:
 # render it outside a development-class environment (local|development|develop|
 # dev|test|e2e; staging is refused). When enabled and no explicit
 # brokers are set, STREAMING_BROKERS derives from the subchart Service
-# (<fullnameOverride|release>.<release namespace>.svc.cluster.local.:<kafka port>)
-# and the topics Job waits for the broker instead of running as a PreSync hook.
+# (<fullnameOverride|release>.<release namespace>.svc.cluster.local.:<kafka port>);
+# the service creates its own topics.
 redpanda:
   # The subchart names its Services after the RELEASE (no suffix); pin a name so
   # it can never collide with this chart's own Service.

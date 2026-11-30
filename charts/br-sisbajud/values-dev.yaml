@@ -107,6 +107,3 @@ openbao:
   # upgrades); nothing reusable is committed here.
 redpandaBundle:
   enabled: true
-
-topics:
-  replicationFactor: 1

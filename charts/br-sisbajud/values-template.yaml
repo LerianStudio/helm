@@ -1,5 +1,5 @@
 # br-sisbajud — values-template.yaml (the operator fill-in surface) for the
-# Sisbajud Mensageria (LerianStudio/br-sfn services/sisbajud).
+# Sisbajud Mensageria (the br-sisbajud image).
 #
 # Copy this file, fill the REQUIRED fields and the credential placeholders, and
 # install:

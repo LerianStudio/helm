@@ -1,6 +1,6 @@
 # Default values for the br-sisbajud chart: the Sisbajud Mensageria (the
 # regulatory side of SISBAJUD: STA intake, return files, BACEN) built from
-# LerianStudio/br-sfn services/sisbajud. Single-service chart: one Go binary
+# the br-sisbajud image. Single-service chart: one Go binary
 # serving the main HTTP API, the execution API (its own TLS listener, called by
 # plugin-br-sisbajud) and the background workers in one process.
 #
@@ -431,7 +431,7 @@ brSisbajud:
 # =============================================================================
 # Detached migrations — ArgoCD PreSync Secret + Job that applies the SQL schema
 # to the br_sisbajud database before the app boots. The br-sisbajud-migrations
-# image (br-sfn cmd/postgres-migrations, released with the app) runs
+# image (released with the app) runs
 # golang-migrate against /migrations (the installation's schema; the service
 # migrates each client's schema itself). The connection
 # follows the app's resolved POSTGRES_* values unless overridden here.

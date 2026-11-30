@@ -493,8 +493,7 @@ br-sisbajud.configmapData — every app env key the chart models, as ConfigMap
 `data` lines (one per line; blank lines are dropped by the caller). Dependency
 connections go through the lerian-common masks/env helpers; every other key
 goes through lerian-common.cfgValue (via br-sisbajud.kv). Contract source:
-LerianStudio/br-sfn services/sisbajud config/.env.example +
-internal/bootstrap/config*.go / execution_tls.go.
+the br-sisbajud image's .env.example and boot configuration.
 */}}
 {{- define "br-sisbajud.configmapData" -}}
 {{- $ := . -}}
@@ -646,7 +645,7 @@ VAULT_TRANSIT_MOUNT_PATH: {{ include "lerian-common.kms.value" (dict "context" $
 {{- if $awsRegion }}
 AWS_REGION: {{ $awsRegion | quote }}
 {{- end }}
-{{- /* aws key-mode keys (br-sfn#1156): rendered only when the effective provider is aws */}}
+{{- /* aws key-mode keys (AWS key mode): rendered only when the effective provider is aws */}}
 {{- if eq $kmsProvider "aws" }}
 {{- $awsKeyMode := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyMode" "nativeKey" "KMS_AWS_KEY_MODE" "default" "") | trim }}
 {{- if $awsKeyMode }}
@@ -1374,8 +1373,8 @@ in the ConfigMap point at exactly these files.
 {{- end -}}
 
 {{/*
-br-sisbajud.validateMensageria — boot gates added by the Mensageria (br-sfn
-services/sisbajud), mirroring config_validation.go / config_auth_switch.go /
+br-sisbajud.validateMensageria — boot gates added by the Mensageria,
+mirroring config_validation.go / config_auth_switch.go /
 execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 */}}
 {{- define "br-sisbajud.validateMensageria" -}}

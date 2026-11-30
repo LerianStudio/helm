@@ -4,7 +4,7 @@
 > com o br-sta, standalone, produção). Para quem opera a instalação do chart.
 
 > **Desatualizado: este runbook descreve o monólito br-sisbajud (app 1.2.x).** O chart
-> agora implanta a Sisbajud Mensageria (br-sfn `services/sisbajud`, app 1.1.0):
+> agora implanta a Sisbajud Mensageria (a imagem br-sisbajud, app 1.1.0):
 > API principal na 4031, API de execução num listener TLS na 4032, streaming
 > obrigatório, verificação de JWT obrigatória (`brSisbajud.auth`), licença em
 > todo ambiente e o consumer do br-sta no próprio cluster `sta.stream`. O

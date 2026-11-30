@@ -4,7 +4,7 @@
 > pairing with br-sta, standalone, production). For operators installing the chart.
 
 > **Outdated: this runbook describes the br-sisbajud monolith (app 1.2.x).** The chart
-> now deploys the Sisbajud Mensageria (br-sfn `services/sisbajud`, app 1.1.0):
+> now deploys the Sisbajud Mensageria (the br-sisbajud image, app 1.1.0):
 > main API on 4031, execution API on a TLS listener on 4032, mandatory streaming,
 > mandatory JWT verification (`brSisbajud.auth`), a license in every
 > environment, and the br-sta consumer on its own `sta.stream` cluster. The README

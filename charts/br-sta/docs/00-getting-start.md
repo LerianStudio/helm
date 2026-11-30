@@ -10,8 +10,8 @@
 
 | Campo | Valor |
 |---|---|
-| Produto / Chart | `br-sta-helm` (primeiro release **1.0.0**) / app **1.3.0** |
-| Componentes | `manager` (API HTTP, `:4028`), `worker` (processo de background, probe server `:4029`, exatamente uma réplica), Job de migrations |
+| Produto / Chart | `br-sta-helm` / app **1.5** (uma imagem serve os dois modos de tenancy) |
+| Componentes | `manager` (API HTTP, `:4028`), `worker` (processo de background, exatamente uma réplica), Job de migrations. Readiness na porta `health` `8099` |
 | Imagens | `ghcr.io/lerianstudio/br-sta-manager`, `br-sta-worker`, `br-sta-migrations` (todas públicas no GHCR); só dev: `mock-sta-server` (não pública: peça acesso de leitura à Lerian) |
 | Última revisão deste runbook | 2026-10-01 |
 | Contato de escalação | `@LerianStudio/G_Github_Devops` (ver `.github/CODEOWNERS`) |
@@ -22,11 +22,11 @@
 
 O perfil é escolhido pelo arquivo de values que você aplica, não por um flag.
 
-> **A infraestrutura embutida é só para desenvolvimento e quickstart. Instalações de produção devem usar infraestrutura externa e gerenciada.** Produção significa infraestrutura externa e gerenciada: PostgreSQL com TLS, Valkey/Redis, RabbitMQ, Kafka/Redpanda com TLS, object storage S3 e o upstream STA real do BACEN/Nuclea. Os subcharts embutidos `postgresql`, `valkey`, `rabbitmq`, `seaweedfs` e `redpanda` e o `mockSta` existem para desenvolvimento, POC e quickstart. O render recusa o Redpanda e o mock STA em ambiente tipo produção e só avisa (NOTES) para os demais, mas nenhum deles é suportado em produção.
+> **A infraestrutura embutida é só para desenvolvimento e quickstart. Instalações de produção devem usar infraestrutura externa e gerenciada.** Produção significa infraestrutura externa e gerenciada: PostgreSQL com TLS, Valkey, Kafka/Redpanda com TLS, object storage S3 e o upstream STA real do BACEN/Nuclea. Os subcharts embutidos `postgresql`, `valkey`, `seaweedfs` e `redpanda` e o `mockSta` existem para desenvolvimento, POC e quickstart. O render recusa o Redpanda e o mock STA em ambiente tipo produção e só avisa (NOTES) para os demais, mas nenhum deles é suportado em produção.
 
 | Perfil | Values | O que roda | Uso |
 |---|---|---|---|
-| **Dev bundle (quickstart)** | `values-dev.yaml` | manager + worker + migrations, mais PostgreSQL, Valkey, RabbitMQ, SeaweedFS (S3), Redpanda e o mock STA server embutidos, tudo no namespace do release; `ENV_NAME=development`, auth de entrada desligado | Avaliação, desenvolvimento local, teste do chart. Nada chega ao BACEN |
+| **Dev bundle (quickstart)** | `values-dev.yaml` | manager + worker + migrations, mais PostgreSQL, Valkey, SeaweedFS (S3), Redpanda e o mock STA server embutidos, tudo no namespace do release; `ENV_NAME=development`, auth de entrada desligado | Avaliação, desenvolvimento local, teste do chart. Nada chega ao BACEN |
 | **Dev bundle para o br-sisbajud** | `values-dev.yaml` + `--set-json 'seaweedfsBuckets.extraBuckets=["sisbajud"]'` | O mesmo, mais o bucket do br-sisbajud | Par com o `values-dev-with-br-sta.yaml` do br-sisbajud no mesmo namespace (seção 3) |
 | **Produção / infra externa** | seu arquivo, a partir do `values-template.yaml` | só manager + worker + migrations; toda dependência externa | Tiers reais. `ENV_NAME=production` por default (fail-closed) |
 
@@ -39,19 +39,18 @@ chart falha de propósito até as conexões externas e os secrets estarem setado
 
 | Dependência | Quando é necessária | Como o chart recebe |
 |---|---|---|
-| PostgreSQL | Sempre (single-tenant: o chart exige o host) | `global.datastores.postgres` + `common.secrets.POSTGRES_PASSWORD`. DB/usuário default `br_sta` |
-| Valkey / Redis | Sempre (rate limit, idempotência, leader election do scheduler) | `global.datastores.redis` (`host:porta`) + `common.secrets.REDIS_PASSWORD` |
-| RabbitMQ | Sempre em produção (transporte de auditoria + canal de business events; a app recusa produção sem ele) | `global.datastores.broker` + `common.secrets.RABBITMQ_DEFAULT_PASS` (ou um `RABBITMQ_URL` completo). A API de management precisa estar acessível: a app faz health check nela a cada conexão |
-| Object storage S3 | Sempre em produção (o bucket de transfer guarda as duas direções) | `global.objectStorage.sta` (+ `staAuditExports` para exports de auditoria) + `common.secrets.AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` ou anotação IRSA / workload identity no `serviceAccount` |
-| Kafka / Redpanda | Ligado por default: fatos de negócio em `lerian.streaming.br-sta` (+ `.dlq`), o tópico que o br-sisbajud consome | `global.streaming` (brokers obrigatórios) + `common.secrets.STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT`. Com `topicAutoProvision: true` (default) os dois binários criam os tópicos no boot se o principal tiver CreateTopics; com `false` (tópicos via IaC) eles precisam existir antes |
+| PostgreSQL | Sempre, nos dois modos de tenancy (o banco da instalação) | `global.datastores.postgres` + `common.secrets.POSTGRES_PASSWORD`. DB/usuário default `br_sta` |
+| Valkey | Sempre, nos dois modos de tenancy (idempotência, leader election do scheduler; TLS salvo `ALLOW_INSECURE_REDIS`) | `global.datastores.redis` (`host:porta`) + `common.secrets.REDIS_PASSWORD` |
+| Object storage S3 | Sempre para o worker; em produção para o manager (o bucket de transfer guarda as duas direções) | `global.objectStorage.sta` (+ `staAuditExports` para exports de auditoria) + `common.secrets.AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` ou anotação IRSA / workload identity no `serviceAccount` |
+| Kafka / Redpanda | Sempre (sem chave de desligar): fatos de negócio em `lerian.streaming.br-sta` (+ `.dlq`), o tópico que o br-sisbajud consome. Single-tenant exige os brokers; multi-tenant recebe-os do Tenant Manager | `global.streaming` + `common.secrets.STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT`. Com `topicAutoProvision: true` (default) os dois binários criam os tópicos no boot se o principal tiver CreateTopics; com `false` (tópicos via IaC) eles precisam existir antes |
 | plugin-access-manager | Obrigatório fora da classe de desenvolvimento (a app só aceita `PLUGIN_AUTH_ENABLED=false` em development/develop/dev/local/test) | `global.auth.enabled` + `global.auth.host` |
-| Gateway de licença Lerian | Todos os ambientes (`LICENSE_KEY`; a app recusa o boot sem licença, não há modo sem licença); os pods precisam de egress até ele | `common.secrets.LICENSE_KEY` |
+| Gateway de licença Lerian | Todos os ambientes (`LICENSE_KEY`, ou arquivo assinado em `common.licenseFile.existingSecret`; a app recusa o boot sem licença, não há modo sem licença); os pods precisam de egress até ele | `common.secrets.LICENSE_KEY` |
 | BACEN STA | O upstream real (host de homologação ou produção) | `common.bacen.environment` (default `homologation`) |
-| Tenant manager | Só com multi-tenancy | `global.multiTenant` + `common.secrets.MULTI_TENANT_SERVICE_API_KEY` |
+| Tenant manager | Só com multi-tenancy (brokers, banco e buckets de cada cliente) | `global.multiTenant` + `common.secrets.MULTI_TENANT_SERVICE_API_KEY` |
 
-Contra infra externa o chart não cria bancos, usuários/vhosts do RabbitMQ nem buckets;
-ele roda as migrations SQL (single-tenant). A app declara as próprias exchanges e filas
-do RabbitMQ no boot.
+Contra infra externa o chart não cria bancos nem buckets; ele roda as migrations SQL
+contra o banco da instalação (nos dois modos de tenancy). Em multi-tenant, o Tenant
+Manager aplica o schema de cada cliente.
 
 ---
 
@@ -81,10 +80,10 @@ Esperado num namespace limpo:
 
 | Pods (Running) | Jobs (Complete) |
 |---|---|
-| `br-sta-manager-*`, `br-sta-worker-*`, `br-sta-mock-sta-*`, `br-sta-postgresql-0`, `br-sta-valkey-primary-0`, `br-sta-rabbitmq-0`, `redpanda-0` (2/2), `seaweedfs-master-0`, `seaweedfs-volume-0`, `seaweedfs-filer-0`, `seaweedfs-s3-*` | `br-sta-migrations-<hash>`, `br-sta-seaweedfs-buckets-<hash>`, `br-sta-redpanda-topics-<hash>` |
+| `br-sta-manager-*`, `br-sta-worker-*`, `br-sta-mock-sta-*`, `br-sta-postgresql-0`, `br-sta-valkey-primary-0`, `redpanda-0` (2/2), `seaweedfs-master-0`, `seaweedfs-volume-0`, `seaweedfs-filer-0`, `seaweedfs-s3-*` | `br-sta-migrations-<hash>`, `br-sta-seaweedfs-buckets-<hash>`, `br-sta-redpanda-topics-<hash>` |
 
 Os Jobs de bootstrap são Jobs normais com nome derivado do hash do spec (não hooks): o
-`/readyz` da app depende do bucket de transfer, então um hook post-install nunca rodaria.
+bucket de transfer precisa existir antes de os pods ficarem prontos, então um hook post-install nunca rodaria.
 
 Upgrades são idempotentes: um `helm upgrade` com os mesmos values não muda a generation
 de nenhum Deployment/StatefulSet e mantém os mesmos pods.
@@ -109,22 +108,19 @@ kubectl delete namespace sta-dev
 
 > **Como confirmar uma instalação de produção** (`global.env.name=production`, infra externa):
 >
-> - [ ] PostgreSQL com `sslmode=require` (ou mais estrito), Valkey com TLS, RabbitMQ via
->   `amqps` com a API de management via `https` (CA privada: ver "RabbitMQ com CA
->   privada" abaixo), Kafka com TLS + SASL, origens CORS explícitas e `LICENSE_KEY`
+> - [ ] PostgreSQL com `sslmode=require` (ou mais estrito), Valkey com TLS, Kafka com TLS +
+>   SASL, origens CORS explícitas e uma licença (`LICENSE_KEY` ou arquivo de licença)
 >   setada.
 > - [ ] O hook de migrations completa e, em seguida, manager e worker ficam `1/1 Running`.
-> - [ ] `GET /readyz` responde `200`, com `license`, `postgres`, `rabbitmq`, `redis`
->   (`tls: true`) e `storage_transfer` `up`.
-> - [ ] O log do worker mostra business publisher, outbound fanout, leader election e
->   audit consumer subindo.
+> - [ ] `GET /readyz` na porta `health` responde `200`, com `postgres`, `redis` e
+>   `storage_transfer` `up`.
+> - [ ] O log do worker mostra outbound fanout e leader election subindo.
 >
 > Limitação conhecida: chamadas autenticadas à API e envio de transfer a partir do
 > br-sisbajud precisam de um plugin-access-manager acessível.
 
-1. Provisione PostgreSQL (banco/usuário `br_sta` por default), Valkey, RabbitMQ (com a
-   API de management acessível), os buckets S3 e o Kafka/Redpanda (streaming ligado por
-   default): os tópicos `lerian.streaming.br-sta` e `lerian.streaming.br-sta.dlq`, ou
+1. Provisione PostgreSQL (banco/usuário `br_sta` por default), Valkey (com senha), os
+   buckets S3 e o Kafka/Redpanda (a entrega não tem chave de desligar): os tópicos `lerian.streaming.br-sta` e `lerian.streaming.br-sta.dlq`, ou
    CreateTopics para o principal do br-sta (`global.streaming.topicAutoProvision: true`).
 2. Gere a master key uma única vez (`openssl rand -hex 32`) e guarde `v1:<hex>` como
    `MASTER_KEYS` no seu cofre. Nunca substitua: adicione uma versão nova.
@@ -150,12 +146,12 @@ kubectl delete namespace sta-dev
 6. Cadastre as credenciais de operador do BACEN (`POST /v1/credentials`) e as configs de
    inbound-source pela API antes de os transfers rodarem.
 
-### RabbitMQ com CA privada (produção)
+### CA privada para o broker ou o Valkey (produção)
 
-A app valida tanto a conexão AMQPS quanto o health check do management (`https`) contra
-o pool de certificados do sistema do container. Quando o certificado do broker vem de
-uma CA privada, entregue ao manager **e** ao worker um bundle via `SSL_CERT_FILE`. O
-bundle precisa conter as raízes públicas **mais** a sua CA, porque as raízes públicas
+A CA do Valkey vai em `common.redis.caSecret` (`{name, key}`): o chart a monta em
+`/etc/br-sta/tls/valkey-ca.pem`, o caminho que a imagem lê. A CA do broker é lida do
+pool de certificados do sistema do container, ou de `STREAMING_TLS_CA_CERT`: entregue ao
+manager **e** ao worker um bundle via `SSL_CERT_FILE`. O bundle precisa conter as raízes públicas **mais** a sua CA, porque as raízes públicas
 continuam necessárias para falar com o gateway de licença e com qualquer outro endpoint
 TLS público.
 
@@ -187,23 +183,20 @@ global:
   env: { name: "production" }
   datastores:
     postgres: { host: "", ssl: "require" }                      # user/name default br_sta
-    redis:    { host: "<host>:6379", tls: "true" }
-    broker:   { host: "", amqpPort: "5671", scheme: "amqps", user: "br_sta" }
+    redis:    { host: "<host>:6379" }
   objectStorage:
     sta:             { endpoint: "", region: "", bucket: "" }   # o mesmo bloco que o br-sisbajud lê
     staAuditExports: { bucket: "" }                             # endpoint/region seguem o sta
-  kms:       { vendor: "envvar" }                               # aws => MASTER_KEYS embrulhada no KMS + keyId
   auth:      { enabled: true, host: "" }
-  streaming: { enabled: true, brokers: "", tlsEnabled: true, saslMechanism: "SCRAM-SHA-256", saslUsername: "", topicAutoProvision: true }   # brokers/username obrigatórios
+  streaming: { brokers: "", tlsEnabled: true, saslMechanism: "SCRAM-SHA-256", saslUsername: "", topicAutoProvision: true }   # single-tenant: brokers obrigatórios
 ```
 
 | Campo global | Chaves nativas | Observação |
 |---|---|---|
 | `global.env.name` | `ENV_NAME` | `production` liga os gates de produção da app; nomes da classe dev permitem auth desligado e os bundles só-dev |
 | `global.datastores.postgres.*` | `POSTGRES_HOST/PORT/USER/NAME/SSLMODE`, chaves de réplica | `sslmode=disable` é recusado em produção |
-| `global.datastores.broker.*` | `RABBITMQ_HOST/PORT_AMQP/PORT_HOST/DEFAULT_USER/SCHEME` | A URL do health check de management deriva de host + `port` (https com `amqps`) |
-| `global.objectStorage.sta.*` | `TRANSFER_OBJECT_STORAGE_BUCKET`, `TRANSFER_S3_*` | Mantenha idêntico ao `global.objectStorage.sta` do br-sisbajud |
-| `global.kms.*` | `MASTER_KEY_PROVIDER`, `MASTER_KEY_KMS_KEY_ID`, `MASTER_KEY_KMS_REGION` | `MASTER_KEYS` é sempre secret |
+| `global.datastores.redis.host` | `REDIS_HOST` | `host:porta`; a imagem disca TLS salvo `common.security.allowInsecureRedis` `true`; a CA vai em `common.redis.caSecret` |
+| `global.objectStorage.sta.*` | `TRANSFER_OBJECT_STORAGE_BUCKET`, `TRANSFER_S3_*` | Mantenha idêntico ao `global.objectStorage.sta` do br-sisbajud. Cifra: `common.objectStorageSse.*` (`AES256` por default) |
 | `global.auth.*` | `PLUGIN_AUTH_ENABLED`, `PLUGIN_AUTH_HOST` | Default `true` fora da classe dev |
 | `global.streaming.*` | chaves de transporte `STREAMING_*` | `STREAMING_SASL_USERNAME` pode ficar no Secret |
 | `global.multiTenant.*` | `MULTI_TENANT_*` | Ajustes finos em `common.multiTenant.*` |
@@ -212,8 +205,7 @@ global:
 Knobs de compatibilidade (só values): mantenha um endereço existente no cluster, como
 `br-sta:8080`, com `manager.service.name: br-sta`, `manager.service.port: 8080` e
 `manager.containerPort: 4028` (o Ingress segue o nome da Service). Knobs só do worker
-ficam em `worker.*` (scheduler, audit publisher/consumer/partition/cleanup/verifier/
-export generator).
+ficam em `worker.*` (scheduler, audit verifier, export generator). Probes, `HEALTH_PORT`, o drain e o grace period são do preset de health da `lerian-common` (ajuste só `health.drainSeconds` / `health.shutdownSeconds`); `manager.health.singleton: true` dá ao manager `Recreate`, uma réplica e nem HPA nem PDB.
 
 ---
 
@@ -221,12 +213,12 @@ export generator).
 
 | Tema | O que saber | Antes de habilitar / como confirmar |
 |---|---|---|
-| Render fail-fast | O chart espelha a validação de boot da app: `MASTER_KEYS` (formato e versão), switch de auth, host de Postgres/Redis em single-tenant, host do RabbitMQ + URL do health check, licença em todos os ambientes (`LICENSE_KEY`), gates de produção (senha do Postgres, sem `sslmode=disable`, RabbitMQ + outbox + canal de negócio ligados, bucket de transfer, sem CORS wildcard), brokers/SASL do streaming, exchange + resolver do reporter bridge | Leia o erro do render: ele diz exatamente o valor a setar |
+| Render fail-fast | O chart espelha a validação de boot da imagem: `MASTER_KEYS` (formato e versão), switch de auth, Postgres e Valkey da instalação (host e senha), a licença em todos os ambientes (`LICENSE_KEY` ou arquivo de licença), cifra do object storage (`AES256`; `none` só em desenvolvimento), gates de produção (senha do Postgres, sem `sslmode=disable`, bucket de transfer), brokers/TLS/SASL do streaming, TLS em toda perna multi-tenant fora de desenvolvimento, nenhuma credencial em ConfigMap | Leia o erro do render: ele nomeia o valor exato a setar |
 | Guarda de produção | `redpandaBundle` e `mockSta` são recusados fora da classe dev | `helm template ... --set global.env.name=staging` falha citando os dois |
 | Worker de réplica única | Não há leader election para todos os loops: exatamente uma réplica, `Recreate` | Não escale o worker; escale o manager |
 | Scheduler de transfer | `TRANSFER_SCHEDULER_ENABLED` (default `true`) é o único caminho que envia ao BACEN | Log do worker `Transfers outbound fanout started` |
 | Perfil mock | Qualquer `STA_SCHEME` / `STA_FILE_HOST` / `STA_PASSWORD_HOST` desvia o cliente STA do BACEN | Nunca sete em produção |
-| CORS | O middleware do lib-commons lê `ACCESS_CONTROL_*`; o chart renderiza `ACCESS_CONTROL_ALLOW_ORIGIN` a partir de `common.cors.allowedOrigins`. Vazio = nega tudo | Produção: só origens explícitas |
+| CORS | A imagem lê `CORS_*`; o chart as renderiza a partir de `common.cors`. Origem vazia = nega tudo | Produção: só origens explícitas |
 | Master key | Substituir `MASTER_KEYS` torna indecifráveis todas as credenciais BACEN guardadas | Adicione uma versão nova (`v1:...,v2:...`) e troque `MASTER_KEY_VERSION` |
 | Filing sweep | `worker.scheduler.filingSweepEnabled` (default `false`) fecha filings encalhados do reporter; `filingSweepAgeMinutes` é knob de segurança | Ligue por decisão; não reduza a idade |
 | Imagens | Todas as imagens da app são públicas no GHCR; a do mock STA não é | Pull secret (`imagePullSecrets`) para mirror/registry privado ou para a imagem do mock STA |
@@ -241,7 +233,7 @@ export generator).
 | Refresh e carência | A chave é revalidada a cada 6 h. Quando o gateway não responde (erro de rede ou 5xx) depois de ter confirmado a chave uma vez, o processo segue servindo em janelas de carência decrescentes (2 d, 1 d, 12 h, 6 h, no máximo 3 d 18 h) e depois sai. Um processo que nunca foi confirmado ganha só 6 h. Uma recusa 4xx encerra a carência na hora. As janelas vivem em memória: um pod reiniciado durante uma queda começa sem confirmação |
 | Offline | Não há modo de licença offline nesta versão da app |
 | Gate de render | Em todos os ambientes o render falha sem `LICENSE_KEY` (a app recusa o boot sem licença; não há modo sem licença) |
-| Como confirmar | `GET /readyz` -> `checks.license` `up` |
+| Como confirmar | O pod sobe: a licença é validada no boot e não é um check de readiness |
 
 ---
 
@@ -250,18 +242,18 @@ export generator).
 ```bash
 kubectl -n <ns> get pods
 kubectl -n <ns> get jobs                          # dev bundle: migrations, buckets e topics Complete
-kubectl -n <ns> port-forward svc/<service-do-manager> 14028:<porta-da-service>
-curl -s localhost:14028/readyz                    # readiness (probe do manager e do worker)
-curl -s localhost:14028/health                    # liveness
+kubectl -n <ns> port-forward svc/<service-do-manager> 14028:<porta-da-service> 18099:8099
+curl -s localhost:18099/readyz                    # readiness, na porta health
+curl -s localhost:14028/health                    # liveness (porta principal)
 ```
 
 | Checagem | Comando/URL | Esperado | Se não bater, verifique primeiro |
 |---|---|---|---|
 | Pods | `kubectl get pods` | manager e worker `1/1 Running`, 0 restarts | `CrashLoopBackOff`: a última linha do log diz a dependência que falhou (seção 7) |
 | Migrations | `kubectl get jobs` | `br-sta-migrations-<hash>` `Complete` com Postgres embutido; com Postgres externo o Job do hook é apagado quando termina com sucesso | Host/senha do Postgres, `ALLOW_INSECURE_TLS` para Postgres sem TLS |
-| Readiness | `GET /readyz` | `200`, `status: healthy`; `postgres`, `redis`, `rabbitmq`, `storage_transfer`, `license` `up` (`storage_audit_exports` `skipped` no manager) | Um check `down` diz a dependência; bucket inexistente aparece como `storage_transfer` down |
-| Liveness | `GET /health` | `200 {"status":"available"}` | — |
-| Loops do worker | `kubectl logs deploy/<fullname>-worker` | audit publisher/consumer, business publisher, outbound fanout, `scheduler: starting leader campaign`, `poll outcome` periódico | Loop ausente: o toggle dele em `worker.*` / `common.transfer.*` |
+| Readiness | `GET /readyz` na porta `health` (8099, porta da Service ClusterIP do manager, nunca o Ingress) | `200`, `status: healthy`; `postgres` é o check de startup; `redis`, `storage_transfer`, `streaming` são reportados (`degraded` ou `down` nunca tira o pod da rotação) | Um check `down` diz a dependência; bucket inexistente aparece como `storage_transfer` down |
+| Liveness | `GET /health` na porta `health` e na porta principal (manager `:4028`, worker `:4029`: só `/health` e `/version`) | `200` | — |
+| Loops do worker | `kubectl logs deploy/<fullname>-worker` | outbound fanout, `scheduler: starting leader campaign`, `poll outcome` periódico | Loop ausente: o toggle dele em `worker.*` / `common.transfer.*` |
 | Fluxo de transfer em dev | suba um arquivo em `outbound/` no bucket de transfer, `POST /v1/credentials`, depois `POST /v1/transfers` (`sourceProduct`, `documentType` ex. `AJUD302`, `fileRef: outbound/<arquivo>`, `fileName`) com um bearer token | O worker empacota, recebe protocolo do mock, faz polling `10 -> 15 -> 35` e o transfer termina `Accepted`; um fato cai em `lerian.streaming.br-sta` | Com auth desligado a API ainda exige um bearer que nomeie um principal (não verificado em development) |
 | Limitação conhecida | Chamadas autenticadas à API e envio br-sisbajud -> br-sta `POST /v1/transfers` | Precisam de um plugin-access-manager acessível | `global.auth.host` |
 
@@ -271,14 +263,17 @@ curl -s localhost:14028/health                    # liveness
 
 | Erro/log | Causa | Correção |
 |---|---|---|
-| `rabbitmq health check failed: rabbitmq health check URL is empty` (manager e worker em crashloop) | O lib-commons consulta a API de management a cada conexão | O chart deriva `RABBITMQ_HEALTH_CHECK_URL` de host/porta do broker; sete `global.datastores.broker.port` (management) ou `common.rabbitmq.healthCheckUrl` se o seu for diferente. `http` puro exige `common.rabbitmq.allowInsecureHealthCheck: true` (o render avisa) |
+| `image.tag ... is below 1.5.0-rc.6` | Tag de imagem explícita anterior à primeira que serve readiness em `HEALTH_PORT` (um beta compara abaixo de um release candidate) | Use o `appVersion` do chart (deixe a tag vazia) ou uma tag mais nova |
 | Job `redpanda-topics` preso em `waiting for ...` | A API Kafka do Redpanda embutido ainda não subiu (o Job espera `rpk topic list`) | Confira o pod `redpanda-0` e os logs dele; o Job tenta de novo até o broker responder |
 | Postgres `password authentication failed` depois de mudar as senhas dev | O volume de dados guarda a senha com que foi inicializado | `helm uninstall`, apague os PVCs, reinstale |
-| Chamadas do browser bloqueadas mesmo com `CORS_ALLOWED_ORIGINS` setado | O middleware de CORS lê `ACCESS_CONTROL_ALLOW_ORIGIN` | Use `common.cors.allowedOrigins`; `*` exige `common.security.allowCorsWildcard: true` e é recusado em produção |
+| Chamadas do browser bloqueadas | `CORS_ALLOWED_ORIGINS` está vazio (default do chart, nega tudo) | Setar `common.cors.allowedOrigins` com as origens da UI |
 | Boot recusado, erros de licença | `LICENSE_KEY` ausente, chave de outro produto (`LCS-1005`) ou chave desconhecida (`LCS-1002`), ou sem egress até o gateway de licença (não há modo de licença offline nesta versão da app) | Sete a `LICENSE_KEY`, use a chave deste produto, libere o egress (seção 5, Licença) |
 | `Failed to connect to plugin-auth` no boot | O plugin-access-manager não está instalado ou ainda não está acessível | Informativo: os pods ficam Ready mesmo assim. Chamadas autenticadas precisam do plugin-access-manager |
 | `PLUGIN_AUTH_ENABLED=false is only accepted in a development-class environment` | Auth desligado em `staging`/`production` | Ligue `global.auth` ou use um `global.env.name` da classe dev |
 | `MASTER_KEYS is malformed` / `must reference a key present` | Formato `versão:hex` errado ou `MASTER_KEY_VERSION` divergente | `v1:<64 chars hex>` e `common.credentials.masterKeyVersion: v1` |
+| `REDIS_PASSWORD is required` | A imagem recusa senha de Valkey em branco nos dois modos de tenancy | Setar `common.secrets.REDIS_PASSWORD` (desenvolvimento) ou `common.secretRefs.REDIS_PASSWORD` |
+| `TRANSFER_OBJECT_STORAGE_SSE_ALGORITHM=none is only accepted in a development-class environment` | Opt-out de cifra fora de desenvolvimento | Mantenha o default `AES256`, ou use um `global.env.name` da classe dev |
+| `POSTGRES_PASSWORD is a credential` (ou outra chave) | Credencial posta em ConfigMap ou como valor literal de `extraEnvVars` | Mova para `common.secretRefs` / `common.useExistingSecret` (`common.secrets` em desenvolvimento) |
 
 ---
 
@@ -306,5 +301,4 @@ desfeito no próximo sync.
   da `v1` e mova `common.credentials.masterKeyVersion` para ela: escritas novas usam `v2`
   e os textos antigos continuam decifrando com `v1`. Perder uma versão, ou o valor dela
   no cofre, torna irrecuperável toda credencial cifrada com ela: é preciso cadastrá-las
-  de novo. Com `MASTER_KEY_PROVIDER=aws-kms` vale o mesmo para os blobs embrulhados e a
-  chave KMS que os embrulha.
+  de novo.

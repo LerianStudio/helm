@@ -1,5 +1,14 @@
 # Plugin-br-payments Changelog
 
+## [2.9.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.9.0)
+
+⚠️ Breaking changes / action required:
+- plugin-br-payments is updated to `1.7.0` and introduces new environment variables that may require configuration. Before upgrading, review your deployment configuration and set any new variables your environment needs. (#3364, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.8.0...plugin-br-payments-v2.9.0)
+
+---
+
 ## [2.8.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.8.0)
 
 ✨ Features:

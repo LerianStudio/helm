@@ -377,7 +377,8 @@ matcher:
     # existingSecret; for internal PostgreSQL leave it empty (the subchart generates it).
     POSTGRES_PASSWORD: ""
     # -- PostgreSQL replica password. Single-sourced from the postgresql subchart Secret
-    # (<release>-postgresql / replication-password). Only set this for external PostgreSQL
+    # (<release>-postgresql / password: matcher logs in to the replica as the matcher user).
+    # Only set this for external PostgreSQL
     # without an existingSecret; for internal PostgreSQL leave it empty.
     POSTGRES_REPLICA_PASSWORD: ""
     # -- Redis/Valkey password. Single-sourced from the valkey subchart Secret

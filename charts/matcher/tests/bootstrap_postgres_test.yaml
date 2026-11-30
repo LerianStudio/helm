@@ -1,0 +1,22 @@
+suite: external PostgreSQL bootstrap Job creates the role through psql stdin
+templates:
+  - templates/bootstrap-postgres.yaml
+release:
+  name: matcher
+  namespace: matcher
+set:
+  matcher.configmap.DEPLOYMENT_MODE: byoc
+  matcher.secrets.RABBITMQ_PASSWORD: x
+  global.externalPostgresDefinitions.enabled: true
+tests:
+  - it: CREATE ROLE goes to psql on stdin, so :'pw' is interpolated
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "echo \"CREATE ROLE matcher LOGIN PASSWORD :'pw';\" \\| PGPASSWORD=\"\\$DB_ADMIN_PASSWORD\" psql -v ON_ERROR_STOP=1 -v pw="
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "-c \"CREATE ROLE"

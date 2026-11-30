@@ -289,9 +289,15 @@ identity:
     # least 32 bytes. Empty = key not rendered. Changing it makes the stored
     # tokens unreadable and every connected organization must reconnect.
     GOOGLE_DIRECTORY_ENCRYPTION_KEY: ""
+    # -- Key for break-glass first-access codes (identity 3.21.0+): base64 that
+    # decodes to at least 32 bytes, e.g. `openssl rand -base64 32`. Required
+    # when BREAK_GLASS_ENABLED is true; empty = key not rendered. Changing it
+    # invalidates every first-access code already issued.
+    OTP_HMAC_SECRET: ""
   # -- With useExistingSecret=true the chart renders no identity Secret: to turn
   # on the Google Workspace directory, add GOOGLE_DIRECTORY_CLIENT_SECRET and
-  # GOOGLE_DIRECTORY_ENCRYPTION_KEY to your own Secret (existingSecretName).
+  # GOOGLE_DIRECTORY_ENCRYPTION_KEY to your own Secret (existingSecretName); for
+  # BREAK_GLASS_ENABLED=true, add OTP_HMAC_SECRET.
   useExistingSecret: false
   existingSecretName: ""
   # -- Existing Secret with the signed licence file (key `license`), mounted as a directory at

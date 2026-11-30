@@ -45,6 +45,7 @@ validates their contents.
 {{- end -}}
 {{- end -}}
 {{- include "plugin-access-manager.validateGoogleDirectory" . -}}
+{{- include "plugin-access-manager.validateBreakGlass" . -}}
 {{- end -}}
 
 {{/*
@@ -102,6 +103,40 @@ cannot read its contents.
 {{- /* Same check as identity: whitespace trimmed, length in bytes. */ -}}
 {{- if and (not $.Values.identity.useExistingSecret) (lt (len (get $secrets "GOOGLE_DIRECTORY_ENCRYPTION_KEY" | toString | trim)) 32) -}}
 {{- fail "GOOGLE_DIRECTORY_ENABLED=true needs identity.secrets.GOOGLE_DIRECTORY_ENCRYPTION_KEY of at least 32 bytes; identity refuses to boot with a shorter key" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Break-glass first-access codes (identity 3.21.0+). Identity refuses to boot
+with BREAK_GLASS_ENABLED=true unless OTP_HMAC_SECRET is set, so the chart
+refuses a release that turns the flag on without the secret. The flag counts
+as on when identity.configmap or identity.extraEnvVars holds a value Go's
+strconv.ParseBool reads as true. OTP_HMAC_SECRET is refused in
+identity.configmap (the chart would drop it) and in identity.extraEnvVars (it
+writes a ConfigMap). The chart checks only that the value is not empty, never
+its base64 or its length: under ArgoCD the value is an argocd-vault-plugin
+placeholder (<path:...#OTP_HMAC_SECRET>) replaced after helm template, so a
+decode check would refuse every GitOps deployment. Identity checks the decoded
+length (at least 32 bytes) at boot. With identity.useExistingSecret only the
+Secret name is checked: offline rendering cannot read its contents.
+*/}}
+{{- define "plugin-access-manager.validateBreakGlass" -}}
+{{- $cm := .Values.identity.configmap | default dict -}}
+{{- $extra := .Values.identity.extraEnvVars | default dict -}}
+{{- $secrets := .Values.identity.secrets | default dict -}}
+{{- if or (hasKey $extra "OTP_HMAC_SECRET") (get $cm "OTP_HMAC_SECRET") -}}
+{{- fail "OTP_HMAC_SECRET is sensitive: use identity.secrets.OTP_HMAC_SECRET or identity.useExistingSecret, not identity.configmap or identity.extraEnvVars" -}}
+{{- end -}}
+{{- $true := list "true" "TRUE" "True" "1" "t" "T" -}}
+{{- $enabled := or (has (get $cm "BREAK_GLASS_ENABLED" | default "" | toString) $true) (has (get $extra "BREAK_GLASS_ENABLED" | default "" | toString) $true) -}}
+{{- if $enabled -}}
+{{- if $.Values.identity.useExistingSecret -}}
+{{- if not ($.Values.identity.existingSecretName | default "" | trim) -}}
+{{- fail "BREAK_GLASS_ENABLED=true needs identity.existingSecretName when identity.useExistingSecret=true; that Secret must contain OTP_HMAC_SECRET" -}}
+{{- end -}}
+{{- else if not (get $secrets "OTP_HMAC_SECRET" | default "" | toString | trim) -}}
+{{- fail "BREAK_GLASS_ENABLED=true needs a non-empty identity.secrets.OTP_HMAC_SECRET (base64 of at least 32 bytes, e.g. openssl rand -base64 32), or identity.useExistingSecret with a Secret containing it; identity refuses to boot without it" -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

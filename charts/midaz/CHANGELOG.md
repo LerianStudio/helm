@@ -1,5 +1,17 @@
 # Midaz Changelog
 
+## [11.5.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.5.0)
+
+🔄 Behavior changes:
+- Partition index builds are now bounded, which changes how midaz builds these indexes. (#3355, @andreimatiazi)
+
+🧰 Maintenance:
+- Added Helm upgrade guides to the documentation for midaz `v11.3.0`, `v11.4.0` and `v11.4.1`.
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.4.1...midaz-v11.5.0)
+
+---
+
 ## [11.4.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.4.1)
 
 🛠️ Fixes:

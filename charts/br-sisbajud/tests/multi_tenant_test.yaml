@@ -1,0 +1,329 @@
+# Same render fixture as otel_allow_insecure_test.yaml, with multi-tenancy on against a
+# fictitious Tenant Manager, Access Manager and Redis. A test of single-tenant mode
+# sets global.multiTenant.enabled to false.
+suite: brSisbajud tenancy modes
+templates:
+  - templates/configmap.yaml
+set:
+  global:
+    env:
+      name: development
+    auth:
+      enabled: true
+      host: http://access-manager.invalid:4000
+    multiTenant:
+      enabled: true
+      url: http://tenant-manager.invalid:4026
+      redisHost: valkey.invalid
+    objectStorage:
+      sta:
+        bucket: br-sta-transfer
+  brSisbajud:
+    configmap:
+      MULTI_TENANT_ALLOW_INSECURE_HTTP: "true"
+    vault:
+      tokenRenewEnabled: false
+    auth:
+      jwtIssuer: dev-only-unverifiable-issuer
+      jwtVerifyCert: '-----BEGIN PUBLIC KEY-----
+
+        MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArhJ23YF4HU1WMEOdpN7J
+
+        /pJt3ICTEsyhSP8Q32J5fZ1bvWvCOo++f4mA+38wwrfst02KWUohfFKPLQsPoqBO
+
+        3PkdBlW4rSjY1k7gK1uwLbDavQTwiF29Q0CiiI//oqwOjXVdviQTwKAPlEh0FRMO
+
+        HQBvxGej4Yl1jgnYgv6+6JAajn2oSdSf6KohPjqnJeCAx04J57IXYWS3jsEwQl0+
+
+        HTFZcB1q0ECDYysUKVfVAXo6xeost7vXmVCamPqnX2/lFxD4r3T80QYgD7jjn/Fu
+
+        XvB9UDWf1a83M/RaJute6vdd10m9WTJZ0GwVM9no8NI8MZJ5Uiw+NbfNpUDmki9F
+
+        vQIDAQAB
+
+        -----END PUBLIC KEY-----
+
+        '
+    execution:
+      tls:
+        generate: true
+    secrets:
+      LICENSE_KEY: IT_LICENSE_KEY
+      MULTI_TENANT_SERVICE_API_KEY: not-a-real-key
+    license:
+      organizationIds: global
+  postgresql:
+    enabled: true
+    external: false
+  valkey:
+    enabled: true
+    external: false
+  seaweedfs:
+    enabled: true
+  openbao:
+    enabled: true
+  redpandaBundle:
+    enabled: true
+tests:
+- it: emits no fixed tenant key or deployment mode in multi-tenant mode
+  template: templates/configmap.yaml
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "true"
+  - notExists:
+      path: data.DEPLOYMENT_MODE
+  - notExists:
+      path: data.DEFAULT_TENANT_ID
+  - notExists:
+      path: data.STA_EXPECTED_TENANT_ST
+- it: emits no fixed tenant key or deployment mode in single-tenant mode
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        enabled: false
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "false"
+  - notExists:
+      path: data.DEPLOYMENT_MODE
+  - notExists:
+      path: data.DEFAULT_TENANT_ID
+  - notExists:
+      path: data.STA_EXPECTED_TENANT_ST
+- it: refuses auth off with multi-tenancy on
+  template: templates/configmap.yaml
+  set:
+    global:
+      auth:
+        enabled: false
+  asserts:
+  - failedTemplate:
+      errorPattern: PLUGIN_AUTH_ENABLED=false is never accepted with MULTI_TENANT_ENABLED=true
+- it: refuses the ENV_NAME local JWT exemption with multi-tenancy on
+  template: templates/configmap.yaml
+  set:
+    global:
+      env:
+        name: local
+    brSisbajud:
+      auth:
+        jwtIssuer: ""
+        jwtVerifyCert: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: AUTH_JWT_VERIFY_CERT or AUTH_JWT_VERIFY_CERT_PATH is required
+- it: keeps the ENV_NAME local JWT exemption with auth on and single-tenant
+  template: templates/configmap.yaml
+  set:
+    global:
+      env:
+        name: local
+      multiTenant:
+        enabled: false
+    brSisbajud:
+      auth:
+        jwtIssuer: ""
+        jwtVerifyCert: ""
+  asserts:
+  - equal:
+      path: data.ENV_NAME
+      value: local
+- it: asks single-tenant transfers for the client pair
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        enabled: false
+    brSisbajud:
+      sta:
+        transfersEnabled: "true"
+        transfersBaseUrl: http://br-sta.invalid:4028
+  asserts:
+  - failedTemplate:
+      errorPattern: STA_CLIENT_ID is required when STA_TRANSFERS_ENABLED=true
+- it: asks multi-tenant transfers for AWS_REGION, not for the client pair
+  template: templates/configmap.yaml
+  set:
+    brSisbajud:
+      sta:
+        transfersEnabled: "true"
+        transfersBaseUrl: http://br-sta.invalid:4028
+  asserts:
+  - failedTemplate:
+      errorPattern: AWS_REGION is required when STA_TRANSFERS_ENABLED=true and multi-tenancy is on
+- it: renders multi-tenant transfers with AWS_REGION and no client pair
+  template: templates/configmap.yaml
+  set:
+    global:
+      kms:
+        awsRegion: us-east-1
+    brSisbajud:
+      sta:
+        transfersEnabled: "true"
+        transfersBaseUrl: http://br-sta.invalid:4028
+  asserts:
+  - equal:
+      path: data.AWS_REGION
+      value: us-east-1
+- it: requires brokers in single-tenant mode
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        enabled: false
+    redpandaBundle:
+      enabled: false
+  asserts:
+  - failedTemplate:
+      errorPattern: STREAMING_BROKERS is required when multi-tenancy is off
+- it: renders multi-tenant mode without brokers
+  template: templates/configmap.yaml
+  set:
+    redpandaBundle:
+      enabled: false
+  asserts:
+  - notExists:
+      path: data.STREAMING_BROKERS
+- it: renders Vault keys in multi-tenant mode
+  template: templates/configmap.yaml
+  asserts:
+  - equal:
+      path: data.KMS_PROVIDER
+      value: vault
+- it: renders AWS managed keys in multi-tenant mode
+  template: templates/configmap.yaml
+  set:
+    global:
+      kms:
+        vendor: aws
+        awsRegion: us-east-1
+        awsKeyMode: managed
+  asserts:
+  - equal:
+      path: data.KMS_AWS_KEY_MODE
+      value: managed
+- it: refuses AWS provided keys in multi-tenant mode
+  template: templates/configmap.yaml
+  set:
+    global:
+      kms:
+        vendor: aws
+        awsRegion: us-east-1
+        awsKeyMode: provided
+        awsKeyArn: arn:aws:kms:us-east-1:111122223333:key/11111111-1111-1111-1111-111111111111
+  asserts:
+  - failedTemplate:
+      errorPattern: KMS_AWS_KEY_MODE=provided is refused with MULTI_TENANT_ENABLED=true
+- it: renders AWS provided keys in single-tenant mode
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        enabled: false
+      kms:
+        vendor: aws
+        awsRegion: us-east-1
+        awsKeyMode: provided
+        awsKeyArn: arn:aws:kms:us-east-1:111122223333:key/11111111-1111-1111-1111-111111111111
+  asserts:
+  - equal:
+      path: data.KMS_AWS_KEY_MODE
+      value: provided
+---
+suite: brSisbajud tenancy modes, Jobs and initContainers
+set:
+  global:
+    env:
+      name: development
+    auth:
+      enabled: true
+      host: http://access-manager.invalid:4000
+    multiTenant:
+      enabled: true
+      url: http://tenant-manager.invalid:4026
+      redisHost: valkey.invalid
+    objectStorage:
+      sta:
+        bucket: br-sta-transfer
+  brSisbajud:
+    configmap:
+      MULTI_TENANT_ALLOW_INSECURE_HTTP: "true"
+    vault:
+      tokenRenewEnabled: false
+    auth:
+      jwtIssuer: dev-only-unverifiable-issuer
+      jwtVerifyCert: '-----BEGIN PUBLIC KEY-----
+
+        MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArhJ23YF4HU1WMEOdpN7J
+
+        /pJt3ICTEsyhSP8Q32J5fZ1bvWvCOo++f4mA+38wwrfst02KWUohfFKPLQsPoqBO
+
+        3PkdBlW4rSjY1k7gK1uwLbDavQTwiF29Q0CiiI//oqwOjXVdviQTwKAPlEh0FRMO
+
+        HQBvxGej4Yl1jgnYgv6+6JAajn2oSdSf6KohPjqnJeCAx04J57IXYWS3jsEwQl0+
+
+        HTFZcB1q0ECDYysUKVfVAXo6xeost7vXmVCamPqnX2/lFxD4r3T80QYgD7jjn/Fu
+
+        XvB9UDWf1a83M/RaJute6vdd10m9WTJZ0GwVM9no8NI8MZJ5Uiw+NbfNpUDmki9F
+
+        vQIDAQAB
+
+        -----END PUBLIC KEY-----
+
+        '
+    execution:
+      tls:
+        generate: true
+    secrets:
+      LICENSE_KEY: IT_LICENSE_KEY
+      MULTI_TENANT_SERVICE_API_KEY: not-a-real-key
+    license:
+      organizationIds: global
+  postgresql:
+    enabled: true
+    external: false
+  valkey:
+    enabled: true
+    external: false
+  seaweedfs:
+    enabled: true
+  openbao:
+    enabled: true
+  redpandaBundle:
+    enabled: true
+tests:
+- it: renders the migrations Job in multi-tenant mode
+  template: templates/migrations/job.yaml
+  asserts:
+  - isKind:
+      of: Job
+- it: renders the migrations Job in single-tenant mode
+  template: templates/migrations/job.yaml
+  set:
+    global:
+      multiTenant:
+        enabled: false
+  asserts:
+  - isKind:
+      of: Job
+- it: bootstraps no topics in either mode
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  asserts:
+  - lengthEqual:
+      path: spec.template.spec.initContainers
+      count: 3
+  - equal:
+      path: spec.template.spec.initContainers[0].name
+      value: wait-for-dependencies
+  - equal:
+      path: spec.template.spec.initContainers[1].name
+      value: migrations
+  - equal:
+      path: spec.template.spec.initContainers[2].name
+      value: transit

@@ -1,0 +1,375 @@
+# Each render refusal mirrors one boot refusal of the image. The base is a
+# production-ready single-tenant install; every test breaks exactly one rule.
+suite: render refusals
+set:
+  global:
+    env:
+      name: production
+    auth:
+      enabled: true
+      host: http://access-manager.example.invalid:4000
+    datastores:
+      postgres:
+        host: postgres.example.invalid
+        ssl: require
+      redis:
+        host: valkey.example.invalid:6379
+    objectStorage:
+      sta:
+        bucket: br-sta-transfer
+      staAuditExports:
+        bucket: br-sta-audit-exports
+    streaming:
+      brokers: broker.example.invalid:9093
+      tlsEnabled: true
+      saslMechanism: SCRAM-SHA-256
+      saslUsername: br-sta
+  common:
+    secrets:
+      MASTER_KEYS: v1:0000000000000000000000000000000000000000000000000000000000000000
+      LICENSE_KEY: license-placeholder
+      POSTGRES_PASSWORD: postgres-placeholder
+      REDIS_PASSWORD: valkey-placeholder
+      STREAMING_SASL_PASSWORD: broker-placeholder
+tests:
+  - it: renders the production baseline
+    template: templates/common/configmap.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+  - it: refuses PLUGIN_AUTH_ENABLED=false outside development
+    set:
+      global:
+        auth:
+          enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_ENABLED=false is only accepted"
+  - it: refuses auth without PLUGIN_AUTH_HOST
+    set:
+      global:
+        auth:
+          host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST is required"
+  - it: refuses a missing REDIS_HOST
+    set:
+      global:
+        datastores:
+          redis:
+            host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "REDIS_HOST is required"
+  - it: refuses a missing REDIS_PASSWORD
+    set:
+      common:
+        secrets:
+          REDIS_PASSWORD: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "REDIS_PASSWORD is required"
+  - it: refuses SSE none outside development
+    set:
+      common:
+        objectStorageSse:
+          transfer: none
+    asserts:
+      - failedTemplate:
+          errorPattern: "TRANSFER_OBJECT_STORAGE_SSE_ALGORITHM=none is only accepted"
+  - it: refuses an unknown SSE algorithm on the audit bucket
+    set:
+      common:
+        objectStorageSse:
+          auditExports: aes-256
+    asserts:
+      - failedTemplate:
+          errorPattern: "AUDIT_EXPORT_GENERATOR_S3_SSE_ALGORITHM must be AES256 or none"
+  - it: refuses a key provider other than envvar
+    set:
+      common:
+        configmap:
+          MASTER_KEY_PROVIDER: aws-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEY_PROVIDER must be envvar"
+  - it: refuses missing MASTER_KEYS
+    set:
+      common:
+        secrets:
+          MASTER_KEYS: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEYS is required"
+  - it: refuses MASTER_KEYS that is not hex
+    set:
+      common:
+        secrets:
+          MASTER_KEYS: v1:not-hex
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not hex-encoded"
+  - it: refuses a missing license
+    set:
+      common:
+        secrets:
+          LICENSE_KEY: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "LICENSE_KEY is required"
+  - it: refuses a missing POSTGRES_PASSWORD in production
+    set:
+      common:
+        secrets:
+          POSTGRES_PASSWORD: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "POSTGRES_PASSWORD is required"
+  - it: refuses POSTGRES_SSLMODE=disable in production
+    set:
+      global:
+        datastores:
+          postgres:
+            ssl: disable
+    asserts:
+      - failedTemplate:
+          errorPattern: "POSTGRES_SSLMODE=disable is not allowed in production"
+  - it: refuses a missing transfer bucket in production
+    set:
+      global:
+        objectStorage:
+          sta:
+            bucket: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "TRANSFER_OBJECT_STORAGE_BUCKET is required in production"
+  - it: refuses a worker without the transfer bucket in development
+    set:
+      global:
+        env:
+          name: development
+        objectStorage:
+          sta:
+            bucket: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "when the worker is enabled"
+  - it: refuses missing streaming brokers in single-tenant
+    set:
+      global:
+        streaming:
+          brokers: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_BROKERS is required"
+  - it: refuses a broker without TLS outside development
+    set:
+      global:
+        streaming:
+          tlsEnabled: false
+          saslMechanism: null
+          saslUsername: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_TLS_ENABLED must be true"
+  - it: refuses a broker without SASL outside development
+    set:
+      global:
+        streaming:
+          saslMechanism: null
+          saslUsername: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "a SASL mechanism is required"
+  - it: refuses a credential in common.configmap
+    set:
+      common:
+        configmap:
+          POSTGRES_PASSWORD: literal
+    asserts:
+      - failedTemplate:
+          errorPattern: "POSTGRES_PASSWORD is a credential"
+  - it: refuses a credential in worker.configmap
+    set:
+      worker:
+        configmap:
+          MASTER_KEYS: literal
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEYS is a credential"
+  - it: refuses a literal credential in extraEnvVars
+    set:
+      manager:
+        extraEnvVars:
+          - name: REDIS_PASSWORD
+            value: literal
+    asserts:
+      - failedTemplate:
+          errorPattern: "REDIS_PASSWORD is a credential"
+  - it: takes a credential by reference
+    set:
+      common:
+        secrets:
+          REDIS_PASSWORD: null
+        secretRefs:
+          REDIS_PASSWORD:
+            name: valkey
+            key: password
+    template: templates/common/configmap.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+  - it: renders the multi-tenant production baseline
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+    template: templates/common/configmap.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+  - it: refuses multi-tenant without TLS to the tenant Redis
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "false"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_REDIS_TLS must be true"
+  - it: refuses multi-tenant outside development, staging and production
+    set:
+      global:
+        env:
+          name: dev
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+    asserts:
+      - failedTemplate:
+          errorPattern: "ENV_NAME must be development, staging or production"
+  - it: refuses multi-tenant Postgres without TLS outside development
+    set:
+      global:
+        env:
+          name: staging
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+        datastores:
+          postgres:
+            ssl: prefer
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+    asserts:
+      - failedTemplate:
+          errorPattern: "TLS is required"
+  - it: refuses a plaintext S3 endpoint in multi-tenant outside development
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+        objectStorage:
+          sta:
+            endpoint: http://s3.example.invalid
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be an https:// endpoint"
+  - it: refuses plaintext Valkey in multi-tenant outside development
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+        security:
+          allowInsecureRedis: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ALLOW_INSECURE_REDIS=true is refused"
+  - it: refuses plaintext SASL in multi-tenant outside development
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+        streaming:
+          saslAllowPlaintext: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_SASL_ALLOW_PLAINTEXT=true is refused"
+  - it: refuses MULTI_TENANT_ALLOW_INSECURE_HTTP outside development
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+        multiTenant:
+          allowInsecureHttp: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_ALLOW_INSECURE_HTTP=true is only accepted"
+  - it: refuses a manager image below the first one that serves the health port
+    set:
+      manager:
+        image:
+          tag: 1.4.2
+    asserts:
+      - failedTemplate:
+          errorPattern: "image.tag 1.4.2 is below 1.5.0-rc.6"
+  - it: refuses a beta, which compares below the first release candidate
+    set:
+      worker:
+        image:
+          tag: 1.5.0-beta.11
+    asserts:
+      - failedTemplate:
+          errorPattern: "image.tag 1.5.0-beta.11 is below 1.5.0-rc.6"
+  - it: refuses probes in the manager values
+    set:
+      manager:
+        livenessProbe:
+          path: /health
+    asserts:
+      - failedTemplate:
+          errorPattern: "livenessProbe is owned by the health preset"

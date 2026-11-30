@@ -1,0 +1,623 @@
+# Both tenancy modes: the manager, the worker and the migrations Job render in each,
+# on the health port, with none of the keys the image no longer reads.
+suite: both tenancy modes
+chart:
+  appVersion: "1.5.0"
+set:
+  global:
+    env:
+      name: development
+    auth:
+      enabled: true
+      host: http://access-manager.example.invalid:4000
+    streaming:
+      brokers: broker.example.invalid:9093
+    objectStorage:
+      sta:
+        bucket: br-sta-transfer
+      staAuditExports:
+        bucket: br-sta-audit-exports
+  common:
+    objectStorageSse:
+      transfer: none
+      auditExports: none
+    secrets:
+      MASTER_KEYS: v1:0000000000000000000000000000000000000000000000000000000000000000
+      AWS_ACCESS_KEY_ID: any
+      AWS_SECRET_ACCESS_KEY: any
+      LICENSE_KEY: REPLACE_WITH_YOUR_LICENSE_KEY
+  postgresql:
+    enabled: true
+    external: false
+    auth:
+      password: dev-only-postgres
+      postgresPassword: dev-only-postgres-admin
+  valkey:
+    enabled: true
+    external: false
+    auth:
+      password: dev-only-valkey
+  seaweedfs:
+    enabled: true
+  mockSta:
+    enabled: true
+tests:
+  - it: single-tenant mode renders manager
+    template: templates/manager/deployment.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+  - it: single-tenant mode renders worker
+    template: templates/worker/deployment.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+  - it: single-tenant mode renders migrations
+    template: templates/migrations/job.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Job
+  - it: multi-tenant mode renders manager
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: ci-placeholder-service-api-key
+    template: templates/manager/deployment.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+  - it: multi-tenant mode renders worker
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: ci-placeholder-service-api-key
+    template: templates/worker/deployment.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+  - it: multi-tenant mode renders migrations
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: ci-placeholder-service-api-key
+    template: templates/migrations/job.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Job
+  - it: sets MULTI_TENANT_ENABLED per mode and requires no broker in multi-tenant
+    template: templates/common/configmap.yaml
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_ENABLED
+          value: "false"
+  - it: multi-tenant takes the Tenant Manager from the values
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: ci-placeholder-service-api-key
+    template: templates/common/configmap.yaml
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_ENABLED
+          value: "true"
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: http://tenant-manager.example.invalid:4026
+  - it: multi-tenant needs no streaming brokers
+    set:
+      global:
+        streaming:
+          brokers: null
+        multiTenant:
+          enabled: true
+          url: http://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: ci-placeholder-service-api-key
+    template: templates/common/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.STREAMING_BROKERS
+  - it: carries none of the removed keys in the shared ConfigMap
+    template: templates/common/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.RABBITMQ_ENABLED
+      - notExists:
+          path: data.RABBITMQ_HOST
+      - notExists:
+          path: data.RABBITMQ_URL
+      - notExists:
+          path: data.RABBITMQ_DEFAULT_USER
+      - notExists:
+          path: data.RABBITMQ_DEFAULT_PASS
+      - notExists:
+          path: data.RABBITMQ_ERLANG_COOKIE
+      - notExists:
+          path: data.RABBITMQ_EXCHANGE
+      - notExists:
+          path: data.RABBITMQ_HEALTH_CHECK_URL
+      - notExists:
+          path: data.AUDIT_PUBLISHER_ENABLED
+      - notExists:
+          path: data.AUDIT_CONSUMER_ENABLED
+      - notExists:
+          path: data.AUDIT_PARTITION_MANAGER_ENABLED
+      - notExists:
+          path: data.AUDIT_PARTITION_INTERVAL_HOURS
+      - notExists:
+          path: data.AUDIT_PARTITION_LOOKAHEAD_MONTHS
+      - notExists:
+          path: data.AUDIT_PARTITION_SERVICE_NAME
+      - notExists:
+          path: data.AUDIT_CLEANUP_ENABLED
+      - notExists:
+          path: data.AUDIT_EXPORT_GENERATOR_ENABLED
+      - notExists:
+          path: data.DEPLOYMENT_MODE
+      - notExists:
+          path: data.DEFAULT_TENANT_ID
+      - notExists:
+          path: data.IDEMPOTENCY_RETRY_WINDOW_SEC
+      - notExists:
+          path: data.DB_METRICS_INTERVAL_SEC
+      - notExists:
+          path: data.ACCESS_CONTROL_ALLOW_ORIGIN
+      - notExists:
+          path: data.ALLOW_CORS_WILDCARD
+      - notExists:
+          path: data.REDIS_TLS
+      - notExists:
+          path: data.REDIS_CA_CERT
+      - notExists:
+          path: data.REDIS_DB
+      - notExists:
+          path: data.REDIS_POOL_SIZE
+      - notExists:
+          path: data.OUTBOX_ENABLED
+      - notExists:
+          path: data.OUTBOX_BATCH_SIZE
+      - notExists:
+          path: data.STREAMING_ENABLED
+      - notExists:
+          path: data.M2M_TARGET_SERVICE
+      - notExists:
+          path: data.M2M_CREDENTIAL_CACHE_TTL_SEC
+      - notExists:
+          path: data.RATE_LIMIT_ENABLED
+      - notExists:
+          path: data.RATE_LIMIT_MAX
+      - notExists:
+          path: data.SWAGGER_TITLE
+      - notExists:
+          path: data.SWAGGER_VERSION
+      - notExists:
+          path: data.MAX_PAGINATION_LIMIT
+      - notExists:
+          path: data.AUDIT_API_MAX_PAGE_SIZE
+      - notExists:
+          path: data.MASTER_KEY_PROVIDER
+      - notExists:
+          path: data.MASTER_KEY_KMS_KEY_ID
+      - notExists:
+          path: data.MASTER_KEY_KMS_REGION
+      - notExists:
+          path: data.BUSINESS_EVENTS_ENABLED
+      - notExists:
+          path: data.REPORTER_EVENTS_CONSUMER_ENABLED
+      - notExists:
+          path: data.ORGANIZATION_IDS
+      - notExists:
+          path: data.MULTI_TENANT_POOL_MAX_CONNS
+      - notExists:
+          path: data.MULTI_TENANT_POOL_MAX_IDLE_CONNS
+      - notExists:
+          path: data.TRANSFER_INBOUND_LOCK_CLASS_ID
+      - notExists:
+          path: data.SCHEDULER_SERVICE_NAME
+      - notExists:
+          path: data.SCHEDULER_CREDENTIAL_INTERVAL_HOURS
+      - notExists:
+          path: data.SCHEDULER_STALE_CLEANUP_INTERVAL_HOURS
+      - notExists:
+          path: data.AUDIT_VERIFIER_SERVICE_NAME
+      - notExists:
+          path: data.AUDIT_EXPORT_GENERATOR_SERVICE_NAME
+  - it: carries none of the removed keys in the worker ConfigMap
+    template: templates/worker/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.RABBITMQ_ENABLED
+      - notExists:
+          path: data.RABBITMQ_HOST
+      - notExists:
+          path: data.RABBITMQ_URL
+      - notExists:
+          path: data.RABBITMQ_DEFAULT_USER
+      - notExists:
+          path: data.RABBITMQ_DEFAULT_PASS
+      - notExists:
+          path: data.RABBITMQ_ERLANG_COOKIE
+      - notExists:
+          path: data.RABBITMQ_EXCHANGE
+      - notExists:
+          path: data.RABBITMQ_HEALTH_CHECK_URL
+      - notExists:
+          path: data.AUDIT_PUBLISHER_ENABLED
+      - notExists:
+          path: data.AUDIT_CONSUMER_ENABLED
+      - notExists:
+          path: data.AUDIT_PARTITION_MANAGER_ENABLED
+      - notExists:
+          path: data.AUDIT_PARTITION_INTERVAL_HOURS
+      - notExists:
+          path: data.AUDIT_PARTITION_LOOKAHEAD_MONTHS
+      - notExists:
+          path: data.AUDIT_PARTITION_SERVICE_NAME
+      - notExists:
+          path: data.AUDIT_CLEANUP_ENABLED
+      - notExists:
+          path: data.AUDIT_EXPORT_GENERATOR_ENABLED
+      - notExists:
+          path: data.DEPLOYMENT_MODE
+      - notExists:
+          path: data.DEFAULT_TENANT_ID
+      - notExists:
+          path: data.IDEMPOTENCY_RETRY_WINDOW_SEC
+      - notExists:
+          path: data.DB_METRICS_INTERVAL_SEC
+      - notExists:
+          path: data.ACCESS_CONTROL_ALLOW_ORIGIN
+      - notExists:
+          path: data.ALLOW_CORS_WILDCARD
+      - notExists:
+          path: data.REDIS_TLS
+      - notExists:
+          path: data.REDIS_CA_CERT
+      - notExists:
+          path: data.REDIS_DB
+      - notExists:
+          path: data.REDIS_POOL_SIZE
+      - notExists:
+          path: data.OUTBOX_ENABLED
+      - notExists:
+          path: data.OUTBOX_BATCH_SIZE
+      - notExists:
+          path: data.STREAMING_ENABLED
+      - notExists:
+          path: data.M2M_TARGET_SERVICE
+      - notExists:
+          path: data.M2M_CREDENTIAL_CACHE_TTL_SEC
+      - notExists:
+          path: data.RATE_LIMIT_ENABLED
+      - notExists:
+          path: data.RATE_LIMIT_MAX
+      - notExists:
+          path: data.SWAGGER_TITLE
+      - notExists:
+          path: data.SWAGGER_VERSION
+      - notExists:
+          path: data.MAX_PAGINATION_LIMIT
+      - notExists:
+          path: data.AUDIT_API_MAX_PAGE_SIZE
+      - notExists:
+          path: data.MASTER_KEY_PROVIDER
+      - notExists:
+          path: data.MASTER_KEY_KMS_KEY_ID
+      - notExists:
+          path: data.MASTER_KEY_KMS_REGION
+      - notExists:
+          path: data.BUSINESS_EVENTS_ENABLED
+      - notExists:
+          path: data.REPORTER_EVENTS_CONSUMER_ENABLED
+      - notExists:
+          path: data.ORGANIZATION_IDS
+      - notExists:
+          path: data.MULTI_TENANT_POOL_MAX_CONNS
+      - notExists:
+          path: data.MULTI_TENANT_POOL_MAX_IDLE_CONNS
+      - notExists:
+          path: data.TRANSFER_INBOUND_LOCK_CLASS_ID
+      - notExists:
+          path: data.SCHEDULER_SERVICE_NAME
+      - notExists:
+          path: data.SCHEDULER_CREDENTIAL_INTERVAL_HOURS
+      - notExists:
+          path: data.SCHEDULER_STALE_CLEANUP_INTERVAL_HOURS
+      - notExists:
+          path: data.AUDIT_VERIFIER_SERVICE_NAME
+      - notExists:
+          path: data.AUDIT_EXPORT_GENERATOR_SERVICE_NAME
+  - it: carries none of the removed keys in the Secret
+    template: templates/common/secrets.yaml
+    asserts:
+      - notExists:
+          path: stringData.RABBITMQ_ENABLED
+      - notExists:
+          path: stringData.RABBITMQ_HOST
+      - notExists:
+          path: stringData.RABBITMQ_URL
+      - notExists:
+          path: stringData.RABBITMQ_DEFAULT_USER
+      - notExists:
+          path: stringData.RABBITMQ_DEFAULT_PASS
+      - notExists:
+          path: stringData.RABBITMQ_ERLANG_COOKIE
+      - notExists:
+          path: stringData.RABBITMQ_EXCHANGE
+      - notExists:
+          path: stringData.RABBITMQ_HEALTH_CHECK_URL
+      - notExists:
+          path: stringData.AUDIT_PUBLISHER_ENABLED
+      - notExists:
+          path: stringData.AUDIT_CONSUMER_ENABLED
+      - notExists:
+          path: stringData.AUDIT_PARTITION_MANAGER_ENABLED
+      - notExists:
+          path: stringData.AUDIT_PARTITION_INTERVAL_HOURS
+      - notExists:
+          path: stringData.AUDIT_PARTITION_LOOKAHEAD_MONTHS
+      - notExists:
+          path: stringData.AUDIT_PARTITION_SERVICE_NAME
+      - notExists:
+          path: stringData.AUDIT_CLEANUP_ENABLED
+      - notExists:
+          path: stringData.AUDIT_EXPORT_GENERATOR_ENABLED
+      - notExists:
+          path: stringData.DEPLOYMENT_MODE
+      - notExists:
+          path: stringData.DEFAULT_TENANT_ID
+      - notExists:
+          path: stringData.IDEMPOTENCY_RETRY_WINDOW_SEC
+      - notExists:
+          path: stringData.DB_METRICS_INTERVAL_SEC
+      - notExists:
+          path: stringData.ACCESS_CONTROL_ALLOW_ORIGIN
+      - notExists:
+          path: stringData.ALLOW_CORS_WILDCARD
+      - notExists:
+          path: stringData.REDIS_TLS
+      - notExists:
+          path: stringData.REDIS_CA_CERT
+      - notExists:
+          path: stringData.REDIS_DB
+      - notExists:
+          path: stringData.REDIS_POOL_SIZE
+      - notExists:
+          path: stringData.OUTBOX_ENABLED
+      - notExists:
+          path: stringData.OUTBOX_BATCH_SIZE
+      - notExists:
+          path: stringData.STREAMING_ENABLED
+      - notExists:
+          path: stringData.M2M_TARGET_SERVICE
+      - notExists:
+          path: stringData.M2M_CREDENTIAL_CACHE_TTL_SEC
+      - notExists:
+          path: stringData.RATE_LIMIT_ENABLED
+      - notExists:
+          path: stringData.RATE_LIMIT_MAX
+      - notExists:
+          path: stringData.SWAGGER_TITLE
+      - notExists:
+          path: stringData.SWAGGER_VERSION
+      - notExists:
+          path: stringData.MAX_PAGINATION_LIMIT
+      - notExists:
+          path: stringData.AUDIT_API_MAX_PAGE_SIZE
+      - notExists:
+          path: stringData.MASTER_KEY_PROVIDER
+      - notExists:
+          path: stringData.MASTER_KEY_KMS_KEY_ID
+      - notExists:
+          path: stringData.MASTER_KEY_KMS_REGION
+      - notExists:
+          path: stringData.BUSINESS_EVENTS_ENABLED
+      - notExists:
+          path: stringData.REPORTER_EVENTS_CONSUMER_ENABLED
+      - notExists:
+          path: stringData.ORGANIZATION_IDS
+      - notExists:
+          path: stringData.MULTI_TENANT_POOL_MAX_CONNS
+      - notExists:
+          path: stringData.MULTI_TENANT_POOL_MAX_IDLE_CONNS
+      - notExists:
+          path: stringData.TRANSFER_INBOUND_LOCK_CLASS_ID
+      - notExists:
+          path: stringData.SCHEDULER_SERVICE_NAME
+      - notExists:
+          path: stringData.SCHEDULER_CREDENTIAL_INTERVAL_HOURS
+      - notExists:
+          path: stringData.SCHEDULER_STALE_CLEANUP_INTERVAL_HOURS
+      - notExists:
+          path: stringData.AUDIT_VERIFIER_SERVICE_NAME
+      - notExists:
+          path: stringData.AUDIT_EXPORT_GENERATOR_SERVICE_NAME
+  - it: passes an old key put in the escape hatch through as an inert value
+    set:
+      common:
+        configmap:
+          RABBITMQ_HOST: old-broker
+    template: templates/common/configmap.yaml
+    asserts:
+      - equal:
+          path: data.RABBITMQ_HOST
+          value: old-broker
+  - it: serves the health port only on the manager Service
+    template: templates/manager/service.yaml
+    asserts:
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 4028
+              protocol: TCP
+              targetPort: http
+            - name: health
+              port: 8099
+              protocol: TCP
+              targetPort: 8099
+  - it: points the manager probes at the health port
+    template: templates/manager/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet
+          value: {path: /health, port: health}
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value: {path: /health, port: health}
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value: {path: /readyz, port: health}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: HEALTH_PORT, value: "8099"}
+  - it: points the worker probes at the health port
+    template: templates/worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value: {path: /readyz, port: health}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: HEALTH_PORT, value: "8099"}
+  - it: runs the worker as one Recreate replica
+    template: templates/worker/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+  - it: gives the manager Recreate and one replica as a singleton, without a budget
+    set:
+      manager:
+        health:
+          singleton: true
+    template: templates/manager/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.replicas
+          value: 1
+  - it: renders no PodDisruptionBudget for a singleton manager
+    set:
+      manager:
+        health:
+          singleton: true
+    template: templates/manager/pdb.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: follows the appVersion for the four images by default
+    set:
+      manager:
+        image:
+          tag: ""
+      worker:
+        image:
+          tag: ""
+      migrations:
+        image:
+          tag: ""
+      mockSta:
+        image:
+          tag: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/br-sta-manager:1.5.0
+        template: templates/manager/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/br-sta-worker:1.5.0
+        template: templates/worker/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/br-sta-migrations:1.5.0
+        template: templates/migrations/job.yaml
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/mock-sta-server:1.5.0
+        template: templates/bundle/mock-sta.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+  - it: mounts a license file as a directory and needs no LICENSE_KEY
+    set:
+      common:
+        secrets:
+          LICENSE_KEY: null
+        licenseFile:
+          existingSecret: br-sta-license
+    template: templates/manager/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: license-file, mountPath: /etc/lerian/license, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: license-file
+            secret:
+              secretName: br-sta-license
+              items:
+                - key: license
+                  path: license
+  - it: mounts the Valkey CA at the path the image reads
+    set:
+      common:
+        redis:
+          caSecret:
+            name: valkey-ca
+            key: ca.pem
+    template: templates/worker/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: valkey-ca, mountPath: /etc/br-sta/tls, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: valkey-ca
+            secret:
+              secretName: valkey-ca
+              items:
+                - key: ca.pem
+                  path: valkey-ca.pem

@@ -44,13 +44,14 @@ jobs:
     # check runs are left out: workflow_run already reports them, and this workflow's own
     # completion would otherwise trigger it again.
     if: >-
-      vars.AUTOMERGE_ENABLED == 'true'
+      (vars.AUTOMERGE_ENABLED == 'true' || vars.DOCS_AUTOMERGE_ENABLED == 'true')
       && ((github.event_name == 'workflow_run'
            && github.event.workflow_run.event == 'pull_request'
            && startsWith(github.event.workflow_run.head_branch, 'update/'))
           || (github.event_name == 'check_run'
               && github.event.check_run.app.slug != 'github-actions'
-              && startsWith(github.event.check_run.check_suite.head_branch, 'update/')))
+              && (startsWith(github.event.check_run.check_suite.head_branch, 'update/')
+                  || startsWith(github.event.check_run.check_suite.head_branch, 'release/upgrade-doc-'))))
     permissions:
       contents: read
       checks: read
@@ -61,6 +62,12 @@ jobs:
       mode: merge
       head_sha: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
       automerge_enabled: ${{ vars.AUTOMERGE_ENABLED == 'true' }}
+      # Doc PRs run none of the chart CI: their merge runs come from Socket's check_run,
+      # and they have their own checks.
+      docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
+      docs_required_checks: |-
+        Socket Security: Pull Request Alerts
+      docs_non_blocking_pending: '["Validate PR title","triage","Socket Security: Project Report"]'
       bot_login: lerian-studio-midaz-push-bot[bot]
       ci_committer: lerian-studio
       required_checks: |-
@@ -90,6 +97,7 @@ jobs:
     uses: LerianStudio/shared-workflows-public/.github/workflows/chart-bump-merge.yml@tier-1
     with:
       mode: sweep
+      docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
       bot_login: lerian-studio-midaz-push-bot[bot]
       ci_committer: lerian-studio
       # Required input; the sweep does not read it.

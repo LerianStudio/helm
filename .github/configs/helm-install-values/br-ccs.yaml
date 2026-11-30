@@ -2,14 +2,11 @@
 # install-test.sh grants the GHCR pull secret to the namespace's default ServiceAccount
 # only; the chart's own ServiceAccount would pull the private image anonymously (401).
 # kind runs no Access Manager, Tenant Manager or Kafka: the app accepts plugin
-# auth off only when ENV_NAME is a development name, the render fixture's
-# multi-tenant path is turned back off, and the plaintext development broker is
-# never dialled (an unreachable broker does not refuse the boot).
+# auth off only when ENV_NAME is a development name, and the plaintext development
+# broker is never dialled (an unreachable broker does not refuse the boot).
 brCcs:
   serviceAccount:
     create: false
-  multiTenant:
-    enabled: false
   configmap:
     ENV_NAME: "development"
     PLUGIN_AUTH_ENABLED: "false"

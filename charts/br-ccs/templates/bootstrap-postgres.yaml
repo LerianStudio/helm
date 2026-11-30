@@ -1,4 +1,4 @@
-{{- if .Values.global.externalPostgresDefinitions.enabled }}
+{{- if and .Values.global.externalPostgresDefinitions.enabled (not (include "br-ccs.multiTenantEnabled" .)) }}
 apiVersion: batch/v1
 kind: Job
 metadata:

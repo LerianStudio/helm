@@ -1,6 +1,9 @@
-# Render-gate fixture for br-ccs — exercises the productized (lerian-common)
-# paths in their ENABLED state so the render gate catches regressions there:
-#   - multiTenant.env + fail-fast multiTenant.secret (MT on, API key supplied)
+# Render-gate fixture for br-ccs, single-tenant. It also feeds the image-reference
+# gates (they read only this file), which therefore see the migrations Job and its
+# image. Multi-tenant mode renders in the chart's unit tests and installs from
+# helm-install-values/br-ccs.multi-tenant.yaml. It exercises the productized
+# (lerian-common) paths in their ENABLED state so the render gate catches
+# regressions there:
 #   - otel.env driven by global.observability
 #   - streaming.env + streaming.secret (single-tenant: brokers, TLS and SASL, as outside
 #     development the app requires them)
@@ -8,8 +11,6 @@
 #     to boot without, so the render gate passes the checks the app runs
 # Values are placeholders; the gate only checks that the chart renders.
 brCcs:
-  multiTenant:
-    enabled: true
   configmap:
     STREAMING_BROKERS: "kafka:9092"
     STREAMING_SASL_MECHANISM: "PLAIN"
@@ -33,15 +34,11 @@ brCcs:
     REPORTER_CLIENT_SECRET: "render-fixture-reporter-secret"
     STA_CLIENT_ID: "render-fixture-sta"
     STA_CLIENT_SECRET: "render-fixture-sta-secret"
-    MULTI_TENANT_SERVICE_API_KEY: "render-fixture-mt-api-key"
     STREAMING_SASL_PASSWORD: "render-fixture-stream-pass"
 global:
   observability:
     enabled: true
     otlpEndpoint: "otel-collector:4317"
     deploymentEnvironment: "staging"
-  multiTenant:
-    url: "http://tenant-manager:8080"
-    redisHost: "tenant-manager-redis"
   streaming:
     brokers: "kafka:9092"

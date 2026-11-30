@@ -1,5 +1,6 @@
 {{- if .Values.brCcs.enabled }}
 {{- $h := include "br-ccs.health" . | fromYaml }}
+{{- $rolesAnywhereEnabled := and .Values.aws .Values.aws.rolesAnywhere .Values.aws.rolesAnywhere.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -39,8 +40,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "br-ccs.serviceAccountName" . }}
-      securityContext:
-        {{- toYaml .Values.brCcs.podSecurityContext | nindent 8 }}
+      {{- include "lerian-common.rolesAnywhere.podSecurityContext" (dict "aws" .Values.aws "podSecurityContext" .Values.brCcs.podSecurityContext) | nindent 6 }}
       {{- if not (include "br-ccs.multiTenantEnabled" .) }}
       # Single-tenant opens the installation database at boot and refuses to boot
       # without it, so the pod waits for it. Valkey never refuses the boot, and
@@ -138,6 +138,9 @@ spec:
             value: {{ include "br-ccs.otel.allowInsecure" (dict "context" $ "configmap" (.Values.brCcs.configmap | default dict)) | quote }}
           {{- end }}
           {{- end }}
+          {{- if $rolesAnywhereEnabled }}
+          {{- include "lerian-common.rolesAnywhere.imdsEnv" (dict "aws" .Values.aws) | nindent 10 }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 4030
@@ -155,8 +158,15 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.brCcs.resources | nindent 12 }}
-      {{- if .Values.brCcs.valkeyCaSecret }}
+        {{- if $rolesAnywhereEnabled }}
+        {{- include "lerian-common.rolesAnywhere.sidecar" (dict "aws" .Values.aws) | nindent 8 }}
+        {{- end }}
+      {{- if $rolesAnywhereEnabled }}
+      {{- include "lerian-common.rolesAnywhere.volume" (dict "aws" .Values.aws "iamTlsDefault" "br-ccs-iam-tls") | nindent 6 }}
+      {{- else if .Values.brCcs.valkeyCaSecret }}
       volumes:
+      {{- end }}
+      {{- if .Values.brCcs.valkeyCaSecret }}
         - name: valkey-ca
           secret:
             secretName: {{ .Values.brCcs.valkeyCaSecret }}

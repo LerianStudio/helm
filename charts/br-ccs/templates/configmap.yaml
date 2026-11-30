@@ -7,6 +7,7 @@
    passthrough: {{ $cm.KEY | default "X" | quote }} — override via brCcs.configmap.<KEY>,
    defaults live here (byte-identical to the app .env / prior render). */ -}}
 {{- $mt := .Values.brCcs.multiTenant | default dict }}
+{{- $extra := .Values.brCcs.extraEnvVars | default dict }}
 {{- $multiTenantEnabled := eq (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "MULTI_TENANT_ENABLED" "params" $mt "field" "enabled" "default" "false")) "true" }}
 {{- $pg := .Values.postgresql | default dict }}
 {{- $vk := .Values.valkey | default dict }}
@@ -59,13 +60,13 @@ data:
 
   # =====================================================================
   # MULTI-TENANCY (dependency — lerian-common.multiTenant.env + global.multiTenant)
-  # Toggle + DEFAULT_TENANT_ID always render. MT infra endpoints render
-  # only when MULTI_TENANT_ENABLED=true. URL/REDIS_HOST fail-fast when on.
+  # The toggle always renders. The whole MULTI_TENANT_* group renders only when
+  # MULTI_TENANT_ENABLED=true; URL/REDIS_HOST fail-fast when on.
   # =====================================================================
   MULTI_TENANT_ENABLED: {{ $multiTenantEnabled | quote }}
   {{- include "lerian-common.multiTenant.env" (dict
         "context" $ "configmap" $cm "enabled" $multiTenantEnabled
-        "emitRedis" true "emitPool" true "emitCache" true
+        "emitRedis" true "emitPool" true "emitCache" true "emitAllowInsecure" true
         "requiredUrl" true "requiredRedisHost" true) | nindent 2 }}
 
   # =====================================================================
@@ -74,6 +75,11 @@ data:
   # =====================================================================
   {{- if $pgInternal }}
   POSTGRES_HOST: {{ include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" (include "br-ccs.postgresql.defaultHost" $)) | quote }}
+  {{- else if $multiTenantEnabled }}
+  {{- /* Multi-tenant opens no installation database: no host is required. */}}
+  {{- with include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST") }}
+  POSTGRES_HOST: {{ . | quote }}
+  {{- end }}
   {{- else }}
   POSTGRES_HOST: {{ required "brCcs.configmap.POSTGRES_HOST (or brCcs.datastores.postgres.host / global.datastores.postgres.host) is required when the bundled postgresql subchart is disabled (external infra)" (include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST")) | quote }}
   {{- end }}
@@ -234,10 +240,14 @@ data:
 
   # =====================================================================
   # M2M CREDENTIALS (non-secret portion — passthrough). API keys / client
-  # secrets live in the Secret; SaaS uses AWS Secrets Manager.
+  # secrets live in the Secret; multi-tenant reads each client's pair from AWS Secrets Manager.
   # =====================================================================
   M2M_CREDENTIAL_CACHE_TTL_SEC: {{ $cm.M2M_CREDENTIAL_CACHE_TTL_SEC | default "300" | quote }}
-  AWS_REGION: {{ $cm.AWS_REGION | default "us-east-1" | quote }}
+  {{- /* Region of the Secrets Manager holding each client's machine credentials
+     (multi-tenant only; the render requires it there). */}}
+  {{- if and $cm.AWS_REGION (not (hasKey $extra "AWS_REGION")) }}
+  AWS_REGION: {{ $cm.AWS_REGION | quote }}
+  {{- end }}
   {{- range $k := (list "REPORTER_M2M_TARGET_SERVICE" "REPORTER_OAUTH2_TOKEN_URL" "REPORTER_OAUTH2_SCOPE" "STA_M2M_TARGET_SERVICE" "STA_OAUTH2_TOKEN_URL" "STA_OAUTH2_SCOPE") }}
   {{- if index $cm $k }}
   {{ $k }}: {{ index $cm $k | quote }}
@@ -271,7 +281,6 @@ data:
   CCS_OUTBOUND_RETENTION_DAYS: {{ $cm.CCS_OUTBOUND_RETENTION_DAYS | default "30" | quote }}
   CCS_ACCS009_RETENTION_DAYS: {{ $cm.CCS_ACCS009_RETENTION_DAYS | default "30" | quote }}
 
-  {{- $extra := .Values.brCcs.extraEnvVars | default dict }}
   {{- /* OPTIONAL APP KNOBS (render ONLY when set in brCcs.configmap).
      A key also present in brCcs.extraEnvVars is skipped here — extraEnvVars
      wins and renders it below, so a key is never emitted twice.
@@ -281,6 +290,11 @@ data:
   {{- if and (hasKey $cm $k) (ne (toString (index $cm $k)) "") (not (hasKey $extra $k)) }}
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}
+  {{- end }}
+  {{- /* ENVIRONMENT_NAME (optional): the environment the tenant lookup reads,
+     multi-tenant only (development, staging or production). */}}
+  {{- if and (hasKey $cm "ENVIRONMENT_NAME") (ne (toString (index $cm "ENVIRONMENT_NAME")) "") (not (hasKey $extra "ENVIRONMENT_NAME")) }}
+  ENVIRONMENT_NAME: {{ index $cm "ENVIRONMENT_NAME" | quote }}
   {{- end }}
   {{- /* IDENTITY PROVIDER (optional, read by lib-auth)
      IDP_M2M_CLIENT_ID/SECRET live in the Secret. */}}

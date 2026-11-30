@@ -80,6 +80,7 @@ secret values are skipped and the app stays the last gate for them.
 {{- fail (printf "br-ccs: ENV_NAME=%q is not accepted by the app logger. Use production, staging or uat (lowercase), or a development name (development, develop, dev, local, test)." $envRaw) -}}
 {{- end -}}
 {{- $isProd := eq $envName "production" -}}
+{{- $mt := include "br-ccs.multiTenantEnabled" $ctx -}}
 {{- $extra := .Values.brCcs.extraEnvVars | default dict -}}
 {{- $cm := .Values.brCcs.configmap | default dict -}}
 
@@ -118,12 +119,13 @@ secret values are skipped and the app stays the last gate for them.
 {{- if not (has $auth (list "true" "false")) -}}
 {{- fail (printf "br-ccs: PLUGIN_AUTH_ENABLED must be exactly \"true\" or \"false\" (got %q). Set brCcs.configmap.PLUGIN_AUTH_ENABLED or global.auth.enabled." $auth) -}}
 {{- end -}}
-{{- if and (eq $auth "false") (not $isDev) -}}
-{{- fail (printf "br-ccs: PLUGIN_AUTH_ENABLED=false is only accepted with a development ENV_NAME (development, develop, dev, local, test); got ENV_NAME=%q. Set PLUGIN_AUTH_ENABLED=\"true\" and PLUGIN_AUTH_HOST." $envName) -}}
+{{- if and (eq $auth "false") (or $mt (not $isDev)) -}}
+{{- fail (printf "br-ccs: PLUGIN_AUTH_ENABLED=false is only accepted with a development ENV_NAME (development, develop, dev, local, test) in single-tenant mode; got ENV_NAME=%q, multi-tenant=%v. Set PLUGIN_AUTH_ENABLED=\"true\" and PLUGIN_AUTH_HOST." $envName (ne $mt "")) -}}
 {{- end -}}
 
-{{- /* 2. With auth on: PLUGIN_AUTH_HOST and the Reporter and STA M2M pairs, even
-       with STA_ENABLED=false (config_validation.go:234-318). */ -}}
+{{- /* 2. With auth on: PLUGIN_AUTH_HOST and, in single-tenant mode, the Reporter
+       and STA M2M pairs, even with STA_ENABLED=false (config_validation.go:234-318);
+       multi-tenant reads each client's pair from the Secrets Manager. */ -}}
 {{- if eq $auth "true" -}}
 {{- $authHost := "" -}}
 {{- if hasKey $extra "PLUGIN_AUTH_HOST" -}}
@@ -134,7 +136,7 @@ secret values are skipped and the app stays the last gate for them.
 {{- if not $authHost -}}
 {{- fail "br-ccs: PLUGIN_AUTH_HOST is required when PLUGIN_AUTH_ENABLED=true. Set brCcs.configmap.PLUGIN_AUTH_HOST or global.auth.host (the plugin-access-manager URL)." -}}
 {{- end -}}
-{{- if not $useExisting -}}
+{{- if not (or $useExisting $mt) -}}
 {{- range $k := list "REPORTER_CLIENT_ID" "REPORTER_CLIENT_SECRET" "STA_CLIENT_ID" "STA_CLIENT_SECRET" -}}
 {{- if not (include "br-ccs.secretValue" (dict "context" $ctx "key" $k)) -}}
 {{- fail (printf "br-ccs: brCcs.secrets.%s is required when PLUGIN_AUTH_ENABLED=true (the app requires the Reporter and STA M2M credentials even with STA_ENABLED=false)." $k) -}}
@@ -226,10 +228,32 @@ secret values are skipped and the app stays the last gate for them.
 {{- if and (not $isDev) (not (hasPrefix "https://" (lower $crmURL))) -}}
 {{- fail (printf "br-ccs: CRM_URL must use https outside a development ENV_NAME; got ENV_NAME=%q." $envName) -}}
 {{- end -}}
+{{- /* 9a. Multi-tenant (config_multitenant.go, extensions_multitenant.go): the
+        Tenant Manager URL and its Redis are required by the ConfigMap, the API key
+        by the Secret; AWS_REGION and an environment the tenant lookup accepts
+        (ENVIRONMENT_NAME, else ENV_NAME: development, staging or production) are
+        checked here; fixed Reporter template ids would serve one client's id to all. */ -}}
+{{- if $mt -}}
+{{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" "AWS_REGION")) -}}
+{{- fail "br-ccs: brCcs.configmap.AWS_REGION is required in multi-tenant mode: the region of the AWS Secrets Manager that holds each client's machine credentials." -}}
+{{- end -}}
+{{- $tenantEnv := include "br-ccs.envValue" (dict "context" $ctx "key" "ENVIRONMENT_NAME") -}}
+{{- $tenantEnvKey := "ENVIRONMENT_NAME" -}}
+{{- if not $tenantEnv -}}{{- $tenantEnv = $envRaw -}}{{- $tenantEnvKey = "ENV_NAME" -}}{{- end -}}
+{{- if not (has $tenantEnv (list "development" "staging" "production")) -}}
+{{- fail (printf "br-ccs: multi-tenant mode needs %s to be development, staging or production (got %q). Set brCcs.configmap.ENVIRONMENT_NAME when ENV_NAME is another name." $tenantEnvKey $tenantEnv) -}}
+{{- end -}}
+{{- range $t := list "ACCS001" "CCS0002" "CCS0004" "ACCS005" -}}
+{{- if include "br-ccs.envValue" (dict "context" $ctx "key" (printf "REPORTER_TEMPLATE_ID_%s" $t)) -}}
+{{- fail (printf "br-ccs: REPORTER_TEMPLATE_ID_%s is set, and multi-tenant mode accepts only the REPORTER_TEMPLATE_NAME_* variables (each client's Reporter mints its own ids)." $t) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* 9b. Streaming has no off switch: single-tenant needs STREAMING_BROKERS
         (config_streaming.go); multi-tenant takes each client's brokers from
         the Tenant Manager. */ -}}
-{{- if not (include "br-ccs.multiTenantEnabled" $ctx) -}}
+{{- if not $mt -}}
 {{- $brokers := include "br-ccs.envValue" (dict "context" $ctx "key" "STREAMING_BROKERS" "default" (((.Values.global | default dict).streaming | default dict).brokers | default "")) -}}
 {{- if not $brokers -}}
 {{- fail "br-ccs: STREAMING_BROKERS is required in single-tenant mode (brCcs.configmap.STREAMING_BROKERS or global.streaming.brokers): the app has no streaming off switch." -}}

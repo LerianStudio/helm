@@ -1,0 +1,39 @@
+# Multi-tenant install for the kind gate (a mode variant of br-ccs), layered on
+# helm-render-values/br-ccs.yaml in place of br-ccs.yaml, so it repeats nothing from it
+# except what multi-tenant mode changes. The mode opens no installation database,
+# runs no migration Job and calls no Tenant Manager at boot: the Tenant Manager,
+# its Redis and the auth host below are placeholders that never answer, and the
+# bundled Valkey serves only the app's own cache.
+brCcs:
+  serviceAccount:
+    create: false
+  multiTenant:
+    enabled: true
+  configmap:
+    # Plain http to the Tenant Manager is accepted only with a development ENV_NAME.
+    ENV_NAME: "development"
+    MULTI_TENANT_ALLOW_INSECURE_HTTP: "true"
+    # Region of the Secrets Manager holding each client's machine credentials.
+    AWS_REGION: "us-east-1"
+    # The bundled Valkey serves no TLS.
+    ALLOW_INSECURE_TLS: "true"
+    # The app refuses a blank server-side encryption posture for either bucket.
+    OBJECT_STORAGE_STA_SSE_ALGORITHM: "AES256"
+    OBJECT_STORAGE_CCS_SSE_ALGORITHM: "AES256"
+    REPORTER_URL: "http://reporter:4005"
+    CRM_URL: "http://crm:4003"
+  # The app refuses to boot in every environment without a license the Lerian
+  # gateway accepts: the CI license placeholder (README) is written over by
+  # install-test.sh from HELM_CI_LICENSE_KEY_BR_CCS.
+  secrets:
+    LICENSE_KEY: "IT_LICENSE_KEY"
+    MULTI_TENANT_SERVICE_API_KEY: "install-fixture-mt-api-key"
+global:
+  multiTenant:
+    url: "http://tenant-manager:8080"
+    redisHost: "tenant-manager-redis"
+  observability:
+    enabled: false
+# No installation database in this mode.
+postgresql:
+  enabled: false

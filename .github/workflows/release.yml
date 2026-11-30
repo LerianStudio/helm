@@ -33,7 +33,7 @@ permissions:
 jobs:
   get-changed-paths:
     # The push bot's own pushes are this workflow's release commits and are skipped, except the
-    # merge chart-bump-automerge.yml makes with the same bot, which it marks in the commit body.
+    # merge chart-bump-merge.yml makes with the same bot, which it marks in the commit body.
     if: >-
       github.event_name == 'push'
       && (github.actor != 'lerian-studio-midaz-push-bot[bot]'

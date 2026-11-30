@@ -60,7 +60,7 @@ $ helm upgrade br-sta oci://ghcr.io/lerianstudio/br-sta-helm --version <new-vers
 
 App 1.2.0 ships migration `000021_replace_audit_outbox_with_outbox_events`, which **drops the `audit_outbox` table** and moves audit and business facts onto `outbox_events`, drained by the lib-commons outbox dispatcher. No rows are copied: a fact still pending in `audit_outbox` when the migrations Job runs is lost, on both channels (`target` `audit`, the audit trail, and `business`, the outbound result delivery). Drain it before upgrading:
 
-1. Stop new facts: scale the manager to 0 and, on the worker, pause the jobs that change transfer state (`common.transfer.schedulerEnabled: false`, `common.transfer.inboundEnabled: false`, `worker.scheduler.enabled: false`, and `common.reporterEvents.consumerEnabled: false`, since the Reporter bridge creates transfers), keeping RabbitMQ up and the 1.0.x audit and business publishers on. Apply these values with the chart version already installed (`helm upgrade ... --version <installed-version>`), not the new one: every `helm upgrade` runs the migrations Job as a pre-upgrade hook, and its image follows the chart's `appVersion` (or `migrations.image.tag`), not `manager.image.tag`, so the new chart would apply `000021` and drop `audit_outbox` before step 2 drains it.
+1. Stop new facts: set `manager.replicaCount: 0` (with `manager.autoscaling.enabled: false`; a `kubectl scale` alone is undone by the next `helm upgrade`) and, on the worker, pause the jobs that change transfer state (`common.transfer.schedulerEnabled: false`, `common.transfer.inboundEnabled: false`, `worker.scheduler.enabled: false`, and `common.reporterEvents.consumerEnabled: false`, since the Reporter bridge creates transfers), keeping RabbitMQ up and the 1.0.x audit and business publishers on. Apply these values with the chart version already installed (`helm upgrade ... --version <installed-version>`), not the new one: every `helm upgrade` runs the migrations Job as a pre-upgrade hook, and its image follows the chart's `appVersion` (or `migrations.image.tag`), not `manager.image.tag`, so the new chart would apply `000021` and drop `audit_outbox` before step 2 drains it.
 2. Wait until nothing is pending:
 
    ```sql
@@ -74,7 +74,7 @@ App 1.2.0 ships migration `000021_replace_audit_outbox_with_outbox_events`, whic
    UPDATE audit_outbox SET attempts = 0 WHERE published_at IS NULL;
    ```
 
-4. Only when the step 2 query returns no rows, upgrade the chart (the migrations Job applies `000021` before the app boots), then revert the pauses from step 1. Running the upgrade with rows still pending loses them.
+4. Only when the step 2 query returns no rows, upgrade the chart (the migrations Job applies `000021` before the app boots), then revert the pauses from step 1, including `manager.replicaCount`. Running the upgrade with rows still pending loses them.
 
 The down migration recreates `audit_outbox` empty: facts pending in `outbox_events` are not moved back.
 

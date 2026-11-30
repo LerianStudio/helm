@@ -245,11 +245,11 @@ brCcs:
   # typed, documented knobs: the datastore mask (brCcs.datastores +
   # global.datastores) and the global.* dependency blocks (streaming brokers and
   # SASL come from global.streaming or brCcs.configmap.STREAMING_*).
-  # EVERYTHING ELSE (outbox, swagger, cors, pagination, sta/reporter integration,
+  # EVERYTHING ELSE (outbox, swagger, cors, sta/reporter integration,
   # object storage, timeouts, retention, tuning)
   # has its default in templates/configmap.yaml and is reached ONLY here: set a
   # raw NATIVE_KEY to override it, or to pass an optional/opt-in key (e.g.
-  # SERVER_TLS_CERT_FILE, *_OAUTH2_*, CCS_DETAIL_*).
+  # SERVER_TLS_CERT_FILE, CCS_DETAIL_*).
   # Precedence: brCcs.configmap.<KEY> > chart default. Leaving this {} renders
   # the documented defaults (byte-identical to the app .env).
   # Optional keys rendered ONLY when set (skipped if the same key is in

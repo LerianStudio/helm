@@ -235,7 +235,7 @@ data:
   {{- if and $cm.AWS_REGION (not (hasKey $extra "AWS_REGION")) }}
   AWS_REGION: {{ $cm.AWS_REGION | quote }}
   {{- end }}
-  {{- range $k := (list "REPORTER_M2M_TARGET_SERVICE" "REPORTER_OAUTH2_TOKEN_URL" "REPORTER_OAUTH2_SCOPE" "STA_M2M_TARGET_SERVICE" "STA_OAUTH2_TOKEN_URL" "STA_OAUTH2_SCOPE") }}
+  {{- range $k := (list "REPORTER_M2M_TARGET_SERVICE" "STA_M2M_TARGET_SERVICE") }}
   {{- if index $cm $k }}
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}

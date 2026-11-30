@@ -135,7 +135,7 @@ spec:
                  Secret renders an explicit key list, so it has no such route). */}}
           {{- if not (hasKey (.Values.brCcs.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL") }}
           - name: "ALLOW_INSECURE_OTEL"
-            value: {{ include "br-ccs.otel.allowInsecure" (dict "context" $ "configmap" (.Values.brCcs.configmap | default dict)) | quote }}
+            value: {{ include "lerian-common.otel.allowInsecure" (dict "context" $ "configmap" (.Values.brCcs.configmap | default dict)) | quote }}
           {{- end }}
           {{- end }}
           {{- if $rolesAnywhereEnabled }}

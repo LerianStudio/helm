@@ -171,31 +171,6 @@ br-ccs.multiTenantEnabled — "true" when the pod runs in multi-tenant mode
 {{- end -}}
 
 {{/*
-br-ccs.otel.allowInsecure — the ALLOW_INSECURE_OTEL value for the pod that ships
-plaintext OTLP to the node-local collector ($(HOST_IP):4317). Chart-local copy of
-lerian-common's lerian-common.otel.allowInsecure. Resolution:
-  brCcs.configmap.ALLOW_INSECURE_OTEL
-  > global.observability.allowInsecureOtel
-  > "node-local collector on the pod's own node"
-A key set to null is unset; "" is an explicit refusal and stops the chain. "false"
-also stops it, but lib-observability only refuses an empty value, so the app
-reads "false" as a reason. Inputs: context (root), configmap (the component configmap map).
-*/}}
-{{- define "br-ccs.otel.allowInsecure" -}}
-{{- $cm := .configmap | default dict -}}
-{{- $obs := (.context.Values.global | default dict).observability | default dict -}}
-{{- /* A key set to null is unset, not a refusal: Helm keeps it and it would
-   print as "", which the app reads as a refusal. */ -}}
-{{- if and (hasKey $cm "ALLOW_INSECURE_OTEL") (not (kindIs "invalid" (index $cm "ALLOW_INSECURE_OTEL"))) -}}
-{{- index $cm "ALLOW_INSECURE_OTEL" | toString -}}
-{{- else if and (hasKey $obs "allowInsecureOtel") (not (kindIs "invalid" (index $obs "allowInsecureOtel"))) -}}
-{{- index $obs "allowInsecureOtel" | toString -}}
-{{- else -}}
-node-local collector on the pod's own node
-{{- end -}}
-{{- end -}}
-
-{{/*
 br-ccs.otel.allowInsecureSet — "true" when the modeled setting is present
 (brCcs.configmap.ALLOW_INSECURE_OTEL or global.observability.allowInsecureOtel,
 non-null; a refusal counts as set), "" otherwise. The ConfigMap renders the key

@@ -204,7 +204,7 @@ data:
      unset, "" = refusal, rendered as is), so it also reaches the app when the
      node-local hop is off. A key in brCcs.extraEnvVars renders it instead. */}}
   {{- if and (include "br-ccs.otel.allowInsecureSet" (dict "context" $ "configmap" $cm)) (not (hasKey (.Values.brCcs.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL")) }}
-  ALLOW_INSECURE_OTEL: {{ include "br-ccs.otel.allowInsecure" (dict "context" $ "configmap" $cm) | quote }}
+  ALLOW_INSECURE_OTEL: {{ include "lerian-common.otel.allowInsecure" (dict "context" $ "configmap" $cm) | quote }}
   {{- end }}
 
   # =====================================================================

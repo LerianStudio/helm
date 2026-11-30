@@ -75,6 +75,26 @@ tests:
       path: data.DEFAULT_TENANT_ID
   - notExists:
       path: data.ORGANIZATION_IDS
+- it: emits a legacy key set by the operator and accepts a non-canonical tag with AWS KMS
+  template: templates/configmap.yaml
+  set:
+    global:
+      kms:
+        vendor: aws
+        awsRegion: sa-east-1
+        awsKeyMode: managed
+    brSisbajud:
+      image:
+        tag: 1.5.0-rc.1-amd64
+      configmap:
+        IS_DEVELOPMENT: "true"
+  asserts:
+  - equal:
+      path: data.IS_DEVELOPMENT
+      value: "true"
+  - equal:
+      path: data.KMS_PROVIDER
+      value: aws
   - notExists:
       path: data.STA_EXPECTED_TENANT_ST
 - it: emits no fixed tenant key or deployment mode in single-tenant mode

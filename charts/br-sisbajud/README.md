@@ -61,7 +61,7 @@ The chart now deploys a **different application** (the br-sisbajud image, the Me
 - **Streaming is mandatory** (`global.streaming.enabled: false` is refused) and the service creates its own topics `lerian.streaming.br-sisbajud` and `.dlq`; the chart no longer has a topics Job.
 - **Ports:** the main API moved to `4031` (`service.port`), the execution API is `4032`.
 - **br-sta consumer:** dials br-sta's own cluster via `sta.stream` (SASL mandatory); it no longer needs the transfers client, nor reads `global.streaming`. `sta.consumerGroup` is gone (fixed in code).
-- **Removed** (executor side, now in plugin-br-sisbajud): `workers.execution`, `workers.reconciliation`, `workers.permanentBlockExpiry`, `workers.rehashBackfill`, `workers.informationRequest`, `workers.monitoringExpiry`, `balanceConsumer`, `midaz`, `app.version`. Their env keys are dropped even from `brSisbajud.configmap`, and NOTES lists any still set.
+- **Removed** (executor side, now in plugin-br-sisbajud): `workers.execution`, `workers.reconciliation`, `workers.permanentBlockExpiry`, `workers.rehashBackfill`, `workers.informationRequest`, `workers.monitoringExpiry`, `balanceConsumer`, `midaz`, `app.version`.
 
 ## Uninstalling
 
@@ -167,7 +167,6 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `vault.awsKmsRotationCheckIntervalSec` | `KMS_AWS_ROTATION_CHECK_INTERVAL_SEC` | unset (`1`..`86400`, validated in `provided` mode); emitted only with `KMS_PROVIDER=aws` |
 | `kms.awsKeyMode` | `KMS_AWS_KEY_MODE` (only when `KMS_PROVIDER=aws`) | unset (`managed` \| `provided`; required with `aws`) |
 | `kms.awsKeyArn` | `KMS_AWS_KEY_ARN` (only when `KMS_PROVIDER=aws`) | unset (required with `provided`, must be empty with `managed`) |
-| `kms.allowUnverifiableImageTag` | none (render-time acknowledgement) | unset (`true` confirms an `image.tag` the chart cannot verify (any tag outside the canonical form `vX.Y.Z[-(alpha|beta|rc).N]`) is `>= 1.1.0-beta.13`) |
 | `crypto.dekCacheTtl` / `hmacCoexistenceWindow` | `SISBAJUD_DEK_CACHE_TTL` / `SISBAJUD_HMAC_COEXISTENCE_WINDOW` | `5m` / `720h` |
 | `layout.responseLayout` / `remittanceLayouts` | `SISBAJUD_RESPONSE_LAYOUT` / `SISBAJUD_REMITTANCE_LAYOUTS` | `auto` / `v111,v2026` |
 | `sta.fileLockTtl` | `STA_FILE_LOCK_TTL` | `5` (minutes) |
@@ -211,10 +210,6 @@ Keys that only matter for local development (`VAULT_PORT`, `VAULT_DEV_*`, `VAULT
 
 **AWS KMS key mode.** With `KMS_PROVIDER=aws` the key mode is now required: set `brSisbajud.kms.awsKeyMode` (or `global.kms.awsKeyMode`); `provided` also needs `awsKeyArn`, `managed` rejects it. Key mode and ARN follow `brSisbajud.configmap` > `brSisbajud.kms` > `global.kms`. The timeout and rotation interval are set under `brSisbajud.vault` (`awsKmsTimeoutSec`, `awsKmsRotationCheckIntervalSec`); `KMS_AWS_*` keys in the free-form `brSisbajud.configmap` still win as the native override. Mode and ARN are trimmed both for validation and in the ConfigMap; `KMS_AWS_TIMEOUT_SEC` (in every aws mode) and `KMS_AWS_ROTATION_CHECK_INTERVAL_SEC` (only in `provided` mode) are validated after trimming but rendered as set (the app trims them at boot). `"+30"` is refused at render although the app accepts it (deliberately stricter).
 
-- Minimum image: `sisbajud-v1.1.0-beta.13` (chart value `brSisbajud.image.tag >= 1.1.0-beta.13`). Older images (such as `1.0.0`) ignore the key mode and create their own KMS key, so the chart fails the render on them.
-- Only a tag in the canonical form `^v?X.Y.Z(-(alpha|beta|rc).N)?$` is verifiable (e.g. `1.1.0-beta.13`, `v1.2.0`, `1.2.0-rc.2`); it is compared with the minimum. Every other tag fails closed unless `brSisbajud.kms.allowUnverifiableImageTag: true`: non-SemVer (`latest`, mirror tags), other suffixes such as arch tags (`1.1.0-beta.13-amd64`, `1.2.0-beta1`) and build metadata (`1.2.0+build.5`), even when the version part is above the minimum. With the flag set such a tag passes without any version check, even one whose label is below the minimum (e.g. `1.1.0-beta.12-amd64`): the chart does not read the label of a non-canonical tag, so the acknowledgement is the operator's word that the image has key modes. This flag is per chart only: setting it under `global.kms` has no effect.
-- A tag containing `@` (`tag@digest` or digest-only) also requires `brSisbajud.kms.allowUnverifiableImageTag: true`, even when the tag part is canonical: the kubelet pulls by digest, so the label cannot be verified against the minimum. With the flag set no version check is made. A canonical tag below the minimum fails even with the flag.
-- Residual: a mutable SemVer tag re-pushed in a mirror is still only a label; the chart cannot detect it.
 - A digest-only tag (`image.tag: "@sha256:…"`) is not supported by this chart's image template: it renders `repo:@sha256:…`, which the kubelet rejects.
 - AWS credentials come via IRSA (`serviceAccount` annotations) or `secretRefs`; this chart has no `rolesAnywhere` block.
 

@@ -457,21 +457,6 @@ Inputs (dict): cm, p (params map), f (field), k (env key), d (default), opt.
 {{- end -}}
 
 {{/*
-br-sisbajud.removedKeys — env keys the Mensageria does not read. They are
-dropped from the ConfigMap/Secret escape hatch (NOTES.txt lists any that are
-still set). The Midaz/CRM connector routing and credentials moved to the
-per-institution institution_config.connector_metadata row (app 1.x); the
-executor-side workers (execution, reconciliation, permanent-block expiry,
-rehash backfill, information request, monitoring expiry) and the Midaz balance
-consumers moved to plugin-br-sisbajud with the Mensageria split.
-*/}}
-{{- define "br-sisbajud.removedKeys" -}}
-{{- /* Monolith (app 1.x) keys + the executor-side keys that moved to
-   plugin-br-sisbajud when the Mensageria was split out of the monolith. */ -}}
-{{- list "BALANCE_CONSUMER_DLQ_SUFFIX" "BALANCE_CONSUMER_GROUP" "BALANCE_CONSUMER_RETRY_BUDGET" "BALANCE_DEDUP_TTL" "CONNECTOR_CREDS_USE_SECRET_STORE" "CRM_CLIENT_ID" "CRM_CLIENT_SECRET" "EXECUTION_ENABLED" "INFORMATION_REQUEST_BATCH_SIZE" "INFORMATION_REQUEST_ENABLED" "INFORMATION_REQUEST_LOCK_TTL" "INFORMATION_REQUEST_SCAN_INTERVAL" "IS_DEVELOPMENT" "LEDGER_BALANCE_TOPIC" "MIDAZ_AUTH_ADDRESS" "MIDAZ_AUTH_ENABLED" "MIDAZ_BALANCE_CONSUMER_GROUP" "MIDAZ_BALANCE_DEFAULT_ACCOUNT_TYPE" "MIDAZ_BALANCE_TOPIC" "MIDAZ_BASE_URL" "MIDAZ_CLIENT_ID" "MIDAZ_CLIENT_SECRET" "MIDAZ_CRM_MODE" "MIDAZ_MANIFEST_CHECK_INTERVAL" "MONITORING_EXPIRY_BATCH_SIZE" "MONITORING_EXPIRY_ENABLED" "MONITORING_EXPIRY_SCAN_INTERVAL" "ORCHESTRATOR_LOCK_TTL" "ORCHESTRATOR_RENEW_INTERVAL" "OTEL_RESOURCE_SERVICE_VERSION" "PERMANENT_BLOCK_EXPIRY_BATCH_SIZE" "PERMANENT_BLOCK_EXPIRY_ENABLED" "PERMANENT_BLOCK_EXPIRY_SCAN_INTERVAL" "RECONCILIATION_BATCH_SIZE" "RECONCILIATION_ENABLED" "RECONCILIATION_INTENSIFIED_ENABLED" "RECONCILIATION_INTENSIFIED_SCAN_INTERVAL" "RECONCILIATION_NEAR_DEADLINE_PERCENT" "RECONCILIATION_SCAN_INTERVAL" "REHASH_BACKFILL_BATCH_SIZE" "REHASH_BACKFILL_DROP_PREVIOUS_KEY_ENABLED" "REHASH_BACKFILL_ENABLED" "REHASH_BACKFILL_SCAN_INTERVAL" "SECRET_STORE_PROVIDER" "STA_CONSUMER_GROUP" "STA_INSTITUTION_CODE" "STA_INSTITUTION_ID" "UNBLOCK_EXECUTION_BATCH_SIZE" "UNBLOCK_EXECUTION_SCAN_INTERVAL" "VAULT_KV_MOUNT" "VERSION" | toJson -}}
-{{- end -}}
-
-{{/*
 br-sisbajud.kmsProvider — KMS_PROVIDER from the lerian-common KMS mask.
 configmap.KMS_PROVIDER wins verbatim; otherwise kms.vendor (dedicated
 brSisbajud.kms > global.kms > "hashicorp-vault") is mapped to the app's
@@ -913,30 +898,6 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- if or (not (regexMatch "^[0-9]+$" $ri)) (lt (atoi $ri) 1) (gt (atoi $ri) 86400) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: KMS_AWS_ROTATION_CHECK_INTERVAL_SEC must be a whole number of seconds between 1 and 86400 when KMS_AWS_KEY_MODE=provided (got %q).\n  set: brSisbajud.vault.awsKmsRotationCheckIntervalSec\n" $ri) -}}
 {{- end -}}
-{{- end -}}
-{{- /* Image-tag gate (CA-10): images before 1.1.0-beta.13 ignore KMS_AWS_KEY_MODE /
-   KMS_AWS_KEY_ARN and create their own KMS key, silently. Same effective tag as
-   configmapData/deployment.yaml (DR-04, rule B'):
-   - a tag is verifiable ONLY in the canonical form
-     ^v?MAJOR.MINOR.PATCH(-(alpha|beta|rc).N)?$ (no "@", no leading zeros: SemVer
-     2.0.0 forbids leading zeros, so it is unverifiable, not lower). Such a tag is compared with
-     $min (the acknowledgement is NOT consulted): below it fails even with the flag.
-   - everything else FAILS CLOSED (DR-03/DR-04) unless acknowledged, and with the
-     acknowledgement no version check is made: "@" (tag@digest or digest-only; the
-     kubelet pulls by digest, so the label may lie), other suffixes (-amd64, beta1,
-     -beta.13-amd64), build metadata (+x), non-SemVer (latest, mirror tags).
-   The acknowledgement is brSisbajud.kms.allowUnverifiableImageTag only:
-   global.kms.allowUnverifiableImageTag is intentionally ignored because the minimum
-   tag differs per chart. */ -}}
-{{- $rawTag := $b.image.tag | default .Chart.AppVersion | toString -}}
-{{- $min := "1.1.0-beta.13" -}}
-{{- $ackTag := eq (toString (($b.kms | default dict).allowUnverifiableImageTag)) "true" -}}
-{{- if regexMatch "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\\.(0|[1-9][0-9]*))?$" $rawTag -}}
-{{- if semverCompare (printf "<%s" $min) (trimPrefix "v" $rawTag) -}}
-{{- fail (printf "\n\nERROR: br-sisbajud: image tag %q with KMS_PROVIDER=aws ignores KMS_AWS_KEY_MODE/KMS_AWS_KEY_ARN and creates its own KMS key.\n  set: brSisbajud.image.tag >= %s\n" $rawTag $min) -}}
-{{- end -}}
-{{- else if not $ackTag -}}
-{{- fail (printf "\n\nERROR: br-sisbajud: image tag %q is not in the canonical form vX.Y.Z[-(alpha|beta|rc).N] (digest pins, arch suffixes, build metadata and non-SemVer tags are refused), so the chart cannot verify it is >= %s (older images with KMS_PROVIDER=aws ignore KMS_AWS_KEY_MODE/KMS_AWS_KEY_ARN and create their own KMS key).\n  set: a canonical brSisbajud.image.tag >= %s, or brSisbajud.kms.allowUnverifiableImageTag: true to acknowledge the image is >= %s\n" $rawTag $min $min $min) -}}
 {{- end -}}
 {{- end -}}
 {{- /* Streaming (mandatory, see validateMensageria): the app fails at boot without

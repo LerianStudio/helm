@@ -2,11 +2,10 @@
 {{- include "br-sta.validate" . -}}
 {{- /* The SHARED app ConfigMap (manager + worker). Chart-modeled keys
    (templates/_helpers.tpl br-sta.configmapData), then the escape hatch: any other
-   common.configmap key is emitted verbatim, except the keys the app no longer
-   reads (br-sta.removedKeys). */ -}}
+   common.configmap key is emitted verbatim (the escape hatch is free by design: a
+   key the image does not read is inert). */ -}}
 {{- $body := include "br-sta.configmapData" . -}}
 {{- $emitted := fromYaml $body -}}
-{{- $removed := include "br-sta.removedKeys" . | fromJsonArray -}}
 kind: ConfigMap
 apiVersion: v1
 metadata:
@@ -22,7 +21,7 @@ data:
   {{- end }}
   {{- $extra := list }}
   {{- range $k, $v := (.Values.common.configmap | default dict) }}
-  {{- if and (not (hasKey $emitted $k)) (not (has $k $removed)) }}
+  {{- if not (hasKey $emitted $k) }}
   {{- $extra = append $extra $k }}
   {{- end }}
   {{- end }}

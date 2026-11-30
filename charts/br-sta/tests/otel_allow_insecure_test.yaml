@@ -1,4 +1,4 @@
-# Generated from the CI render fixture plus the telemetry switch; covers the
+# The CI render fixture plus the telemetry switch; covers the
 # modeled ALLOW_INSECURE_OTEL setting resolved by lerian-common.
 suite: modeled ALLOW_INSECURE_OTEL
 set:
@@ -7,8 +7,6 @@ set:
       name: development
     auth:
       enabled: false
-    streaming:
-      enabled: true
     objectStorage:
       sta:
         bucket: br-sta-transfer
@@ -17,15 +15,14 @@ set:
     observability:
       enabled: true
   common:
+    objectStorageSse:
+      transfer: none
+      auditExports: none
     secrets:
       MASTER_KEYS: v1:0000000000000000000000000000000000000000000000000000000000000000
-      RABBITMQ_DEFAULT_PASS: dev-only-rabbitmq
-      RABBITMQ_ERLANG_COOKIE: dev-only-erlang-cookie-not-for-production
       AWS_ACCESS_KEY_ID: any
       AWS_SECRET_ACCESS_KEY: any
       LICENSE_KEY: REPLACE_WITH_YOUR_LICENSE_KEY
-    license:
-      organizationIds: REPLACE_WITH_YOUR_ORGANIZATION_ID
   postgresql:
     enabled: true
     external: false
@@ -37,8 +34,6 @@ set:
     external: false
     auth:
       password: dev-only-valkey
-  rabbitmq:
-    enabled: true
   seaweedfs:
     enabled: true
   redpandaBundle:

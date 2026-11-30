@@ -1,8 +1,10 @@
 {{- /*
 Migrations Job. Runs the dedicated br-sta-migrations image, whose entrypoint
 applies the golang-migrate SQL migrations (lib-commons migrator) against the
-br_sta database and exits. SINGLE-TENANT ONLY (the runner refuses
-MULTI_TENANT_ENABLED=true).
+br_sta database and exits. It serves both tenancy modes: in multi-tenant the
+Job still migrates the installation's database (leases, systemplane and boot
+checks); the Tenant Manager applies each client's schema from the migrations
+bucket, which this chart does not touch.
 
 Connection: migrations.postgres.* override > the app's resolved POSTGRES_*
 (br-sta.postgres: configmap > datastores > global > cloud > default), so the Job
@@ -113,8 +115,6 @@ template:
             value: {{ $pgConnectTimeout | quote }}
           - name: ALLOW_INSECURE_TLS
             value: {{ $allowInsecureTLS | quote }}
-          - name: ENV_NAME
-            value: {{ include "br-sta.envName" . | quote }}
           {{- with .Values.migrations.timeoutSec }}
           - name: MIGRATIONS_TIMEOUT_SEC
             value: {{ . | toString | quote }}
@@ -139,7 +139,7 @@ template:
         resources:
           {{- toYaml .Values.migrations.resources | nindent 10 }}
 {{- end -}}
-{{- if and .Values.migrations.enabled (ne (include "br-sta.multiTenantEnabled" .) "true") }}
+{{- if .Values.migrations.enabled }}
 {{- $spec := include "br-sta.migrationsJobSpec" . -}}
 {{- $bundled := eq (include "br-sta.postgresInternal" .) "true" }}
 apiVersion: batch/v1

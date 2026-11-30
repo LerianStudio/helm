@@ -1,15 +1,13 @@
 # Layered on helm-render-values/br-ccs.yaml for the kind install gate.
 # install-test.sh grants the GHCR pull secret to the namespace's default ServiceAccount
 # only; the chart's own ServiceAccount would pull the private image anonymously (401).
-# kind runs no Access Manager, Tenant Manager, Consul or Kafka: the app accepts plugin
+# kind runs no Access Manager, Tenant Manager or Kafka: the app accepts plugin
 # auth off only when ENV_NAME is a development name, and the render fixture's
-# multi-tenant, service-discovery and streaming paths are turned back off.
+# multi-tenant and streaming paths are turned back off.
 brCcs:
   serviceAccount:
     create: false
   multiTenant:
-    enabled: false
-  serviceDiscovery:
     enabled: false
   streaming:
     enabled: false
@@ -23,10 +21,8 @@ brCcs:
     # The app refuses a blank server-side encryption posture for either bucket.
     OBJECT_STORAGE_STA_SSE_ALGORITHM: "AES256"
     OBJECT_STORAGE_CCS_SSE_ALGORITHM: "AES256"
-    ORGANIZATION_IDS: "global"
     # The app refuses an empty REPORTER_URL; an unreachable Reporter only trips its breaker.
     REPORTER_URL: "http://reporter:4005"
-    OUTBOX_ENABLED: "true"
     # The app refuses plain http for the CRM outside a development ENV_NAME only.
     CRM_URL: "http://crm:4003"
   # The app refuses to boot in every environment without a license the Lerian

@@ -75,13 +75,6 @@ global:
     # redisHost: ""       # MULTI_TENANT_REDIS_HOST (required when MT enabled)
     # redisPort: "6379"   # MULTI_TENANT_REDIS_PORT
     # redisTls: "false"   # MULTI_TENANT_REDIS_TLS
-  # -- Env-wide service discovery (Consul), consumed by lerian-common.serviceDiscovery.env.
-  # Only used when SD is enabled (brCcs.serviceDiscovery.enabled). A component
-  # brCcs.configmap.SD_* still overrides. Leave empty ({}) for the chart defaults.
-  serviceDiscovery: {}
-    # address: "localhost:8500"   # SD_ADDRESS
-    # tls: "false"                # SD_TLS
-    # workload: ""                # SD_WORKLOAD (per-env isolation)
   # -- Env-wide streaming (lib-streaming → Kafka), consumed by lerian-common.streaming.env.
   # Only used when streaming is enabled (brCcs.streaming.enabled). SASL/broker contract;
   # STREAMING_SASL_PASSWORD is a secret. Leave empty ({}) for the chart defaults.
@@ -107,11 +100,6 @@ brCcs:
   # form + precedence). Same fields as global.datastores; wins over global, loses to
   # brCcs.configmap.<KEY>. Leave empty ({}) to keep the bundled-subchart / native defaults.
   datastores: {}
-  # -- Service discovery toggle (grouped API for SD_ENABLED). Infra comes from
-  # global.serviceDiscovery (or brCcs.configmap.SD_*). SD_TOKEN (ACL) is a secret.
-  serviceDiscovery:
-    # -- Enable Consul service discovery (SD_ENABLED)
-    enabled: false
   # -- Streaming toggle (grouped API for STREAMING_ENABLED). Broker/SASL infra comes
   # from global.streaming (or brCcs.configmap.STREAMING_*). SASL password is a secret.
   streaming:
@@ -249,24 +237,24 @@ brCcs:
   # -- Host aliases for custom DNS resolution inside the pod
   hostAliases: []
   # -- PRIMARY override surface (escape hatch). TIERED model: dependency
-  # connections (postgres/redis, multiTenant, otel, serviceDiscovery,
-  # streaming, auth) are the typed, documented knobs — the datastore mask
-  # (brCcs.datastores + global.datastores) and the global.* dependency blocks.
-  # EVERYTHING ELSE (rate-limit, outbox, swagger, cors, pagination, fetcher/sta/
-  # reporter integration, object storage, probes, timeouts, retention, tuning)
+  # connections (postgres/redis, multiTenant, otel, streaming, auth) are the
+  # typed, documented knobs: the datastore mask (brCcs.datastores +
+  # global.datastores) and the global.* dependency blocks.
+  # EVERYTHING ELSE (outbox, swagger, cors, pagination, sta/reporter integration,
+  # object storage, timeouts, retention, tuning)
   # has its default in templates/configmap.yaml and is reached ONLY here: set a
   # raw NATIVE_KEY to override it, or to pass an optional/opt-in key (e.g.
-  # SERVER_TLS_CERT_FILE, FETCHER_URL, *_OAUTH2_*, CCS_DETAIL_*).
+  # SERVER_TLS_CERT_FILE, *_OAUTH2_*, CCS_DETAIL_*).
   # Precedence: brCcs.configmap.<KEY> > chart default. Leaving this {} renders
   # the documented defaults (byte-identical to the app .env).
   # Optional keys rendered ONLY when set (skipped if the same key is in
-  # brCcs.extraEnvVars): CRM_URL/CRM_ORGANIZATION_ID/CRM_M2M_TARGET_SERVICE,
+  # brCcs.extraEnvVars): CRM_URL/CRM_M2M_TARGET_SERVICE,
   # IDP_DECLARATION_ENABLED/IDP_HOST, REPORTER_TEMPLATE_{ID,NAME}_*,
   # CCS_REPORTER_POLL_*,
   # BATCH_SCHEDULER_*/BATCH_SCHEDULE_HUMAN_APPROVAL_MARGIN_MIN,
-  # STA_FILE_HASH_VERIFY_ENABLED/STA_EVENT_HMAC_{VERIFY_ENABLED,MASTER_KEY_VERSION,TOLERANCE_SECONDS},
+  # STA_FILE_HASH_VERIFY_ENABLED,
   # CCS_{DETAIL_PII_RETENTION_BUSINESS_DAYS,MOVEMENT_*,NON_SUBMISSION_SCAN_INTERVAL_SEC,OUTBOX_OVERRIDES_ENABLED},
-  # IDEMPOTENCY_KEY_{PREFIX,TTL_HRS},
+  # IDEMPOTENCY_KEY_TTL_HRS,
   # OBJECT_STORAGE_{CCS,STA}_{MAX_OBJECT_BYTES,SSE_ALGORITHM,SSE_KMS_KEY_ID},
   # SWAGGER_{HOST,SCHEMES}.
   # @default -- templates/configmap.yaml
@@ -295,50 +283,32 @@ brCcs:
 
     # Redis / Valkey password
     REDIS_PASSWORD: ""
-    # REDIS_CA_CERT: ""
 
     # Multi-tenant (tenant-manager) secrets
     # MULTI_TENANT_SERVICE_API_KEY: ""
     # MULTI_TENANT_REDIS_PASSWORD: ""
     # MULTI_TENANT_REDIS_CA_CERT: ""
 
-    # Crypto keys (REQUIRED in production)
+    # Crypto key (REQUIRED)
     # CCS_CRYPTO_MASTER_KEY — AES-256-GCM master key, 64 hex chars (openssl rand -hex 32).
-    # FETCHER_CRYPTO_KEY — Fetcher snapshot decryption key (base64; same as Fetcher APP_ENC_KEY).
     CCS_CRYPTO_MASTER_KEY: ""
-    FETCHER_CRYPTO_KEY: ""
-    # STA_EVENT_HMAC_MASTER_KEYS — STA business-event HMAC master-key catalogue,
-    # format "v1:<hex>,v2:<hex>" (hex per version; must match the key/version the
-    # br-sta business publisher signs with). Only consumed when
-    # STA_EVENT_HMAC_VERIFY_ENABLED=true; leave empty while verification is off.
-    # STA_EVENT_HMAC_MASTER_KEYS: ""
 
     # License (lib-license-go) — validated at boot against the Lerian license
-    # gateway (fail-closed). ORGANIZATION_IDS selects enforcement scope (e.g.
-    # "global"). Held as a Secret; wire via a secrets manager or existing Secret.
+    # gateway (fail-closed). Held as a Secret; wire via a secrets manager or
+    # existing Secret.
     # LICENSE_KEY: ""
-    # ORGANIZATION_IDS: ""
 
     # Object storage credentials (per bucket)
     OBJECT_STORAGE_STA_ACCESS_KEY: ""
     OBJECT_STORAGE_STA_SECRET_KEY: ""
     OBJECT_STORAGE_CCS_ACCESS_KEY: ""
     OBJECT_STORAGE_CCS_SECRET_KEY: ""
-    OBJECT_STORAGE_FETCHER_ACCESS_KEY: ""
-    OBJECT_STORAGE_FETCHER_SECRET_KEY: ""
-
-    # Per-upstream M2M API keys (on-prem / local literal-Bearer fallback)
-    # FETCHER_API_KEY: ""
-    # REPORTER_API_KEY: ""
-    # STA_API_KEY: ""
 
     # Per-upstream M2M OAuth2 client credentials (single-tenant) — the client_id/client_secret
-    # pair that authenticates br-ccs to each upstream (Fetcher / Reporter / STA) via
+    # pair that authenticates br-ccs to each upstream (Reporter / STA / CRM) via
     # the plugin-auth token endpoint. Multi-tenant (SaaS) resolves per-tenant credentials
     # from AWS Secrets Manager instead. Held as a Secret; wire via a secrets manager or
     # existing Secret.
-    # FETCHER_CLIENT_ID: ""
-    # FETCHER_CLIENT_SECRET: ""
     # REPORTER_CLIENT_ID: ""
     # REPORTER_CLIENT_SECRET: ""
     # STA_CLIENT_ID: ""

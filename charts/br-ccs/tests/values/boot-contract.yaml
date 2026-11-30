@@ -1,4 +1,4 @@
-# A production install the CCS 1.1.x boot contract accepts: values-template.yaml
+# A production install the CCS boot contract accepts: values-template.yaml
 # filled in with placeholders. Tests layer one change on top of it to prove each
 # gate in templates/_validate.tpl. Not a real credential anywhere.
 brCcs:
@@ -13,7 +13,6 @@ brCcs:
     REPORTER_TEMPLATE_NAME_CCS0004: ccs0004
     REPORTER_TEMPLATE_NAME_ACCS005: accs005
     CRM_URL: https://crm.example.com
-    CRM_ORGANIZATION_ID: org-placeholder
     OBJECT_STORAGE_STA_SSE_ALGORITHM: AES256
     OBJECT_STORAGE_CCS_SSE_ALGORITHM: AES256
   secrets:

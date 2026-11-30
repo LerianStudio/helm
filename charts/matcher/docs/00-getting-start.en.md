@@ -12,7 +12,7 @@
 | Product / Chart | `matcher-helm` **4.0.0** / app **6.1.0** |
 | Chart registry | `oci://ghcr.io/lerianstudio/matcher-helm` (public, no login) |
 | Components | `matcher` Deployment (API on port `8080`, health on `8099`, export and cleanup workers in the same process), `matcher-migrations` PreSync Job (opt-in) |
-| Images | `lerianstudio/matcher:6.1.0` (Docker Hub, public), `ghcr.io/lerianstudio/matcher-migrations:6.1.0` (GHCR, see section 4 "Migration image") |
+| Images | `lerianstudio/matcher:6.1.0` (Docker Hub, public), `ghcr.io/lerianstudio/matcher-migrations:6.1.0` (GHCR, public) |
 | Kubernetes | 1.27 or later (`kubeVersion` in `Chart.yaml`) |
 | Last review of this runbook | 2026-11-27, against chart 4.0.0 / app 6.1.0 |
 | Escalation contact | `@LerianStudio/G_Github_Devops` |
@@ -186,7 +186,7 @@ Start from [`values.yaml`](../values.yaml) for the full set of keys.
 
 ## 4. Operational notes
 
-- **Migration image.** `ghcr.io/lerianstudio/matcher-migrations` must be pullable from the cluster. If your cluster gets `401`/`ImagePullBackOff` on it, contact Lerian. Do not turn migrations off to get around it: Matcher refuses to boot on an unmigrated schema.
+- **Migration image.** `ghcr.io/lerianstudio/matcher-migrations` is public on GHCR, so `migrations.imagePullSecrets` can stay `[]`. If your cluster gets `401`/`ImagePullBackOff` on it, check egress to `ghcr.io` (or your registry mirror). Do not turn migrations off to get around it: Matcher refuses to boot on an unmigrated schema.
 - **Migrations outside ArgoCD.** The migration Job and its Secret carry ArgoCD `PreSync` hook annotations. ArgoCD runs them before the Deployment. Plain `helm install` and `helm upgrade` ignore those annotations and create the Job together with the Deployment, so matcher pods may restart until the Job finishes. That is expected. If a pod stays in `CrashLoopBackOff` after the Job is `Complete`, read the pod log (section 6). With ArgoCD, the Job runs before every sync.
 - **Migrations on upgrade with plain Helm.** The Job has a fixed name and stays for `migrations.ttlSecondsAfterFinished` (600 s) after it ends. An upgrade inside that window that changes the image or the chart fails, because a Job pod template cannot change. Wait for the TTL, or remove the old Job first: `kubectl -n matcher delete job matcher-migrations --ignore-not-found`.
 - **ArgoCD with the bundled PostgreSQL.** ArgoCD runs the `PreSync` migration Job before it creates the bundled PostgreSQL, so a first sync waits for a database that does not exist yet and fails at the deadline. Under ArgoCD, use external PostgreSQL. The same ordering applies to `global.externalPostgresDefinitions`: create the role and database before the first sync.
@@ -196,7 +196,7 @@ Start from [`values.yaml`](../values.yaml) for the full set of keys.
 - **RabbitMQ user.** With the bundled broker, the chart provisions the `matcher` user with `RABBITMQ_PASSWORD`. With an external broker, create the user and vhost yourself, or enable `global.externalRabbitmqDefinitions` (HTTPS management API only).
 - **External PostgreSQL bootstrap.** The chart can create the `matcher` role and database on an external server with `global.externalPostgresDefinitions` (admin credentials from an existing Secret). Otherwise create them before the install.
 - **Health and rollout.** Probes, PDB and rollout come from the `lerian-common` health preset and are not values. The chart refuses an image tag below `6.1.0-beta.1`.
-- **Image pull secrets.** `lerianstudio/matcher` is public on Docker Hub. `matcher.imagePullSecrets` can stay `[]`. Use `migrations.imagePullSecrets` only if Lerian gives you a credential for the migration image.
+- **Image pull secrets.** `lerianstudio/matcher` is public on Docker Hub. `matcher.imagePullSecrets` and `migrations.imagePullSecrets` can stay `[]`. Set them only when you pull through a private mirror.
 - **Object storage endpoint.** The default endpoint points at `matcher-seaweedfs` in the release namespace. The chart does not install SeaweedFS. Set `OBJECT_STORAGE_ENDPOINT` in every profile that uses exports.
 
 ---

@@ -12,7 +12,7 @@
 | Produto / Chart | `matcher-helm` **4.0.0** / app **6.1.0** |
 | Registro do chart | `oci://ghcr.io/lerianstudio/matcher-helm` (público, sem login) |
 | Componentes | Deployment `matcher` (API na porta `8080`, health na `8099`, workers de export e cleanup no mesmo processo), Job PreSync `matcher-migrations` (opcional) |
-| Imagens | `lerianstudio/matcher:6.1.0` (Docker Hub, pública), `ghcr.io/lerianstudio/matcher-migrations:6.1.0` (GHCR, veja "Imagem de migração" na seção 4) |
+| Imagens | `lerianstudio/matcher:6.1.0` (Docker Hub, pública), `ghcr.io/lerianstudio/matcher-migrations:6.1.0` (GHCR, pública) |
 | Kubernetes | 1.27 ou superior (`kubeVersion` no `Chart.yaml`) |
 | Última revisão deste runbook | 27/11/2026, contra o chart 4.0.0 / app 6.1.0 |
 | Contato de escalonamento | `@LerianStudio/G_Github_Devops` |
@@ -186,7 +186,7 @@ Parta do [`values.yaml`](../values.yaml) para ver todas as chaves.
 
 ## 4. Notas de operação
 
-- **Imagem de migração.** O cluster precisa conseguir baixar `ghcr.io/lerianstudio/matcher-migrations`. Se o cluster recebe `401`/`ImagePullBackOff` nessa imagem, fale com a Lerian. Não desligue as migrações para contornar: o Matcher não sobe com o schema sem migração.
+- **Imagem de migração.** `ghcr.io/lerianstudio/matcher-migrations` é pública no GHCR, então `migrations.imagePullSecrets` pode ficar `[]`. Se o cluster recebe `401`/`ImagePullBackOff` nessa imagem, confira a saída de rede para o `ghcr.io` (ou para o seu mirror de registry). Não desligue as migrações para contornar: o Matcher não sobe com o schema sem migração.
 - **Migrações fora do ArgoCD.** O Job de migração e o Secret dele têm anotações de hook `PreSync` do ArgoCD. O ArgoCD roda os dois antes do Deployment. O `helm install` e o `helm upgrade` puros ignoram essas anotações e criam o Job junto com o Deployment, então os pods do matcher podem reiniciar até o Job terminar. Isso é esperado. Se um pod continua em `CrashLoopBackOff` depois que o Job fica `Complete`, leia o log do pod (seção 6). Com ArgoCD, o Job roda antes de cada sync.
 - **Migrações no upgrade com Helm puro.** O Job tem nome fixo e fica no cluster por `migrations.ttlSecondsAfterFinished` (600 s) depois de terminar. Um upgrade nessa janela que muda a imagem ou o chart falha, porque o pod template de um Job não muda. Espere o TTL ou remova o Job antigo antes: `kubectl -n matcher delete job matcher-migrations --ignore-not-found`.
 - **ArgoCD com o PostgreSQL embutido.** O ArgoCD roda o Job `PreSync` de migração antes de criar o PostgreSQL embutido, então o primeiro sync espera um banco que ainda não existe e falha no prazo. Com ArgoCD, use PostgreSQL externo. A mesma ordem vale para `global.externalPostgresDefinitions`: crie a role e o banco antes do primeiro sync.
@@ -196,7 +196,7 @@ Parta do [`values.yaml`](../values.yaml) para ver todas as chaves.
 - **Usuário do RabbitMQ.** Com o broker embutido, o chart cria o usuário `matcher` com `RABBITMQ_PASSWORD`. Com broker externo, crie o usuário e o vhost você mesmo, ou ligue `global.externalRabbitmqDefinitions` (só API de gerenciamento HTTPS).
 - **Bootstrap do PostgreSQL externo.** O chart pode criar a role e o banco `matcher` num servidor externo com `global.externalPostgresDefinitions` (credenciais de admin de um Secret existente). Sem isso, crie a role e o banco antes da instalação.
 - **Health e rollout.** Probes, PDB e rollout vêm do preset de health do `lerian-common` e não são values. O chart recusa tag de imagem abaixo de `6.1.0-beta.1`.
-- **Image pull secrets.** `lerianstudio/matcher` é pública no Docker Hub. `matcher.imagePullSecrets` pode ficar `[]`. Use `migrations.imagePullSecrets` só se a Lerian entregar uma credencial para a imagem de migração.
+- **Image pull secrets.** `lerianstudio/matcher` é pública no Docker Hub. `matcher.imagePullSecrets` e `migrations.imagePullSecrets` podem ficar `[]`. Defina os dois só quando baixar as imagens por um mirror privado.
 - **Endpoint do object storage.** O endpoint padrão aponta para `matcher-seaweedfs` no namespace da release. O chart não instala o SeaweedFS. Defina `OBJECT_STORAGE_ENDPOINT` em todo perfil que usa exports.
 
 ---

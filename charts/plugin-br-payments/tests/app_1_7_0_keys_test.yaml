@@ -1,0 +1,124 @@
+suite: keys read from app 1.7.0 (collections, CNAB, antifraud, boleto maintenance)
+templates:
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+set:
+  postgresql.enabled: true
+  app.configmap.BTG_API_BASE_URL: https://btg.example.test
+  app.configmap.BTG_AUTH_URL: https://btg.example.test/token
+  app.configmap.MIDAZ_LEDGER_URL: http://midaz:3000
+  app.configmap.ORGANIZATION_IDS: 00000000-0000-0000-0000-000000000001
+  app.secrets.PROVIDER_CLIENT_ID: x
+  app.secrets.PROVIDER_CLIENT_SECRET: x
+  app.secrets.PLUGIN_AUTH_CLIENT_ID: x
+  app.secrets.PLUGIN_AUTH_CLIENT_SECRET: x
+  app.secrets.LICENSE_KEY: x
+  app.secrets.CONSULT_AUDIT_HMAC_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.BTG_WEBHOOK_HMAC_SECRET: "0123456789abcdef0123456789abcdef"
+  app.secrets.INTERNAL_API_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.CREDENTIAL_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+tests:
+  - it: leaves every new key to the app default when unset
+    template: templates/configmap.yaml
+    asserts:
+      - notExists: {path: data.COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC}
+      - notExists: {path: data.COLLECTIONS_SILOC_BASE_URL}
+      - notExists: {path: data.CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX}
+      - notExists: {path: data.CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC}
+      - notExists: {path: data.BOLETO_CANCELLATION_PENDING_CHECK_AFTER}
+      - notExists: {path: data.BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER}
+      - notExists: {path: data.BOLETO_AMENDMENT_PENDING_CHECK_AFTER}
+      - notExists: {path: data.BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF}
+      - notExists: {path: data.BOLETO_MAINTENANCE_CHECK_ERROR_AFTER}
+      - notExists: {path: data.BOLETO_MAINTENANCE_PENDING_ALERT_AFTER}
+      - notExists: {path: data.CNAB_FILE_ENCRYPTION_KEY_ID}
+      - notExists: {path: data.CNAB_AMENDMENTS_ENABLED}
+      - notExists: {path: data.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS}
+      - notExists: {path: data.ANTIFRAUD_PARTNER_HOSTS}
+      - notExists: {path: data.ANTIFRAUD_PARTNER_TOKEN_URLS}
+      - notExists: {path: data.ANTIFRAUD_SECRETS_BACKEND}
+      - notExists: {path: data.RECONCILIATION_OUTCOME_SOURCE_MIN_AGE}
+  - it: renders every new key the overlay sets
+    template: templates/configmap.yaml
+    set:
+      app.configmap.COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC: v-0
+      app.configmap.COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC: v-1
+      app.configmap.COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC: v-2
+      app.configmap.COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC: v-3
+      app.configmap.COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC: v-4
+      app.configmap.COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC: v-5
+      app.configmap.COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC: v-6
+      app.configmap.COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC: v-7
+      app.configmap.COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC: v-8
+      app.configmap.COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC: v-9
+      app.configmap.COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC: v-10
+      app.configmap.COLLECTIONS_SILOC_BASE_URL: v-11
+      app.configmap.CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX: v-12
+      app.configmap.CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC: v-13
+      app.configmap.BOLETO_CANCELLATION_PENDING_CHECK_AFTER: v-14
+      app.configmap.BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER: v-15
+      app.configmap.BOLETO_AMENDMENT_PENDING_CHECK_AFTER: v-16
+      app.configmap.BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF: v-17
+      app.configmap.BOLETO_MAINTENANCE_CHECK_ERROR_AFTER: v-18
+      app.configmap.BOLETO_MAINTENANCE_PENDING_ALERT_AFTER: v-19
+      app.configmap.CNAB_FILE_ENCRYPTION_KEY_ID: v-20
+      app.configmap.CNAB_AMENDMENTS_ENABLED: v-21
+      app.configmap.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: v-22
+      app.configmap.ANTIFRAUD_PARTNER_HOSTS: v-23
+      app.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS: v-24
+      app.configmap.ANTIFRAUD_SECRETS_BACKEND: v-25
+      app.configmap.RECONCILIATION_OUTCOME_SOURCE_MIN_AGE: v-26
+    asserts:
+      - equal: {path: data.COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC, value: v-0}
+      - equal: {path: data.COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC, value: v-1}
+      - equal: {path: data.COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC, value: v-2}
+      - equal: {path: data.COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC, value: v-3}
+      - equal: {path: data.COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC, value: v-4}
+      - equal: {path: data.COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC, value: v-5}
+      - equal: {path: data.COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC, value: v-6}
+      - equal: {path: data.COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC, value: v-7}
+      - equal: {path: data.COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC, value: v-8}
+      - equal: {path: data.COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC, value: v-9}
+      - equal: {path: data.COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC, value: v-10}
+      - equal: {path: data.COLLECTIONS_SILOC_BASE_URL, value: v-11}
+      - equal: {path: data.CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX, value: v-12}
+      - equal: {path: data.CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC, value: v-13}
+      - equal: {path: data.BOLETO_CANCELLATION_PENDING_CHECK_AFTER, value: v-14}
+      - equal: {path: data.BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER, value: v-15}
+      - equal: {path: data.BOLETO_AMENDMENT_PENDING_CHECK_AFTER, value: v-16}
+      - equal: {path: data.BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF, value: v-17}
+      - equal: {path: data.BOLETO_MAINTENANCE_CHECK_ERROR_AFTER, value: v-18}
+      - equal: {path: data.BOLETO_MAINTENANCE_PENDING_ALERT_AFTER, value: v-19}
+      - equal: {path: data.CNAB_FILE_ENCRYPTION_KEY_ID, value: v-20}
+      - equal: {path: data.CNAB_AMENDMENTS_ENABLED, value: v-21}
+      - equal: {path: data.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS, value: v-22}
+      - equal: {path: data.ANTIFRAUD_PARTNER_HOSTS, value: v-23}
+      - equal: {path: data.ANTIFRAUD_PARTNER_TOKEN_URLS, value: v-24}
+      - equal: {path: data.ANTIFRAUD_SECRETS_BACKEND, value: v-25}
+      - equal: {path: data.RECONCILIATION_OUTCOME_SOURCE_MIN_AGE, value: v-26}
+  - it: renders the new secret keys in the Secret, not the ConfigMap
+    template: templates/secrets.yaml
+    set:
+      app.secrets.COLLECTIONS_SILOC_CLIENT_ID: s-0
+      app.secrets.COLLECTIONS_SILOC_CLIENT_SECRET: s-1
+      app.secrets.CNAB_FILE_ENCRYPTION_KEYS: s-2
+    asserts:
+      - equal: {path: stringData.COLLECTIONS_SILOC_CLIENT_ID, value: s-0}
+      - equal: {path: stringData.COLLECTIONS_SILOC_CLIENT_SECRET, value: s-1}
+      - equal: {path: stringData.CNAB_FILE_ENCRYPTION_KEYS, value: s-2}
+  - it: refuses a new secret key under app.configmap
+    template: templates/configmap.yaml
+    set:
+      app.configmap.CNAB_FILE_ENCRYPTION_KEYS: x
+    asserts:
+      - failedTemplate: {}

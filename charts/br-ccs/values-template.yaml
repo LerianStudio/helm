@@ -46,10 +46,16 @@ brCcs:
     # =================================================================
     # Multi-tenancy
     # =================================================================
+    # Single-tenant (false): one client per installation, with its own database.
+    # Multi-tenant (true): the Tenant Manager resolves each client; the pod opens no
+    # installation database (disable the postgresql subchart, drop POSTGRES_*), runs
+    # no migration Job and needs no client M2M pairs (they come from the Secrets
+    # Manager). Then also set:
     MULTI_TENANT_ENABLED: "false"
-    # When MULTI_TENANT_ENABLED=true, also set:
-    # MULTI_TENANT_URL: ""
-    # MULTI_TENANT_REDIS_HOST: ""
+    # MULTI_TENANT_URL: ""          # or global.multiTenant.url
+    # MULTI_TENANT_REDIS_HOST: ""   # or global.multiTenant.redisHost
+    # AWS_REGION: ""                # region of the Secrets Manager
+    # ENVIRONMENT_NAME: ""          # development | staging | production, when ENV_NAME is another name
 
     # =================================================================
     # PostgreSQL primary
@@ -70,6 +76,12 @@ brCcs:
     REDIS_HOST: ""  # REQUIRED for external infra (valkey disabled/external); host:port
     # The app refuses plaintext Redis unless ALLOW_INSECURE_REDIS="true" (the chart
     # sets it for the bundled valkey only).
+
+    # =================================================================
+    # Streaming (single-tenant): the image has no off switch.
+    # STREAMING_BROKERS is REQUIRED (here or in global.streaming.brokers).
+    # =================================================================
+    STREAMING_BROKERS: ""  # REQUIRED in single-tenant - e.g. kafka:9093
 
     # =================================================================
     # Circuit breaker. Must stay "true": the Reporter integration refuses to
@@ -196,7 +208,7 @@ brCcs:
     # IDP_M2M_CLIENT_SECRET: ""
 
     # Multi-tenant (tenant-manager)
-    # MULTI_TENANT_SERVICE_API_KEY: ""
+    # MULTI_TENANT_SERVICE_API_KEY: ""  # REQUIRED when MULTI_TENANT_ENABLED=true
 
   # With useExistingSecret the chart cannot read the Secret, so it skips the
   # checks on secret values; the app still refuses to boot without them.

@@ -173,13 +173,12 @@ br-ccs.multiTenantEnabled — "true" when the pod runs in multi-tenant mode
 {{/*
 br-ccs.otel.allowInsecure — the ALLOW_INSECURE_OTEL value for the pod that ships
 plaintext OTLP to the node-local collector ($(HOST_IP):4317). Chart-local copy of
-lerian-common 2.7.0's lerian-common.otel.allowInsecure (this chart stays on
-lerian-common-helm 1.4.0). Resolution:
+lerian-common's lerian-common.otel.allowInsecure. Resolution:
   brCcs.configmap.ALLOW_INSECURE_OTEL
   > global.observability.allowInsecureOtel
   > "node-local collector on the pod's own node"
 A key set to null is unset; "" is an explicit refusal and stops the chain. "false"
-also stops it, but lib-observability v1.1.0 only refuses an empty value, so the app
+also stops it, but lib-observability only refuses an empty value, so the app
 reads "false" as a reason. Inputs: context (root), configmap (the component configmap map).
 */}}
 {{- define "br-ccs.otel.allowInsecure" -}}

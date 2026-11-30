@@ -261,7 +261,7 @@ brCcs:
   # CCS_{DETAIL_PII_RETENTION_BUSINESS_DAYS,MOVEMENT_*,NON_SUBMISSION_SCAN_INTERVAL_SEC,OUTBOX_OVERRIDES_ENABLED},
   # IDEMPOTENCY_KEY_TTL_HRS,
   # OBJECT_STORAGE_{CCS,STA}_{MAX_OBJECT_BYTES,SSE_ALGORITHM,SSE_KMS_KEY_ID},
-  # SWAGGER_{HOST,SCHEMES}.
+  # SWAGGER_{HOST,SCHEMES}, AWS_REGION, ENVIRONMENT_NAME.
   # @default -- templates/configmap.yaml
   configmap: {}
   # ALLOW_INSECURE_OTEL: with ENABLE_TELEMETRY "true" above, the pod ships OTLP in
@@ -272,7 +272,7 @@ brCcs:
   #   > "node-local collector on the pod's own node".
   # null = unset (falls through); "" = explicit refusal (stops the chain; the app
   # then refuses the plaintext exporter in production). "false" also stops the
-  # chain, but lib-observability v1.1.0 only refuses an empty value, so the app
+  # chain, but lib-observability only refuses an empty value, so the app
   # reads it as a reason and allows the exporter: use "" to refuse. A key in
   # brCcs.extraEnvVars stands instead and the chart adds no entry of its own.
   # configmap:

@@ -31,13 +31,14 @@ global:
   # Auth is on by default (the app accepts it off only with a development ENV_NAME).
   auth:
     host: "CHANGE_ME"   # plugin-access-manager URL, e.g. http://plugin-access-manager:4000
-  # -- Tenant-manager (only needed when MULTI_TENANT_ENABLED=true below).
+  # -- Tenant-manager (only needed when multiTenant.enabled=true below).
   multiTenant: {}
     # url: "http://tenant-manager:8090"
     # redisHost: "tenant-manager-redis"
-  # -- Streaming backend (only needed when STREAMING_ENABLED=true below).
-  streaming: {}
-    # brokers: "kafka:9092"
+  # -- Streaming backend. REQUIRED in single-tenant (the image has no off switch);
+  #    multi-tenant clients bring their own brokers.
+  streaming:
+    brokers: "CHANGE_ME"   # e.g. kafka:9093
     # saslMechanism: "SCRAM-SHA-512"
     # saslUsername: "br-ccs"
     # tlsEnabled: "true"
@@ -50,11 +51,12 @@ brCcs:
     enabled: false
     # className: "nginx"
     # hosts: [{ host: "br-ccs.example.com", paths: [{ path: "/", pathType: Prefix }] }]
-  # -- Turn on env-wide dependency features (they read the matching global.* block):
+  # -- Tenancy mode (reads global.multiTenant). Multi-tenant also needs
+  #    secrets.MULTI_TENANT_SERVICE_API_KEY, configmap.AWS_REGION, no installation
+  #    database (postgresql.enabled=false) and ENV_NAME or ENVIRONMENT_NAME of
+  #    development, staging or production.
   multiTenant:
-    enabled: false      # MULTI_TENANT_ENABLED — then set global.multiTenant + secrets.MULTI_TENANT_SERVICE_API_KEY
-  streaming:
-    enabled: false      # STREAMING_ENABLED — then set global.streaming + secrets.STREAMING_SASL_PASSWORD
+    enabled: false      # MULTI_TENANT_ENABLED
   # -- A few common non-dependency overrides live under the escape hatch:
   # -- Values the app refuses to boot without:
   configmap:
@@ -85,7 +87,7 @@ brCcs:
     # REDIS_PASSWORD: "CHANGE_ME"
     # -- Only when the matching feature is enabled:
     # MULTI_TENANT_SERVICE_API_KEY: "CHANGE_ME"   # multiTenant.enabled=true
-    # STREAMING_SASL_PASSWORD: "CHANGE_ME"        # streaming.enabled=true (SASL)
+    # STREAMING_SASL_PASSWORD: "CHANGE_ME"        # when global.streaming sets a SASL mechanism
     # -- Object storage credentials (per bucket) — only when the endpoint is set:
     # OBJECT_STORAGE_CCS_ACCESS_KEY: "CHANGE_ME"
     # OBJECT_STORAGE_CCS_SECRET_KEY: "CHANGE_ME"

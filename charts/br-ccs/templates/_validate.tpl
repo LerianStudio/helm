@@ -1,12 +1,11 @@
 {{/*
 br-ccs boot contract.
 
-The app (br-sfn services/ccs, 1.1.x) refuses to boot on a set of values that
-`helm lint` and `helm template` used to accept: the operator only found out
-when the pod crash-looped, one variable at a time. Each check below mirrors one
-boot refusal of the app, so the same mistake now fails at render time with the
-variable to fix. App references are to services/ccs/internal/bootstrap at the
-ccs-v1.1.2 tag.
+The app refuses to boot on a set of values that `helm lint` and `helm template`
+used to accept: the operator only found out when the pod crash-looped, one
+variable at a time. Each check below mirrors one boot refusal of the app, so the
+same mistake now fails at render time with the variable to fix. App references
+are to the bootstrap package of the br-ccs image.
 
 Values are read the way templates/configmap.yaml renders them: a key in
 brCcs.extraEnvVars wins, then brCcs.configmap, then the chart default.

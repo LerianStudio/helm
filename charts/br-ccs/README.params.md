@@ -21,26 +21,20 @@
 | `global.observability.otlpEndpoint` | string | `""` | OTLP collector endpoint (OTEL_EXPORTER_OTLP_ENDPOINT). Unset → chart default "". |
 | `global.observability.deploymentEnvironment` | string | `"production"` | Deployment environment tag (OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT). Unset → "production". |
 | `global.datastores` | object | `{}` | Env-wide datastore mask, consumed by lerian-common.datastore.value. Declare a SHARED instance once here; a DEDICATED per-service instance goes under brCcs.datastores; a component brCcs.configmap.<KEY> still overrides everything. Precedence: brCcs.configmap.<KEY> > brCcs.datastores.<type>.<field> > global.datastores.<type>.<field> > chart default. Leave empty ({}) to keep the bundled-subchart / native-key defaults. |
-| `global.multiTenant` | object | `{}` | Env-wide multi-tenant infra (tenant-manager URL + its Redis), consumed by lerian-common.multiTenant.env. Declare once; a component brCcs.configmap.<KEY> still overrides. Only consulted when multi-tenancy is enabled (see brCcs.multiTenant.enabled). Leave empty ({}) for the native-key / chart defaults. |
-| `global.serviceDiscovery` | object | `{}` | Env-wide service discovery (Consul), consumed by lerian-common.serviceDiscovery.env. Only used when SD is enabled (brCcs.serviceDiscovery.enabled). A component brCcs.configmap.SD_* still overrides. Leave empty ({}) for the chart defaults. |
-| `global.streaming` | object | `{}` | Env-wide streaming (lib-streaming → Kafka), consumed by lerian-common.streaming.env. Only used when streaming is enabled (brCcs.streaming.enabled). SASL/broker contract; STREAMING_SASL_PASSWORD is a secret. Leave empty ({}) for the chart defaults. |
+| `global.multiTenant` | object | `{}` | Env-wide multi-tenant infra (tenant-manager URL + its Redis), consumed by lerian-common.multiTenant.env. Declare once; a component brCcs.configmap.<KEY> still overrides. Only consulted when multi-tenancy is enabled (see brCcs.multiTenant.enabled), where the URL and the Redis host are required. |
+| `global.streaming` | object | `{}` | Env-wide streaming (lib-streaming → Kafka), consumed by lerian-common.streaming.env. Single-tenant only (each multi-tenant client brings its own brokers). SASL/broker contract; STREAMING_SASL_PASSWORD is a secret. brokers is required in single-tenant. |
 | `global.auth` | object | `{}` | Env-wide inbound auth (plugin-access-manager), consumed by lerian-common.globalValue (block "auth"). A component brCcs.configmap.PLUGIN_AUTH_* still overrides. Leave empty ({}) for the chart defaults (PLUGIN_AUTH_ENABLED=true, HOST unset; the chart then requires brCcs.configmap.PLUGIN_AUTH_HOST). |
-| `brCcs.readinessProbe` | object | `{}` | Readiness probe configuration. All fields override chart defaults. |
-| `brCcs.livenessProbe` | object | `{}` | Liveness probe configuration. All fields override chart defaults. |
-| `brCcs.multiTenant` | string | `{}` | Multi-tenancy toggle (grouped API for MULTI_TENANT_ENABLED). The tenant-manager URL + Redis infra come from global.multiTenant (or brCcs.configmap.MULTI_TENANT_*). Precedence for the toggle: brCcs.configmap.MULTI_TENANT_ENABLED > brCcs.multiTenant.enabled > "false". |
+| `brCcs.multiTenant` | string | `{}` | Multi-tenancy toggle (grouped API for MULTI_TENANT_ENABLED). The tenant-manager URL + Redis infra come from global.multiTenant (or brCcs.configmap.MULTI_TENANT_*). Precedence for the toggle: brCcs.configmap.MULTI_TENANT_ENABLED > brCcs.multiTenant.enabled > "false". Multi-tenant also needs brCcs.secrets.MULTI_TENANT_SERVICE_API_KEY, brCcs.configmap.AWS_REGION and a development, staging or production environment (ENV_NAME, or ENVIRONMENT_NAME). It opens no installation database: no migration Job, no init wait, no POSTGRES_* values. |
 | `brCcs.multiTenant.enabled` | bool | `false` | Enable multi-tenancy (MULTI_TENANT_ENABLED) |
 | `brCcs.datastores` | object | `{}` | Dedicated datastore mask for THIS service (see global.datastores for the shared form + precedence). Same fields as global.datastores; wins over global, loses to brCcs.configmap.<KEY>. Leave empty ({}) to keep the bundled-subchart / native defaults. |
-| `brCcs.serviceDiscovery` | string | `{}` | Service discovery toggle (grouped API for SD_ENABLED). Infra comes from global.serviceDiscovery (or brCcs.configmap.SD_*). SD_TOKEN (ACL) is a secret. |
-| `brCcs.serviceDiscovery.enabled` | bool | `false` | Enable Consul service discovery (SD_ENABLED) |
-| `brCcs.streaming` | string | `{}` | Streaming toggle (grouped API for STREAMING_ENABLED). Broker/SASL infra comes from global.streaming (or brCcs.configmap.STREAMING_*). SASL password is a secret. |
-| `brCcs.streaming.enabled` | bool | `false` | Enable lib-streaming (STREAMING_ENABLED) |
+| `brCcs.valkeyCaSecret` | string | `""` | Name of a Secret holding the Valkey CA (PEM) under the key valkey-ca.pem, mounted at /etc/br-ccs/tls/valkey-ca.pem, which the app uses when it exists. Leave empty for system trust. |
 | `brCcs.name` | string | `br-ccs` | Service name |
 | `brCcs.enabled` | bool | `true` | Enable or disable the br-ccs service |
 | `brCcs.replicaCount` | int | `2` | Number of replicas for the br-ccs service |
 | `brCcs.revisionHistoryLimit` | int | `10` | Number of old ReplicaSets to retain for deployment rollback |
 | `brCcs.image.repository` | string | `ghcr.io/lerianstudio/br-ccs` | Repository for the br-ccs service container image |
 | `brCcs.image.pullPolicy` | string | `IfNotPresent` | Image pull policy |
-| `brCcs.image.tag` | string | `"1.1.2"` | Image tag used for deployment |
+| `brCcs.image.tag` | string | `"1.2.0-beta.122"` | Image tag used for deployment |
 | `brCcs.migrations` | string | `{}` | PostgreSQL migrations job (Helm hook; ArgoCD PreSync for external PG, PostSync for the bundled subchart). Runs the dedicated br-ccs-migrations image (golang-migrate runner; the app image never migrates). The chart-managed Secret is rendered as an earlier hook so it exists before the migration hook — migrations run against the chart-managed Secret with NO pre-existing Secret required. Set useExistingSecret only to read POSTGRES_PASSWORD from an operator-provisioned Secret instead. |
 | `brCcs.migrations.enabled` | bool | `true` | Enable or disable the migrations job. |
 | `brCcs.migrations.useExistingSecret` | bool | `false` | Optional. When true, migrations read POSTGRES_PASSWORD from a pre-existing Secret (existingSecretName) instead of the chart-managed Secret hook. |
@@ -58,15 +52,7 @@
 | `brCcs.securityContext.runAsUser` | int | `1000` | Defines the user ID for the process running inside the container |
 | `brCcs.securityContext.runAsNonRoot` | bool | `true` | Ensures the process does not run as root |
 | `brCcs.securityContext.readOnlyRootFilesystem` | bool | `true` | Defines the root filesystem as read-only |
-| `brCcs.pdb` | string | `{}` | PodDisruptionBudget configuration |
-| `brCcs.pdb.enabled` | bool | `true` | Enable or disable PodDisruptionBudget |
-| `brCcs.pdb.minAvailable` | int | `1` | Minimum number of available pods |
-| `brCcs.pdb.maxUnavailable` | int | `1` | Maximum number of unavailable pods |
-| `brCcs.pdb.annotations` | object | `{}` | Annotations for the PodDisruptionBudget |
-| `brCcs.deploymentUpdate` | string | `{}` | Deployment update strategy |
-| `brCcs.deploymentUpdate.type` | string | `RollingUpdate` | Type of deployment strategy |
-| `brCcs.deploymentUpdate.maxSurge` | string | `100%` | Maximum number of pods that can be created over the desired number of pods |
-| `brCcs.deploymentUpdate.maxUnavailable` | int | `0` | Maximum number of pods that can be unavailable during the update |
+| `brCcs.health` | object | `{"stack":"go"}` | Health preset (lerian-common.health). The preset owns the probes (served on the internal port 8099, never through the Ingress), HEALTH_PORT, SHUTDOWN_*, the grace period, the rollout strategy and the PodDisruptionBudget; none is a value. |
 | `brCcs.service.type` | string | `ClusterIP` | Kubernetes service type |
 | `brCcs.service.port` | int | `4030` | Port for the HTTP API |
 | `brCcs.ingress.enabled` | bool | `false` | Enable or disable ingress |
@@ -83,11 +69,18 @@
 | `brCcs.tolerations` | list | `[]` | Tolerations for scheduling on tainted nodes |
 | `brCcs.affinity` | object | `{}` | Affinity rules for pod scheduling |
 | `brCcs.hostAliases` | list | `[]` | Host aliases for custom DNS resolution inside the pod |
-| `brCcs.configmap` | object | `templates/configmap.yaml` | PRIMARY override surface (escape hatch). TIERED model: dependency connections (postgres/redis, multiTenant, otel, serviceDiscovery, streaming, auth) are the typed, documented knobs — the datastore mask (brCcs.datastores + global.datastores) and the global.* dependency blocks. EVERYTHING ELSE (rate-limit, outbox, swagger, cors, pagination, fetcher/sta/ reporter integration, object storage, probes, timeouts, retention, tuning) has its default in templates/configmap.yaml and is reached ONLY here: set a raw NATIVE_KEY to override it, or to pass an optional/opt-in key (e.g. SERVER_TLS_CERT_FILE, FETCHER_URL, *_OAUTH2_*, CCS_DETAIL_*). Precedence: brCcs.configmap.<KEY> > chart default. Leaving this {} renders the documented defaults (byte-identical to the app .env). Optional keys rendered ONLY when set (skipped if the same key is in brCcs.extraEnvVars): CRM_URL/CRM_ORGANIZATION_ID/CRM_M2M_TARGET_SERVICE, IDP_DECLARATION_ENABLED/IDP_HOST, REPORTER_TEMPLATE_{ID,NAME}_*, CCS_REPORTER_POLL_*, BATCH_SCHEDULER_*/BATCH_SCHEDULE_HUMAN_APPROVAL_MARGIN_MIN, STA_FILE_HASH_VERIFY_ENABLED/STA_EVENT_HMAC_{VERIFY_ENABLED,MASTER_KEY_VERSION,TOLERANCE_SECONDS}, CCS_{DETAIL_PII_RETENTION_BUSINESS_DAYS,MOVEMENT_*,NON_SUBMISSION_SCAN_INTERVAL_SEC,OUTBOX_OVERRIDES_ENABLED}, IDEMPOTENCY_KEY_{PREFIX,TTL_HRS}, OBJECT_STORAGE_{CCS,STA}_{MAX_OBJECT_BYTES,SSE_ALGORITHM,SSE_KMS_KEY_ID}, SWAGGER_{HOST,SCHEMES}. |
-| `brCcs.secrets` | string | `templates/secrets.yaml` | Secrets for storing sensitive data. Provide real values via an existing Secret (useExistingSecret) or a secrets manager — NEVER commit real values. Optional M2M client credentials include FETCHER_/REPORTER_/STA_/CRM_CLIENT_{ID,SECRET} and IDP_M2M_CLIENT_{ID,SECRET}. |
+| `brCcs.configmap` | object | `templates/configmap.yaml` | PRIMARY override surface (escape hatch). TIERED model: dependency connections (postgres/redis, multiTenant, otel, streaming, auth) are the typed, documented knobs: the datastore mask (brCcs.datastores + global.datastores) and the global.* dependency blocks (streaming brokers and SASL come from global.streaming or brCcs.configmap.STREAMING_*). EVERYTHING ELSE (outbox, swagger, cors, pagination, sta/reporter integration, object storage, timeouts, retention, tuning) has its default in templates/configmap.yaml and is reached ONLY here: set a raw NATIVE_KEY to override it, or to pass an optional/opt-in key (e.g. SERVER_TLS_CERT_FILE, *_OAUTH2_*, CCS_DETAIL_*, ENVIRONMENT_NAME). Precedence: brCcs.configmap.<KEY> > chart default. A key the image does not read is refused by the schema. Optional keys rendered ONLY when set (skipped if the same key is in brCcs.extraEnvVars): CRM_URL/CRM_M2M_TARGET_SERVICE, IDP_DECLARATION_ENABLED/IDP_HOST, REPORTER_TEMPLATE_{ID,NAME}_*, CCS_REPORTER_POLL_*, BATCH_SCHEDULER_*/BATCH_SCHEDULE_HUMAN_APPROVAL_MARGIN_MIN, STA_FILE_HASH_VERIFY_ENABLED, CCS_{DETAIL_PII_RETENTION_BUSINESS_DAYS,MOVEMENT_*,NON_SUBMISSION_SCAN_INTERVAL_SEC,OUTBOX_OVERRIDES_ENABLED}, IDEMPOTENCY_KEY_TTL_HRS, OBJECT_STORAGE_{CCS,STA}_{MAX_OBJECT_BYTES,SSE_ALGORITHM,SSE_KMS_KEY_ID}, SWAGGER_{HOST,SCHEMES}, AWS_REGION, ENVIRONMENT_NAME. |
+| `brCcs.secrets` | string | `templates/secrets.yaml` | Secrets for storing sensitive data. Provide real values via an existing Secret (useExistingSecret) or a secrets manager — NEVER commit real values. CCS_CRYPTO_MASTER_KEY is required in both tenancy modes. Optional M2M client credentials include REPORTER_/STA_/CRM_CLIENT_{ID,SECRET} and IDP_M2M_CLIENT_{ID,SECRET}. |
 | `brCcs.useExistingSecret` | bool | `false` | Existing secrets name |
 | `brCcs.extraEnvVars` | object | `{}` | Extra environment variables (map of key: value pairs) — escape hatch for optional knobs not modeled above (e.g. RELATIONSHIP_SOURCE_*, CCS_REPORTER_POLL_*). |
 | `brCcs.serviceAccount.create` | bool | `true` | Specifies whether a ServiceAccount should be created |
 | `brCcs.serviceAccount.annotations` | object | `{}` | Annotations for the ServiceAccount |
 | `brCcs.serviceAccount.name` | string | ``br-ccs.fullname`` | Name of the service account |
-
+| `aws.rolesAnywhere.enabled` | bool | `false` | Enable the IAM Roles Anywhere credential-helper sidecar (AWS credentials for the multi-tenant Secrets Manager reads; on EKS use IRSA through brCcs.serviceAccount.annotations instead) |
+| `aws.rolesAnywhere.trustAnchorArn` | string | `""` | IAM Roles Anywhere trust anchor ARN (required when enabled) |
+| `aws.rolesAnywhere.profileArn` | string | `""` | IAM Roles Anywhere profile ARN (required when enabled) |
+| `aws.rolesAnywhere.roleArn` | string | `""` | IAM role ARN to assume (required when enabled) |
+| `aws.rolesAnywhere.region` | string | `"us-east-2"` | AWS region for the credential exchange |
+| `aws.rolesAnywhere.sessionDuration` | int | `3600` | Session duration (seconds) for issued credentials |
+| `aws.rolesAnywhere.certificateSecretName` | string | `"br-ccs-iam-tls"` | Name of the Secret holding the X.509 client cert (tls.crt/tls.key) |
+| `aws.rolesAnywhere.sidecar.port` | int | `9911` | Local IMDS port the sidecar listens on |

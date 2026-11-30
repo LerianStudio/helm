@@ -8,6 +8,10 @@ brCcs:
     CORS_ALLOWED_ORIGINS: https://console.example.com
     POSTGRES_HOST: pg.example.internal
     REDIS_HOST: redis.example.internal:6379
+    STREAMING_BROKERS: kafka.example.internal:9093
+    STREAMING_TLS_ENABLED: "true"
+    STREAMING_SASL_MECHANISM: SCRAM-SHA-512
+    STREAMING_SASL_USERNAME: br-ccs
     REPORTER_URL: https://reporter.example.com
     REPORTER_TEMPLATE_NAME_CCS0002: ccs0002
     REPORTER_TEMPLATE_NAME_CCS0004: ccs0004
@@ -18,6 +22,7 @@ brCcs:
   secrets:
     POSTGRES_PASSWORD: placeholder
     REDIS_PASSWORD: placeholder
+    STREAMING_SASL_PASSWORD: placeholder
     CCS_CRYPTO_MASTER_KEY: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
     LICENSE_KEY: placeholder
     REPORTER_CLIENT_ID: reporter-client

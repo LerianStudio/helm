@@ -7,9 +7,7 @@
    passthrough: {{ $cm.KEY | default "X" | quote }} — override via brCcs.configmap.<KEY>,
    defaults live here (byte-identical to the app .env / prior render). */ -}}
 {{- $mt := .Values.brCcs.multiTenant | default dict }}
-{{- $strm := .Values.brCcs.streaming | default dict }}
 {{- $multiTenantEnabled := eq (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "MULTI_TENANT_ENABLED" "params" $mt "field" "enabled" "default" "false")) "true" }}
-{{- $streamingEnabled := eq (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "STREAMING_ENABLED" "params" $strm "field" "enabled" "default" "false")) "true" }}
 {{- $pg := .Values.postgresql | default dict }}
 {{- $vk := .Values.valkey | default dict }}
 {{- $ds := .Values.brCcs.datastores | default dict }}
@@ -107,15 +105,10 @@ data:
   {{- else }}
   REDIS_HOST: {{ required "brCcs.configmap.REDIS_HOST (or brCcs.datastores.redis.host / global.datastores.redis.host) is required when the bundled valkey subchart is disabled (external infra)" (include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "redis" "field" "host" "nativeKey" "REDIS_HOST")) | quote }}
   {{- end }}
-  {{- /* Plaintext Valkey: the bundled subchart serves no TLS, so the app needs
-     the bypass it honours (ALLOW_INSECURE_REDIS); an explicit configmap value wins. */}}
+  {{- /* The app refuses plaintext Valkey unless ALLOW_INSECURE_REDIS is "true": only
+     the bundled subchart, which serves no TLS, gets it. An explicit configmap value wins. */}}
   {{- if not (hasKey (.Values.brCcs.extraEnvVars | default dict) "ALLOW_INSECURE_REDIS") }}
-  {{- $allowRedisCm := include "br-ccs.cmValue" (dict "context" $ "key" "ALLOW_INSECURE_REDIS") }}
-  {{- if $allowRedisCm }}
-  ALLOW_INSECURE_REDIS: {{ $allowRedisCm | quote }}
-  {{- else if include "br-ccs.valkeyBundled" . }}
-  ALLOW_INSECURE_REDIS: "true"
-  {{- end }}
+  ALLOW_INSECURE_REDIS: {{ include "br-ccs.cmValue" (dict "context" $ "key" "ALLOW_INSECURE_REDIS") | default (ternary "true" "false" (eq (include "br-ccs.valkeyBundled" .) "true")) | quote }}
   {{- end }}
 
   # =====================================================================
@@ -217,17 +210,19 @@ data:
   {{- end }}
 
   # =====================================================================
-  # STREAMING (dependency — lerian-common.streaming.env + global.streaming). Toggle
-  # via brCcs.streaming.enabled; the full SASL/broker block derives only when
-  # enabled. STREAMING_SASL_PASSWORD is a Secret (see templates/secrets.yaml).
+  # STREAMING (dependency — lerian-common.streaming.env + global.streaming). The
+  # image has no off switch: single-tenant always renders the broker block, with
+  # the source the roster pins (br-ccs); multi-tenant renders none, each client
+  # brings its own brokers. STREAMING_SASL_PASSWORD is a Secret (templates/secrets.yaml).
   # =====================================================================
-  STREAMING_ENABLED: {{ $streamingEnabled | quote }}
+  {{- if not $multiTenantEnabled }}
   {{- include "lerian-common.streaming.env" (dict
         "context" $
-        "enabled" $streamingEnabled
+        "enabled" true
         "configmap" $cm
         "clientId" (include "br-ccs.fullname" .)
-        "cloudeventsSource" "lerian.br-ccs") | nindent 2 }}
+        "cloudeventsSource" "br-ccs") | nindent 2 }}
+  {{- end }}
 
   # =====================================================================
   # OBSERVABILITY / IDEMPOTENCY / PAGINATION (passthrough)

@@ -163,6 +163,14 @@ replication mode (standalone publishes the bare fullname).
 {{- end -}}
 
 {{/*
+br-ccs.multiTenantEnabled — "true" when the pod runs in multi-tenant mode
+(brCcs.configmap.MULTI_TENANT_ENABLED > brCcs.multiTenant.enabled > false), "" otherwise.
+*/}}
+{{- define "br-ccs.multiTenantEnabled" -}}
+{{- if eq (include "lerian-common.cfgValue" (dict "configmap" (.Values.brCcs.configmap | default dict) "nativeKey" "MULTI_TENANT_ENABLED" "params" (.Values.brCcs.multiTenant | default dict) "field" "enabled" "default" "false")) "true" -}}true{{- end -}}
+{{- end -}}
+
+{{/*
 br-ccs.otel.allowInsecure — the ALLOW_INSECURE_OTEL value for the pod that ships
 plaintext OTLP to the node-local collector ($(HOST_IP):4317). Chart-local copy of
 lerian-common 2.7.0's lerian-common.otel.allowInsecure (this chart stays on

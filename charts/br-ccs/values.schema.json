@@ -39,18 +39,6 @@
           "additionalProperties": true,
           "description": "Dedicated datastore mask for THIS service (see global.datastores for the shared"
         },
-        "streaming": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": false,
-              "description": "Enable lib-streaming (STREAMING_ENABLED)"
-            }
-          },
-          "additionalProperties": false,
-          "description": "Streaming toggle (grouped API for STREAMING_ENABLED). Broker/SASL infra comes"
-        },
         "name": {
           "default": "br-ccs",
           "description": "Service name"
@@ -503,7 +491,6 @@
               "STREAMING_CLOSE_TIMEOUT_S",
               "STREAMING_CLOUDEVENTS_SOURCE",
               "STREAMING_COMPRESSION",
-              "STREAMING_ENABLED",
               "STREAMING_EVENT_POLICIES",
               "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS",
               "STREAMING_MAX_BUFFERED_RECORDS",
@@ -566,6 +553,11 @@
             }
           },
           "additionalProperties": true
+        },
+        "valkeyCaSecret": {
+          "type": "string",
+          "default": "",
+          "description": "Name of a Secret holding the Valkey CA (PEM) under the key valkey-ca.pem"
         }
       },
       "additionalProperties": true

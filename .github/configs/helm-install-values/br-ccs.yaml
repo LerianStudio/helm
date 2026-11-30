@@ -2,14 +2,13 @@
 # install-test.sh grants the GHCR pull secret to the namespace's default ServiceAccount
 # only; the chart's own ServiceAccount would pull the private image anonymously (401).
 # kind runs no Access Manager, Tenant Manager or Kafka: the app accepts plugin
-# auth off only when ENV_NAME is a development name, and the render fixture's
-# multi-tenant and streaming paths are turned back off.
+# auth off only when ENV_NAME is a development name, the render fixture's
+# multi-tenant path is turned back off, and the plaintext development broker is
+# never dialled (an unreachable broker does not refuse the boot).
 brCcs:
   serviceAccount:
     create: false
   multiTenant:
-    enabled: false
-  streaming:
     enabled: false
   configmap:
     ENV_NAME: "development"
@@ -25,6 +24,11 @@ brCcs:
     REPORTER_URL: "http://reporter:4005"
     # The app refuses plain http for the CRM outside a development ENV_NAME only.
     CRM_URL: "http://crm:4003"
+    # Streaming has no off switch: a development broker without TLS or SASL.
+    STREAMING_BROKERS: "kafka:9092"
+    STREAMING_TLS_ENABLED: "false"
+    STREAMING_SASL_MECHANISM: ""
+    STREAMING_SASL_USERNAME: ""
   # The app refuses to boot in every environment without a license the Lerian
   # gateway accepts: the CI license placeholder (README) is written over by
   # install-test.sh from HELM_CI_LICENSE_KEY_BR_CCS.

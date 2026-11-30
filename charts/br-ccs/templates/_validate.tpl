@@ -226,6 +226,16 @@ secret values are skipped and the app stays the last gate for them.
 {{- if and (not $isDev) (not (hasPrefix "https://" (lower $crmURL))) -}}
 {{- fail (printf "br-ccs: CRM_URL must use https outside a development ENV_NAME; got ENV_NAME=%q." $envName) -}}
 {{- end -}}
+{{- /* 9b. Streaming has no off switch: single-tenant needs STREAMING_BROKERS
+        (config_streaming.go); multi-tenant takes each client's brokers from
+        the Tenant Manager. */ -}}
+{{- if not (include "br-ccs.multiTenantEnabled" $ctx) -}}
+{{- $brokers := include "br-ccs.envValue" (dict "context" $ctx "key" "STREAMING_BROKERS" "default" (((.Values.global | default dict).streaming | default dict).brokers | default "")) -}}
+{{- if not $brokers -}}
+{{- fail "br-ccs: STREAMING_BROKERS is required in single-tenant mode (brCcs.configmap.STREAMING_BROKERS or global.streaming.brokers): the app has no streaming off switch." -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* 10. Reporter: the app always dials it and no longer reads REPORTER_ENABLED
         (extensions_reporter.go:445-456); its handler rides the circuit breaker. */ -}}
 {{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" "REPORTER_URL")) -}}

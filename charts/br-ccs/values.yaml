@@ -76,10 +76,10 @@ global:
     # redisPort: "6379"   # MULTI_TENANT_REDIS_PORT
     # redisTls: "false"   # MULTI_TENANT_REDIS_TLS
   # -- Env-wide streaming (lib-streaming → Kafka), consumed by lerian-common.streaming.env.
-  # Only used when streaming is enabled (brCcs.streaming.enabled). SASL/broker contract;
-  # STREAMING_SASL_PASSWORD is a secret. Leave empty ({}) for the chart defaults.
+  # Single-tenant only (each multi-tenant client brings its own brokers). SASL/broker
+  # contract; STREAMING_SASL_PASSWORD is a secret. brokers is required in single-tenant.
   streaming: {}
-    # brokers: ""                 # STREAMING_BROKERS (required when enabled)
+    # brokers: ""                 # STREAMING_BROKERS (required in single-tenant)
     # tlsEnabled: "false"         # STREAMING_TLS_ENABLED
     # saslMechanism: ""           # STREAMING_SASL_MECHANISM (PLAIN|SCRAM-SHA-256|SCRAM-SHA-512)
     # saslUsername: ""            # STREAMING_SASL_USERNAME
@@ -100,11 +100,10 @@ brCcs:
   # form + precedence). Same fields as global.datastores; wins over global, loses to
   # brCcs.configmap.<KEY>. Leave empty ({}) to keep the bundled-subchart / native defaults.
   datastores: {}
-  # -- Streaming toggle (grouped API for STREAMING_ENABLED). Broker/SASL infra comes
-  # from global.streaming (or brCcs.configmap.STREAMING_*). SASL password is a secret.
-  streaming:
-    # -- Enable lib-streaming (STREAMING_ENABLED)
-    enabled: false
+  # -- Name of a Secret holding the Valkey CA (PEM) under the key valkey-ca.pem, mounted
+  # at /etc/br-ccs/tls/valkey-ca.pem, which the app uses when it exists. Leave empty for
+  # system trust. The bundled valkey subchart serves no TLS and needs none.
+  valkeyCaSecret: ""
   # -- Service name
   name: br-ccs
   # -- Enable or disable the br-ccs service
@@ -239,7 +238,8 @@ brCcs:
   # -- PRIMARY override surface (escape hatch). TIERED model: dependency
   # connections (postgres/redis, multiTenant, otel, streaming, auth) are the
   # typed, documented knobs: the datastore mask (brCcs.datastores +
-  # global.datastores) and the global.* dependency blocks.
+  # global.datastores) and the global.* dependency blocks (streaming brokers and
+  # SASL come from global.streaming or brCcs.configmap.STREAMING_*).
   # EVERYTHING ELSE (outbox, swagger, cors, pagination, sta/reporter integration,
   # object storage, timeouts, retention, tuning)
   # has its default in templates/configmap.yaml and is reached ONLY here: set a

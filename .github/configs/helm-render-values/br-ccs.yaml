@@ -2,14 +2,13 @@
 # paths in their ENABLED state so the render gate catches regressions there:
 #   - multiTenant.env + fail-fast multiTenant.secret (MT on, API key supplied)
 #   - otel.env driven by global.observability
-#   - streaming.env + streaming.secret (streaming on, SASL)
+#   - streaming.env + streaming.secret (single-tenant: brokers, TLS and SASL, as outside
+#     development the app requires them)
 #   - the boot contract (templates/_validate.tpl): every value the app refuses
 #     to boot without, so the render gate passes the checks the app runs
 # Values are placeholders; the gate only checks that the chart renders.
 brCcs:
   multiTenant:
-    enabled: true
-  streaming:
     enabled: true
   configmap:
     STREAMING_BROKERS: "kafka:9092"

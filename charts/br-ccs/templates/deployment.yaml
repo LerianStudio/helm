@@ -41,11 +41,12 @@ spec:
       serviceAccountName: {{ include "br-ccs.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.brCcs.podSecurityContext | nindent 8 }}
-      # br-ccs connects to PostgreSQL (control-plane) and Redis/Valkey at boot in
-      # both single-tenant and hybrid multi-tenant modes, so the dependency wait
-      # gate always runs.
+      {{- if not (include "br-ccs.multiTenantEnabled" .) }}
+      # Single-tenant opens the installation database at boot and refuses to boot
+      # without it, so the pod waits for it. Valkey never refuses the boot, and
+      # multi-tenant opens no installation database.
       initContainers:
-        - name: wait-for-dependencies
+        - name: wait-for-postgres
           image: busybox:1.37
           envFrom:
           - configMapRef:
@@ -57,33 +58,18 @@ spec:
               MAX_ATTEMPTS=60
               SLEEP_SECONDS=5
               # Total timeout: 60 * 5 = 300 seconds (5 minutes)
-
-              wait_for_service() {
-                local HOST="$1"
-                local PORT="$2"
-                local ATTEMPTS=0
-                echo "Checking $HOST:$PORT..."
-                while ! nc -z "$HOST" "$PORT"; do
-                  ATTEMPTS=$((ATTEMPTS + 1))
-                  if [ $ATTEMPTS -ge $MAX_ATTEMPTS ]; then
-                    echo "Timeout waiting for $HOST:$PORT after $((MAX_ATTEMPTS * SLEEP_SECONDS)) seconds"
-                    exit 1
-                  fi
-                  echo "$HOST:$PORT is not ready yet, waiting... (attempt $ATTEMPTS/$MAX_ATTEMPTS)"
-                  sleep $SLEEP_SECONDS
-                done
-                echo "$HOST:$PORT is ready!"
-              }
-
-              # Wait for PostgreSQL
-              wait_for_service "$POSTGRES_HOST" "$POSTGRES_PORT"
-
-              # Wait for Redis/Valkey (REDIS_HOST is host:port)
-              REDIS_SVC=$(echo "$REDIS_HOST" | cut -d: -f1)
-              REDIS_PORT_NUM=$(echo "$REDIS_HOST" | cut -d: -f2)
-              wait_for_service "$REDIS_SVC" "$REDIS_PORT_NUM"
-
-              echo "All dependencies are ready!"
+              ATTEMPTS=0
+              echo "Checking $POSTGRES_HOST:$POSTGRES_PORT..."
+              while ! nc -z "$POSTGRES_HOST" "$POSTGRES_PORT"; do
+                ATTEMPTS=$((ATTEMPTS + 1))
+                if [ $ATTEMPTS -ge $MAX_ATTEMPTS ]; then
+                  echo "Timeout waiting for $POSTGRES_HOST:$POSTGRES_PORT after $((MAX_ATTEMPTS * SLEEP_SECONDS)) seconds"
+                  exit 1
+                fi
+                echo "$POSTGRES_HOST:$POSTGRES_PORT is not ready yet, waiting... (attempt $ATTEMPTS/$MAX_ATTEMPTS)"
+                sleep $SLEEP_SECONDS
+              done
+              echo "$POSTGRES_HOST:$POSTGRES_PORT is ready!"
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
@@ -93,6 +79,7 @@ spec:
             capabilities:
               drop:
                 - ALL
+      {{- end }}
       containers:
         - name: {{ include "br-ccs.fullname" . }}
           securityContext:
@@ -159,8 +146,21 @@ spec:
           startupProbe: {{- toYaml $h.startupProbe | nindent 12 }}
           livenessProbe: {{- toYaml $h.livenessProbe | nindent 12 }}
           readinessProbe: {{- toYaml $h.readinessProbe | nindent 12 }}
+          {{- if .Values.brCcs.valkeyCaSecret }}
+          volumeMounts:
+            - name: valkey-ca
+              mountPath: /etc/br-ccs/tls/valkey-ca.pem
+              subPath: valkey-ca.pem
+              readOnly: true
+          {{- end }}
           resources:
             {{- toYaml .Values.brCcs.resources | nindent 12 }}
+      {{- if .Values.brCcs.valkeyCaSecret }}
+      volumes:
+        - name: valkey-ca
+          secret:
+            secretName: {{ .Values.brCcs.valkeyCaSecret }}
+      {{- end }}
       {{- with .Values.brCcs.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

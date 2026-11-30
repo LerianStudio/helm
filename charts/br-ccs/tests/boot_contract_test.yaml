@@ -19,8 +19,9 @@ tests:
       - equal:
           path: data.PLUGIN_AUTH_ENABLED
           value: "true"
-      - notExists:
+      - equal:
           path: data.ALLOW_INSECURE_REDIS
+          value: "false"
       - notExists:
           path: data.REPORTER_ENABLED
       - equal:
@@ -396,7 +397,7 @@ tests:
           count: 0
         template: templates/boot-contract.yaml
 
-  # --- 8. Redis plaintext bypass --------------------------------------------
+  # --- 8. Redis plaintext bypass: only the bundled valkey gets it -----------
   - it: renders the plaintext bypass for the bundled valkey subchart
     template: templates/configmap.yaml
     set:
@@ -421,8 +422,9 @@ tests:
       - equal:
           path: data.REDIS_HOST
           value: managed-redis.example.internal:6379
-      - notExists:
+      - equal:
           path: data.ALLOW_INSECURE_REDIS
+          value: "false"
       - hasDocuments:
           count: 0
         template: templates/boot-contract.yaml

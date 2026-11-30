@@ -1,5 +1,14 @@
 # Agent Changelog
 
+## [1.1.1](https://github.com/LerianStudio/helm/releases/tag/agent-v1.1.1)
+
+🧰 Maintenance:
+- Helm chart components were updated automatically to agent `3.36.0`. (#3348, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/agent-v1.1.0...agent-v1.1.1)
+
+---
+
 ## [1.1.0](https://github.com/LerianStudio/helm/releases/tag/agent-v1.1.0)
 
 Features:

@@ -90,6 +90,22 @@ tests:
       - failedTemplate:
           errorPattern: "OUTBOX_MAX_DISPATCH_ATTEMPTS"
 
+  - it: refuses a streaming tuning key the chart does not deliver (STREAMING_RECORD_RETRIES)
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.STREAMING_RECORD_RETRIES: "10"
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_RECORD_RETRIES"
+
+  - it: refuses a secret name under the ConfigMap (OBJECT_STORAGE_CCS_ACCESS_KEY)
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.OBJECT_STORAGE_CCS_ACCESS_KEY: "k"
+    asserts:
+      - failedTemplate:
+          errorPattern: "OBJECT_STORAGE_CCS_ACCESS_KEY"
+
   - it: refuses an ENV_NAME the app logger does not accept
     template: templates/boot-contract.yaml
     set:

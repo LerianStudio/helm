@@ -52,7 +52,7 @@ chart fails fast until the external connections and secrets are set (section 5).
 | S3-compatible object storage | Always (encrypted seizure artifacts + the br-sta transfer bucket) | `global.objectStorage.sisbajud` / `.sta` + `SEAWEEDFS_ACCESS_KEY` / `SEAWEEDFS_SECRET_KEY` |
 | br-sta | Remittance intake (business facts on `lerian.streaming.br-sta`) and return-file submission (`POST /v1/transfers`) | `brSisbajud.sta.*`, `global.objectStorage.sta` (the same block br-sta reads) |
 | plugin-access-manager | Inbound JWT validation, the STA m2m bearer, permission declaration | `global.auth`, `brSisbajud.identity` |
-| Lerian license gateway | Always, in every environment (`LICENSE_KEY`, app 1.1.0); the pod needs egress to it | `brSisbajud.secrets.LICENSE_KEY`, `brSisbajud.license.organizationIds` (`global`) |
+| Lerian license gateway | Always, in every environment (`LICENSE_KEY`, app 1.1.0); the pod needs egress to it | `brSisbajud.secrets.LICENSE_KEY` |
 | Tenant manager | Only with multi-tenancy | `global.multiTenant` + `MULTI_TENANT_SERVICE_API_KEY` |
 
 The Mensageria does not call the Midaz ledger: plugin-br-sisbajud executes orders on it.
@@ -179,7 +179,7 @@ only):
 - The topics `lerian.streaming.br-sisbajud` and `.dlq` exist on the broker (the service creates them at boot).
 - The effective connections are the TLS ones: PostgreSQL `sslmode=require`, Valkey and
   Kafka over TLS (SASL when set), Vault Transit or AWS KMS as the KMS, an explicit CORS
-  origin, `ORGANIZATION_IDS=global`.
+  origin.
 - With br-sta wired: `sta_bucket_parity` and `sta_consumer` `up`, and the consumer group
   `br-sisbajud-sta-intake-v1` is `Stable` on `lerian.streaming.br-sta`.
 - Known limitation: submitting transfers br-sisbajud -> br-sta needs
@@ -251,7 +251,7 @@ br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`, `trans
 
 | Topic | What to know | Before enabling / how to confirm |
 |---|---|---|
-| Fail-fast render | Mirrors the app's boot validation: `STA_INBOUND_BUCKET` always; Postgres/Redis host; KMS provider + credentials; streaming brokers/SASL/TLS; `LICENSE_KEY` in every environment; Postgres password production-like; STA transfers client / inbound auth / declaration publisher credentials; multi-tenant URL/Redis/API key; `ORGANIZATION_IDS` required and `global` | Read the render error: it names the exact value |
+| Fail-fast render | Mirrors the app's boot validation: `STA_INBOUND_BUCKET` always; Postgres/Redis host; KMS provider + credentials; streaming brokers/SASL/TLS; `LICENSE_KEY` in every environment; Postgres password production-like; STA transfers client / inbound auth / declaration publisher credentials; multi-tenant URL/Redis/API key | Read the render error: it names the exact value |
 | Dev-only bundle guard | `openbao` (dev mode, keys in memory) and `redpandaBundle` are refused outside `local`/`development`/`develop`/`dev`/`test`/`e2e` (staging is refused). Separate from the app's own relaxations, which `staging` still gets | `helm template ... --set global.env.name=production` with the dev bundle fails naming both |
 | OpenBao dev mode | A restart of the OpenBao pod loses every Transit key: previously encrypted rows become unreadable | Dev/evaluation only; reset the database with it |
 | STA transfers client | Needs a reachable plugin-access-manager to mint its m2m bearer | Without it, return-file submission to br-sta fails |
@@ -263,14 +263,14 @@ br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`, `trans
 
 | Topic | Behaviour (app `1.1.0`) |
 |---|---|
-| Every environment | In app 1.1.0 a license is mandatory in every `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` included: no dev bypass, no unlicensed mode. The boot fails closed when `LICENSE_KEY` is blank or `ORGANIZATION_IDS` is blank or not `global`. Only a local `-tags licensetest` build runs unlicensed; the published image never does |
+| Every environment | In app 1.1.0 a license is mandatory in every `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` included: no dev bypass, no unlicensed mode. The boot fails closed when `LICENSE_KEY` is blank. Only a local `-tags licensetest` build runs unlicensed; the published image never does |
 | At startup | A valid license boots, and so does a license in grace, including the outage grace when the gateway cannot answer. A 4xx refusal from the gateway aborts the boot |
 | One key per product | A key licenses a single product. A key issued for another product is refused with `Exiting: LCS-0012: refused by the gateway (LCS-1005)`; an unknown or altered key with `(LCS-1002)` |
 | On refusal | The process exits and the pod goes to `CrashLoopBackOff`. In a rolling update the pod that is already running keeps serving, so the rollout stalls but nothing goes down |
 | Gateway | `https://license.lerian.io`, `POST /licenses/validate`. Egress to it is mandatory and the URL is not configurable. Keys issued for staging were validated on this production gateway. The license SDK in app 1.1.0 still switches to a development gateway when the pod env carries `IS_DEVELOPMENT=true` outside production; since chart 1.4.3 the chart drops that key from the ConfigMap and Secret it generates (`brSisbajud.configmap`, `brSisbajud.secrets`), but it still reaches the pod through `brSisbajud.extraEnvVars`, `brSisbajud.secretRefs.IS_DEVELOPMENT`, or the operator Secret of `useExistingSecret`, which `envFrom` loads unfiltered |
 | Refresh and grace | The key is re-validated every 6 h. When the gateway does not answer (network error or 5xx) after it has confirmed the key once, the process keeps serving through decaying grace windows (2 d, 1 d, 12 h, 6 h, so at most 3 d 18 h) and then exits. A process that was never confirmed gets 6 h only. A 4xx refusal ends the grace at once. The windows live in memory: a pod restarted during an outage starts unconfirmed |
 | Offline | No offline license mode in this app version |
-| Render gate | Every environment fails the render without `LICENSE_KEY` (a Secret value, `secretRefs`, `extraEnvVars` or `useExistingSecret`). `ORGANIZATION_IDS` must be `global` |
+| Render gate | Every environment fails the render without `LICENSE_KEY` (a Secret value, `secretRefs`, `extraEnvVars` or `useExistingSecret`). |
 | How to confirm | No license check in `/readyz`: look for the boot log lines `Organization global has a valid license` and `license validation enabled` |
 
 ---

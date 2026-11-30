@@ -23,7 +23,7 @@ Deploys **br-sisbajud**, the Lerian **Sisbajud Mensageria**: the regulatory side
 | Kafka / Redpanda | lib-streaming producer (`lerian.streaming.br-sisbajud`: order release notices for plugin-br-sisbajud, probes). Mandatory | `global.streaming` + `secrets.STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT` |
 | br-sta's Kafka cluster | br-sta business facts consumer (`lerian.streaming.br-sta`), SASL + TLS | `brSisbajud.sta.stream` + `secrets.STA_STREAM_SASL_PASSWORD` / `STA_STREAM_TLS_CA_CERT` |
 | HashiCorp Vault Transit **or** AWS KMS | Envelope encryption of court-ordered seizure data | `global.kms` + `secrets.VAULT_APPROLE_SECRET_ID` (or `VAULT_TOKEN`) |
-| Lerian license | Runtime license validation (fail-closed in every environment) | `secrets.LICENSE_KEY`, `brSisbajud.license.organizationIds` (`global`) |
+| Lerian license | Runtime license validation (fail-closed in every environment) | `secrets.LICENSE_KEY` |
 | plugin-access-manager | Inbound JWT validation (plus local signature verification with its public key), STA m2m token minting, permission declaration | `global.auth`, `brSisbajud.auth.jwtIssuer` / `jwtVerifyCert*`, `brSisbajud.identity` |
 | plugin-br-sisbajud | The executor: calls the execution API (TLS, optional mTLS, M2M bearer) | `brSisbajud.execution` |
 | br-sta | Remittance intake (business facts) and return-file submission | `brSisbajud.sta`, `global.objectStorage.sta` |
@@ -155,7 +155,6 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `cors.exposeHeaders` / `allowCredentials` | `ACCESS_CONTROL_EXPOSE_HEADERS` / `ACCESS_CONTROL_ALLOW_CREDENTIALS` (+ `CORS_*`) | `""` / `false` |
 | `security.allowInsecureTls` | `ALLOW_INSECURE_TLS` | `true` only with a bundled subchart, else `false` |
 | `security.allowCorsWildcard` / `allowInsecureOtel` / `allowWebhookPrivateNetwork` | `ALLOW_CORS_WILDCARD` / `ALLOW_INSECURE_OTEL` / `ALLOW_WEBHOOK_PRIVATE_NETWORK` | unset |
-| `license.organizationIds` | `ORGANIZATION_IDS` | `global` (the only accepted value) |
 | `postgres.maxOpenConns` / `maxIdleConns` | `POSTGRES_MAX_OPEN_CONNS` / `POSTGRES_MAX_IDLE_CONNS` | `25` / `5` |
 | `postgres.connMaxLifetimeMins` / `connMaxIdleTimeMins` / `connectTimeoutSec` | `POSTGRES_CONN_MAX_LIFETIME_MINS` / `POSTGRES_CONN_MAX_IDLE_TIME_MINS` / `POSTGRES_CONNECT_TIMEOUT_SEC` | `30` / `5` / `10` |
 | `redis.db` / `protocol` / `poolSize` / `minIdleConns` | `REDIS_DB` / `REDIS_PROTOCOL` / `REDIS_POOL_SIZE` / `REDIS_MIN_IDLE_CONNS` | `0` / `3` / `10` / `2` |
@@ -197,7 +196,6 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `auth.jwtVerifyCert` | `AUTH_JWT_VERIFY_CERT` (inline public PEM, ConfigMap) | unset |
 | `auth.jwtVerifyCertSecret.{name,key}` / `jwtVerifyCertPath` | `AUTH_JWT_VERIFY_CERT_PATH` (`/etc/sisbajud/auth/jwt-verify.pem` when the Secret is mounted) | unset (one cert source is required, same exemption as the issuer) |
 | `identity.declarationEnabled` / `host` / `m2mClientId` | `IDP_DECLARATION_ENABLED` / `IDP_HOST` / `IDP_M2M_CLIENT_ID` | `false` / `""` / `""` |
-| `m2m.targetService` | `M2M_TARGET_SERVICE` | unset |
 | `observability.serviceName` / `libraryName` | `OTEL_RESOURCE_SERVICE_NAME` / `OTEL_LIBRARY_NAME` | `br-sisbajud` / `github.com/LerianStudio/br-sfn/services/sisbajud` |
 | `rateLimit.{enabled,max,windowSec}` | `RATE_LIMIT_ENABLED` / `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_SEC` | `true` / `500` / `60` |
 | `rateLimit.{aggressiveMax,aggressiveWindowSec,relaxedMax,relaxedWindowSec}` | `AGGRESSIVE_RATE_LIMIT_*` / `RELAXED_RATE_LIMIT_*` | `100` / `60` / `1000` / `60` |
@@ -255,8 +253,7 @@ The render fails with the exact value to set (mirroring `internal/bootstrap/conf
 - `LICENSE_KEY` is missing in a production-like environment, or a production-like environment lacks the external Postgres password;
 - the STA transfers client, inbound auth or the declaration publisher is on without its host/client credentials (with multi-tenancy on, transfers ask for `AWS_REGION` instead of the client pair);
 - `KMS_AWS_KEY_MODE=provided` with multi-tenancy on (one key would serve every client; use `managed` or Vault);
-- multi-tenancy is on without the tenant-manager URL, its Redis host or the service API key;
-- `ORGANIZATION_IDS` is empty in a production-like environment, or anything but `global`.
+- multi-tenancy is on without the tenant-manager URL, its Redis host or the service API key.
 
 A value supplied through `brSisbajud.extraEnvVars` satisfies the gate. With `useExistingSecret`, the gates skip the Secret keys.
 

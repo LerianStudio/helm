@@ -50,8 +50,6 @@ set:
     secrets:
       LICENSE_KEY: IT_LICENSE_KEY
       MULTI_TENANT_SERVICE_API_KEY: not-a-real-key
-    license:
-      organizationIds: global
   postgresql:
     enabled: true
     external: false
@@ -75,6 +73,8 @@ tests:
       path: data.DEPLOYMENT_MODE
   - notExists:
       path: data.DEFAULT_TENANT_ID
+  - notExists:
+      path: data.ORGANIZATION_IDS
   - notExists:
       path: data.STA_EXPECTED_TENANT_ST
 - it: emits no fixed tenant key or deployment mode in single-tenant mode
@@ -280,8 +280,6 @@ set:
     secrets:
       LICENSE_KEY: IT_LICENSE_KEY
       MULTI_TENANT_SERVICE_API_KEY: not-a-real-key
-    license:
-      organizationIds: global
   postgresql:
     enabled: true
     external: false

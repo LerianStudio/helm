@@ -43,9 +43,6 @@ brSisbajud:
     transfersEnabled: true
     transfersBaseUrl: "http://br-sta-manager:4028"
     clientId: "br-sisbajud"
-  # GLOBAL license mode: the only value the app accepts.
-  license:
-    organizationIds: "global"
   secrets:
     STA_CLIENT_SECRET: "dev-only-sta-client-secret"
     # br-sta's SeaweedFS runs with S3 auth off; the SDK still signs requests.

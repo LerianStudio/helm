@@ -583,8 +583,6 @@ ALLOW_INSECURE_TLS: {{ include "br-sisbajud.allowInsecureTLS" . | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.security "f" "allowCorsWildcard" "k" "ALLOW_CORS_WILDCARD" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.security "f" "allowInsecureOtel" "k" "ALLOW_INSECURE_OTEL" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.security "f" "allowWebhookPrivateNetwork" "k" "ALLOW_WEBHOOK_PRIVATE_NETWORK" "opt" true) }}
-# --- License (lib-license-go, GLOBAL mode); LICENSE_KEY lives in the Secret ------
-{{ include $kv (dict "cm" $cm "p" $b.license "f" "organizationIds" "k" "ORGANIZATION_IDS" "d" "global") }}
 # --- Multi-tenant (lerian-common.multiTenant.env; secrets via multiTenant.secret) --
 MULTI_TENANT_ENABLED: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "multiTenant" "field" "enabled" "nativeKey" "MULTI_TENANT_ENABLED" "default" "false") | quote }}
 {{ include "lerian-common.multiTenant.env" (dict "context" $ "configmap" $cm "enabled" $mtOn "requiredUrl" true "requiredRedisHost" true "emitRedis" true "emitPool" true "emitCache" true "emitAllowInsecure" true) }}
@@ -747,8 +745,6 @@ STREAMING_ENABLED: {{ $streamingRaw | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.identity "f" "declarationEnabled" "k" "IDP_DECLARATION_ENABLED" "d" "false") }}
 {{ include $kv (dict "cm" $cm "p" $b.identity "f" "host" "k" "IDP_HOST" "d" "") }}
 {{ include $kv (dict "cm" $cm "p" $b.identity "f" "m2mClientId" "k" "IDP_M2M_CLIENT_ID" "d" "") }}
-# --- M2M credential provider (multi-tenant) -----------------------------------
-{{ include $kv (dict "cm" $cm "p" $b.m2m "f" "targetService" "k" "M2M_TARGET_SERVICE" "opt" true) }}
 # --- OpenTelemetry (lerian-common.otel.env) ------------------------------------
 {{ include "lerian-common.otel.env" (dict "context" $ "configmap" $cm "enabledDefault" $telemetryDefault "endpointDefault" "localhost:4317" "deploymentEnvironmentDefault" $envName) }}
 {{ include $kv (dict "cm" $cm "p" $b.observability "f" "serviceName" "k" "OTEL_RESOURCE_SERVICE_NAME" "d" "br-sisbajud") }}
@@ -993,19 +989,6 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- include $req (dict "context" $ "key" "IDP_HOST" "value" (index $data "IDP_HOST") "why" "when IDP_DECLARATION_ENABLED=true" "set" "brSisbajud.identity.host") -}}
 {{- include $req (dict "context" $ "key" "IDP_M2M_CLIENT_ID" "value" (index $data "IDP_M2M_CLIENT_ID") "why" "when IDP_DECLARATION_ENABLED=true" "set" "brSisbajud.identity.m2mClientId") -}}
 {{- include $req (dict "context" $ "key" "IDP_M2M_CLIENT_SECRET" "secret" true "why" "when IDP_DECLARATION_ENABLED=true" "set" "brSisbajud.secrets.IDP_M2M_CLIENT_SECRET") -}}
-{{- end -}}
-{{- /* License mode: GLOBAL only; required in a production-like environment and, when
-   set, it must be "global" everywhere (validateLicenseConfig). A literal
-   brSisbajud.extraEnvVars entry wins over the ConfigMap; a valueFrom is
-   undecidable at render and only counts as provided. */ -}}
-{{- $orgX := include "br-sisbajud.extraEnv" . | fromYaml -}}
-{{- $org := trim (toString (index $data "ORGANIZATION_IDS")) -}}
-{{- if hasKey $orgX "ORGANIZATION_IDS" -}}{{- $org = trim (toString (index $orgX "ORGANIZATION_IDS")) -}}{{- end -}}
-{{- if $prodLike -}}
-{{- include $req (dict "context" $ "key" "ORGANIZATION_IDS" "value" $org "why" (printf "in a production-like environment (ENVIRONMENT_NAME=%q) and must be \"global\"" $envName) "set" "brSisbajud.license.organizationIds: \"global\" (the default)") -}}
-{{- end -}}
-{{- if and $org (ne $org "__valueFrom__") (ne (lower $org) "global") -}}
-{{- fail (printf "\n\nERROR: br-sisbajud: ORGANIZATION_IDS must be \"global\" (got %q): the app supports GLOBAL license mode only.\n" $org) -}}
 {{- end -}}
 {{- end -}}
 

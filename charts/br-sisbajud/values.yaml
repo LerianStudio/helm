@@ -295,8 +295,6 @@ brSisbajud:
   # a bundled subchart is enabled), allowCorsWildcard, allowInsecureOtel,
   # allowWebhookPrivateNetwork.
   security: {}
-  # -- organizationIds (must be "global"). LICENSE_KEY is a secret, required in every environment.
-  license: {}
   # -- Postgres pool tuning: maxOpenConns, maxIdleConns, connMaxLifetimeMins,
   # connMaxIdleTimeMins, connectTimeoutSec. Connection identity lives in datastores.
   postgres: {}
@@ -379,8 +377,6 @@ brSisbajud:
   # -- Access-manager declaration publisher (lib-auth WireFromEnv):
   # declarationEnabled, host, m2mClientId. IDP_M2M_CLIENT_SECRET is a secret.
   identity: {}
-  # -- M2M credential provider (multi-tenant): targetService.
-  m2m: {}
   # -- OTEL identity: serviceName, libraryName. enabled/endpoint come from global.observability.
   observability: {}
   # -- Rate limiting (lerian-common.rateLimit.env): enabled, max, windowSec,

@@ -76,6 +76,22 @@ tests:
       - failedTemplate:
           errorPattern: "CCS_DETAIL_MESSAGE_EMIT_ENABLED must be exactly"
 
+  - it: refuses a setting the image does not read (MAX_PAGINATION_LIMIT)
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.MAX_PAGINATION_LIMIT: "7"
+    asserts:
+      - failedTemplate:
+          errorPattern: "MAX_PAGINATION_LIMIT"
+
+  - it: refuses a setting the image does not read (OUTBOX_MAX_DISPATCH_ATTEMPTS)
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.OUTBOX_MAX_DISPATCH_ATTEMPTS: "5"
+    asserts:
+      - failedTemplate:
+          errorPattern: "OUTBOX_MAX_DISPATCH_ATTEMPTS"
+
   - it: refuses an ENV_NAME the app logger does not accept
     template: templates/boot-contract.yaml
     set:

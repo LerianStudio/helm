@@ -132,11 +132,8 @@ data:
   OUTBOX_PUBLISH_MAX_ATTEMPTS: {{ $cm.OUTBOX_PUBLISH_MAX_ATTEMPTS | default "3" | quote }}
   OUTBOX_PUBLISH_BACKOFF_MS: {{ $cm.OUTBOX_PUBLISH_BACKOFF_MS | default "200" | quote }}
   OUTBOX_RETRY_WINDOW_SEC: {{ $cm.OUTBOX_RETRY_WINDOW_SEC | default "300" | quote }}
-  OUTBOX_MAX_DISPATCH_ATTEMPTS: {{ $cm.OUTBOX_MAX_DISPATCH_ATTEMPTS | default "10" | quote }}
   OUTBOX_PROCESSING_TIMEOUT_SEC: {{ $cm.OUTBOX_PROCESSING_TIMEOUT_SEC | default "600" | quote }}
   OUTBOX_MAX_FAILED_PER_BATCH: {{ $cm.OUTBOX_MAX_FAILED_PER_BATCH | default "25" | quote }}
-  OUTBOX_INCLUDE_TENANT_METRICS: {{ $cm.OUTBOX_INCLUDE_TENANT_METRICS | default "false" | quote }}
-  OUTBOX_ALLOW_EMPTY_TENANT: {{ $cm.OUTBOX_ALLOW_EMPTY_TENANT | default "true" | quote }}
 
   # =====================================================================
   # OUTBOX DISPATCH (passthrough)
@@ -185,9 +182,6 @@ data:
   SWAGGER_ENABLED: {{ $cm.SWAGGER_ENABLED | default "true" | quote }}
   SWAGGER_TITLE: {{ $cm.SWAGGER_TITLE | default "br-ccs" | quote }}
   SWAGGER_VERSION: {{ $cm.SWAGGER_VERSION | default .Chart.AppVersion | quote }}
-  SWAGGER_BASE_PATH: {{ $cm.SWAGGER_BASE_PATH | default "/" | quote }}
-  SWAGGER_LEFT_DELIM: {{ $cm.SWAGGER_LEFT_DELIM | default "{{" | quote }}
-  SWAGGER_RIGHT_DELIM: {{ $cm.SWAGGER_RIGHT_DELIM | default "}}" | quote }}
   {{- if $cm.SWAGGER_DESCRIPTION }}
   SWAGGER_DESCRIPTION: {{ $cm.SWAGGER_DESCRIPTION | quote }}
   {{- end }}
@@ -202,11 +196,10 @@ data:
         "deploymentEnvironmentDefault" "production") | nindent 2 }}
   {{- include "lerian-common.otel.envFlat" (dict
         "configmap" $cm
-        "keys" (list "OTEL_RESOURCE_SERVICE_NAME" "OTEL_LIBRARY_NAME" "OTEL_RESOURCE_SERVICE_VERSION")
+        "keys" (list "OTEL_RESOURCE_SERVICE_NAME" "OTEL_LIBRARY_NAME")
         "defaults" (dict
           "OTEL_RESOURCE_SERVICE_NAME" "br-ccs"
-          "OTEL_LIBRARY_NAME" "br-ccs"
-          "OTEL_RESOURCE_SERVICE_VERSION" (.Values.brCcs.image.tag | default .Chart.AppVersion))) | nindent 2 }}
+          "OTEL_LIBRARY_NAME" "br-ccs")) | nindent 2 }}
   {{- /* ALLOW_INSECURE_OTEL (modeled setting): brCcs.configmap.ALLOW_INSECURE_OTEL >
      global.observability.allowInsecureOtel; rendered only when one is set (null =
      unset, "" = refusal, rendered as is), so it also reaches the app when the
@@ -233,16 +226,11 @@ data:
   # =====================================================================
   # OBSERVABILITY / IDEMPOTENCY / PAGINATION (passthrough)
   # =====================================================================
-  DB_METRICS_INTERVAL_SEC: {{ $cm.DB_METRICS_INTERVAL_SEC | default "15" | quote }}
-  IDEMPOTENCY_RETRY_WINDOW_SEC: {{ $cm.IDEMPOTENCY_RETRY_WINDOW_SEC | default "300" | quote }}
-  MAX_PAGINATION_LIMIT: {{ $cm.MAX_PAGINATION_LIMIT | default "100" | quote }}
-  MAX_PAGINATION_MONTH_DATE_RANGE: {{ $cm.MAX_PAGINATION_MONTH_DATE_RANGE | default "3" | quote }}
 
   # =====================================================================
   # M2M CREDENTIALS (non-secret portion — passthrough). API keys / client
   # secrets live in the Secret; multi-tenant reads each client's pair from AWS Secrets Manager.
   # =====================================================================
-  M2M_CREDENTIAL_CACHE_TTL_SEC: {{ $cm.M2M_CREDENTIAL_CACHE_TTL_SEC | default "300" | quote }}
   {{- /* Region of the Secrets Manager holding each client's machine credentials
      (multi-tenant only; the render requires it there). */}}
   {{- if and $cm.AWS_REGION (not (hasKey $extra "AWS_REGION")) }}

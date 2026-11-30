@@ -1,0 +1,49 @@
+suite: review fixes (replica password key, boolean false flags)
+templates:
+  - templates/matcher/deployment.yaml
+  - templates/matcher/configmap.yaml
+  - templates/matcher/secrets.yaml
+release:
+  name: matcher
+  namespace: matcher
+set:
+  matcher.configmap.DEPLOYMENT_MODE: byoc
+  matcher.secrets.RABBITMQ_PASSWORD: x
+tests:
+  - it: bundled PostgreSQL feeds the replica password from the matcher user's password key
+    template: templates/matcher/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_REPLICA_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: matcher-postgresql
+                key: password
+
+  - it: a boolean false keeps ALLOW_INSECURE_TLS and the worker flags off
+    template: templates/matcher/configmap.yaml
+    set:
+      matcher.configmap.ALLOW_INSECURE_TLS: false
+      matcher.configmap.EXPORT_WORKER_ENABLED: false
+      matcher.configmap.CLEANUP_WORKER_ENABLED: false
+    asserts:
+      - equal:
+          path: data.ALLOW_INSECURE_TLS
+          value: "false"
+      - equal:
+          path: data.EXPORT_WORKER_ENABLED
+          value: "false"
+      - equal:
+          path: data.CLEANUP_WORKER_ENABLED
+          value: "false"
+
+  - it: an empty flag still takes the chart default
+    template: templates/matcher/configmap.yaml
+    set:
+      matcher.configmap.ALLOW_INSECURE_TLS: ""
+    asserts:
+      - equal:
+          path: data.ALLOW_INSECURE_TLS
+          value: "true"

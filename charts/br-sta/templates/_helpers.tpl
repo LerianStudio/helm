@@ -1024,8 +1024,8 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- fail (printf "\n\nERROR: br-sta: a SASL mechanism is required outside a development-class environment (ENV_NAME=%q).\n  set: global.streaming.saslMechanism + saslUsername (and common.secrets.STREAMING_SASL_PASSWORD or common.secretRefs.STREAMING_SASL_PASSWORD)\n" $envName) -}}
 {{- end -}}
 {{- end -}}
-{{- if and $mtOn (not $devClass) (eq (include $isTrue (index $data "STREAMING_SASL_ALLOW_PLAINTEXT" | default "")) "true") -}}
-{{- fail "\n\nERROR: br-sta: STREAMING_SASL_ALLOW_PLAINTEXT=true is refused in multi-tenant mode outside a development-class environment (a client's SASL credential must cross the wire encrypted).\n  set: global.streaming.saslAllowPlaintext=false\n" -}}
+{{- if and (not $devClass) (eq (include $isTrue (index $data "STREAMING_SASL_ALLOW_PLAINTEXT" | default "")) "true") -}}
+{{- fail "\n\nERROR: br-sta: STREAMING_SASL_ALLOW_PLAINTEXT=true is refused outside a development-class environment (a client's SASL credential must cross the wire encrypted).\n  set: global.streaming.saslAllowPlaintext=false\n" -}}
 {{- end -}}
 {{- $ceSource := index $data "STREAMING_CLOUDEVENTS_SOURCE" | default "" -}}
 {{- if and (hasKey $data "STREAMING_CLOUDEVENTS_SOURCE") (ne (toString $ceSource) "br-sta") -}}

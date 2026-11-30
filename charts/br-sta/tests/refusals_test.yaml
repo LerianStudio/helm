@@ -317,19 +317,11 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "ALLOW_INSECURE_REDIS=true is refused"
-  - it: refuses plaintext SASL in multi-tenant outside development
+  - it: refuses plaintext SASL outside development
     set:
       global:
-        multiTenant:
-          enabled: true
-          url: http://tenant-manager.example.invalid:4026
-          redisHost: valkey.example.invalid
-          redisTls: "true"
         streaming:
           saslAllowPlaintext: "true"
-      common:
-        secrets:
-          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
     asserts:
       - failedTemplate:
           errorPattern: "STREAMING_SASL_ALLOW_PLAINTEXT=true is refused"

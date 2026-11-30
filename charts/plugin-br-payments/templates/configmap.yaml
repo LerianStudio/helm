@@ -71,6 +71,12 @@ data:
   {{- if hasKey $cm "CONSULT_RATE_LIMIT_WINDOW_SEC" }}
   CONSULT_RATE_LIMIT_WINDOW_SEC: {{ index $cm "CONSULT_RATE_LIMIT_WINDOW_SEC" | quote }}
   {{- end }}
+  {{- if hasKey $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX" }}
+  CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX: {{ index $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC" }}
+  CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC: {{ index $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC" | quote }}
+  {{- end }}
   # ====================================================================
   # MULTI-TENANCY
   # ====================================================================
@@ -194,6 +200,42 @@ data:
   {{- if hasKey $cm "COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC" }}
   COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC: {{ index $cm "COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC" | quote }}
   {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC" }}
+  COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC: {{ index $cm "COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC" }}
+  COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC: {{ index $cm "COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC" }}
+  COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC: {{ index $cm "COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC" }}
+  COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC: {{ index $cm "COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC" }}
+  COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC" }}
+  COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC" }}
+  COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC: {{ index $cm "COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC" }}
+  COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC" }}
+  COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC" }}
+  COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC" }}
+  COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_SILOC_BASE_URL" }}
+  COLLECTIONS_SILOC_BASE_URL: {{ index $cm "COLLECTIONS_SILOC_BASE_URL" | quote }}
+  {{- end }}
   {{- if hasKey $cm "COLLECTIONS_DISABLED" }}
   COLLECTIONS_DISABLED: {{ index $cm "COLLECTIONS_DISABLED" | quote }}
   {{- end }}
@@ -308,6 +350,48 @@ data:
   {{- if hasKey $cm "BOLETO_BATCH_CANCEL_CONCURRENCY" }}
   BOLETO_BATCH_CANCEL_CONCURRENCY: {{ index $cm "BOLETO_BATCH_CANCEL_CONCURRENCY" | quote }}
   {{- end }}
+  {{- /* BOLETO MAINTENANCE (cancellation and amendment conference): keys read from app 1.7.0, each rendered only when set, so the
+     default render is unchanged (no checksum/config roll). */}}
+  {{- if hasKey $cm "BOLETO_CANCELLATION_PENDING_CHECK_AFTER" }}
+  BOLETO_CANCELLATION_PENDING_CHECK_AFTER: {{ index $cm "BOLETO_CANCELLATION_PENDING_CHECK_AFTER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER" }}
+  BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER: {{ index $cm "BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_AMENDMENT_PENDING_CHECK_AFTER" }}
+  BOLETO_AMENDMENT_PENDING_CHECK_AFTER: {{ index $cm "BOLETO_AMENDMENT_PENDING_CHECK_AFTER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF" }}
+  BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF: {{ index $cm "BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_MAINTENANCE_CHECK_ERROR_AFTER" }}
+  BOLETO_MAINTENANCE_CHECK_ERROR_AFTER: {{ index $cm "BOLETO_MAINTENANCE_CHECK_ERROR_AFTER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_MAINTENANCE_PENDING_ALERT_AFTER" }}
+  BOLETO_MAINTENANCE_PENDING_ALERT_AFTER: {{ index $cm "BOLETO_MAINTENANCE_PENDING_ALERT_AFTER" | quote }}
+  {{- end }}
+  {{- /* CNAB (file sealing keys live in app.secrets): keys read from app 1.7.0, each rendered only when set, so the
+     default render is unchanged (no checksum/config roll). */}}
+  {{- if hasKey $cm "CNAB_FILE_ENCRYPTION_KEY_ID" }}
+  CNAB_FILE_ENCRYPTION_KEY_ID: {{ index $cm "CNAB_FILE_ENCRYPTION_KEY_ID" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "CNAB_AMENDMENTS_ENABLED" }}
+  CNAB_AMENDMENTS_ENABLED: {{ index $cm "CNAB_AMENDMENTS_ENABLED" | quote }}
+  {{- end }}
+  {{- /* ANTIFRAUD (approved partner destinations, set by the deploy): keys read from app 1.7.0, each rendered only when set, so the
+     default render is unchanged (no checksum/config roll). */}}
+  {{- if hasKey $cm "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS" }}
+  ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: {{ index $cm "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "ANTIFRAUD_PARTNER_HOSTS" }}
+  ANTIFRAUD_PARTNER_HOSTS: {{ index $cm "ANTIFRAUD_PARTNER_HOSTS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "ANTIFRAUD_PARTNER_TOKEN_URLS" }}
+  ANTIFRAUD_PARTNER_TOKEN_URLS: {{ index $cm "ANTIFRAUD_PARTNER_TOKEN_URLS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "ANTIFRAUD_SECRETS_BACKEND" }}
+  ANTIFRAUD_SECRETS_BACKEND: {{ index $cm "ANTIFRAUD_SECRETS_BACKEND" | quote }}
+  {{- end }}
   # ====================================================================
   # MIDAZ
   # ====================================================================
@@ -415,6 +499,9 @@ data:
   {{- end }}
   {{- if hasKey $cm "RECONCILIATION_INSTALLMENT_RECOVERY_ESCALATION_AGE" }}
   RECONCILIATION_INSTALLMENT_RECOVERY_ESCALATION_AGE: {{ index $cm "RECONCILIATION_INSTALLMENT_RECOVERY_ESCALATION_AGE" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "RECONCILIATION_OUTCOME_SOURCE_MIN_AGE" }}
+  RECONCILIATION_OUTCOME_SOURCE_MIN_AGE: {{ index $cm "RECONCILIATION_OUTCOME_SOURCE_MIN_AGE" | quote }}
   {{- end }}
   # ====================================================================
   # WEBHOOKS

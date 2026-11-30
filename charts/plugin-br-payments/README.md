@@ -190,6 +190,8 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `RELAXED_RATE_LIMIT_WINDOW_SEC` | `"60"` |
 | `CONSULT_RATE_LIMIT_MAX` | unset (app default `100`) |
 | `CONSULT_RATE_LIMIT_WINDOW_SEC` | unset (app default `60`) |
+| `CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX` | read only by app versions from 1.7.0; unset (app default `60` downloads of a CNAB return file per tenant per window; zero or negative stops the boot) |
+| `CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC` | read only by app versions from 1.7.0; unset (app default `60`; zero or negative stops the boot) |
 
 `CONSULT_RATE_LIMIT_*` is the bill consult route's own in-process limit per (tenantId, sub). It is not the `AGGRESSIVE_*` tier, and `RATE_LIMIT_ENABLED` does not turn it off.
 
@@ -246,7 +248,7 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 
 <details><summary><b>COLLECTIONS (Gestão de Cobrança)</b></summary>
 
-Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_TENANT_COLLECTIONS_POSTGRES_MODULE` nor `COLLECTIONS_POSTGRES_HOST` set, the app reads none of these keys. With the module on, a value outside its bounds stops the boot. `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET` and `COLLECTIONS_CURSOR_HMAC_KEY` are `app.secrets` keys: the cursor HMAC key (standard base64 of exactly 32 bytes) is required once the module is on, and the PCR client credentials are single-tenant only, set both or neither.
+Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_TENANT_COLLECTIONS_POSTGRES_MODULE` nor `COLLECTIONS_POSTGRES_HOST` set, the app reads none of these keys. With the module on, a value outside its bounds stops the boot. `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_SILOC_CLIENT_ID`, `COLLECTIONS_SILOC_CLIENT_SECRET` and `COLLECTIONS_CURSOR_HMAC_KEY` are `app.secrets` keys: the cursor HMAC key (standard base64 of exactly 32 bytes) is required once the module is on, and the PCR and SILOC client credentials are single-tenant only, set both or neither (the SILOC pair from app 1.7.0).
 
 | Key | Default |
 |-----|---------|
@@ -268,6 +270,18 @@ Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_
 | `COLLECTIONS_ENABLEMENT_ITEM_INTERVAL_SEC` | unset (app default `5`, bounds 1–300) |
 | `COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC` | unset (app default `5`, bounds 1–300) |
 | `COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC` | unset (app default `30`, bounds 5–3600) |
+| `COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 60–86400) |
+| `COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 60–86400) |
+| `COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `60`, bounds 10–3600) |
+| `COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `300`, bounds 30–86400) |
+| `COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `60`, bounds 10–900) |
+| `COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `30`, bounds 5–900) |
+| `COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 60–86400) |
+| `COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `60`, bounds 10–3600) |
+| `COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `300`, bounds 10–3600) |
+| `COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `5`, bounds 1–300) |
+| `COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 300–86400) |
+| `COLLECTIONS_SILOC_BASE_URL` | read only by app versions from 1.7.0; unset (no app default). Single-tenant only: the SILOC the business-day calendar is read from, an http or https `scheme://host[:port]` with no path; with authentication on, plain http only on loopback unless `MIDAZ_ALLOW_INSECURE_HTTP` is on. Unset still boots, and every calendar read answers that the SILOC is not configured. In multi-tenant the address comes from the tenant's `br-siloc` credential in the Tenant Manager |
 | `COLLECTIONS_DISABLED` | unset (app default `"false"`; single-tenant only: `"true"` refuses new issuances with 422 PBP-0833 while what was already issued keeps closing) |
 
 </details>
@@ -341,6 +355,45 @@ Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_
 
 </details>
 
+<details><summary><b>BOLETO MAINTENANCE</b></summary>
+
+How the app confers the cancellation and amendment requests a provider left without an answer.
+
+| Key | Default |
+|-----|---------|
+| `BOLETO_CANCELLATION_PENDING_CHECK_AFTER` | read only by app versions from 1.7.0; unset (app default `2m`) |
+| `BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER` | read only by app versions from 1.7.0; unset (app default `30m`) |
+| `BOLETO_AMENDMENT_PENDING_CHECK_AFTER` | read only by app versions from 1.7.0; unset (app default `10m`) |
+| `BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF` | read only by app versions from 1.7.0; unset (app default `1h`) |
+| `BOLETO_MAINTENANCE_CHECK_ERROR_AFTER` | read only by app versions from 1.7.0; unset (app default `3`) |
+| `BOLETO_MAINTENANCE_PENDING_ALERT_AFTER` | read only by app versions from 1.7.0; unset (app default `24h`; past it a request still waiting is logged at ERROR on every tick) |
+
+</details>
+
+<details><summary><b>CNAB</b></summary>
+
+Read only by app versions from 1.7.0. `CNAB_FILE_ENCRYPTION_KEYS` is an `app.secrets` key: a JSON object of key id to the standard base64 of a secret of at least 32 bytes. It and `CNAB_FILE_ENCRYPTION_KEY_ID` are set together or not at all, and the key id must be one of its keys. With neither set the app boots without CNAB files: new CNAB remittances answer 503 and the CNAB dispatch does not start. Anything else invalid stops the boot.
+
+| Key | Default |
+|-----|---------|
+| `CNAB_FILE_ENCRYPTION_KEY_ID` | unset (no app default). The key of `CNAB_FILE_ENCRYPTION_KEYS` that seals new files, matching `^[a-z0-9_-]{1,32}$` |
+| `CNAB_AMENDMENTS_ENABLED` | unset (app default `"false"`). The deployment's lock on the remittance's title amendments: off, every amendment is refused whatever the tenant's setting; on, each tenant releases them with its own `cnab_amendments_enabled` |
+
+</details>
+
+<details><summary><b>ANTIFRAUD</b></summary>
+
+Read only by app versions from 1.7.0. The destinations a tenant's antifraud partner route may reach, comma-separated and set only by the deploy. With none set, every partner route is refused.
+
+| Key | Default |
+|-----|---------|
+| `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | unset. Exact hosts or IPs, any port, also reachable over http or a private address |
+| `ANTIFRAUD_PARTNER_HOSTS` | unset. `host` or `host:port` of public https endpoints and feedback endpoints |
+| `ANTIFRAUD_PARTNER_TOKEN_URLS` | unset. Exact token URLs, compared byte for byte |
+| `ANTIFRAUD_SECRETS_BACKEND` | unset. Where the partner credentials live: `aws` or `vault`. Unset builds no credential reader, and a validation that is on denies with `INVALID_CONFIG` |
+
+</details>
+
 <details><summary><b>MIDAZ</b></summary>
 
 | Key | Default |
@@ -387,6 +440,7 @@ Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_
 | `RECONCILIATION_INSTALLMENT_DISCOUNT_CUTOFF_MARGIN` | read only by app versions after 1.0.2; unset (app default `30m`; capped at `6h`; zero, negative or unparseable takes the default) |
 | `RECONCILIATION_INSTALLMENT_RECOVERY_ALERT_AGE` | read only by app versions after 1.0.2; unset (app default `1h`; the alert never changes the installment) |
 | `RECONCILIATION_INSTALLMENT_RECOVERY_ESCALATION_AGE` | read only by app versions after 1.0.2; unset (app default `24h`; an escalation not greater than the alert age is replaced at boot, with a warning) |
+| `RECONCILIATION_OUTCOME_SOURCE_MIN_AGE` | read only by app versions from 1.7.0; unset (app default `30m`, bounds 5m–24h) |
 
 </details>
 
@@ -420,7 +474,7 @@ The chart injects `ALLOW_INSECURE_OTEL` only together with the node-local collec
 
 </details>
 
-**Secret keys** (`app.secrets`, each rendered only when set): `POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `BTG_WEBHOOK_HMAC_SECRET`, `INTERNAL_API_KEY`, `INTERNAL_API_KEY_PREVIOUS`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`, `LICENSE_KEY`, `PLUGIN_AUTH_CLIENT_ID`, `PLUGIN_AUTH_CLIENT_SECRET`, `MULTI_TENANT_SERVICE_API_KEY`, `CONSULT_AUDIT_HMAC_KEY`, `IDP_M2M_CLIENT_ID`, `IDP_M2M_CLIENT_SECRET`, `SANDBOX_FAKEBTG_ADMIN_KEY`, `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_CURSOR_HMAC_KEY`.
+**Secret keys** (`app.secrets`, each rendered only when set): `POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `BTG_WEBHOOK_HMAC_SECRET`, `INTERNAL_API_KEY`, `INTERNAL_API_KEY_PREVIOUS`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`, `LICENSE_KEY`, `PLUGIN_AUTH_CLIENT_ID`, `PLUGIN_AUTH_CLIENT_SECRET`, `MULTI_TENANT_SERVICE_API_KEY`, `CONSULT_AUDIT_HMAC_KEY`, `IDP_M2M_CLIENT_ID`, `IDP_M2M_CLIENT_SECRET`, `SANDBOX_FAKEBTG_ADMIN_KEY`, `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_CURSOR_HMAC_KEY`, `COLLECTIONS_SILOC_CLIENT_ID`, `COLLECTIONS_SILOC_CLIENT_SECRET`, `CNAB_FILE_ENCRYPTION_KEYS`.
 
 **Refused at render**, with the replacement named: `MULTI_TENANCY_ENABLED`, `MULTI_TENANT_MANAGER_URL`, `MULTI_TENANT_CLIENT_TIMEOUT_SEC`, `MULTI_TENANT_CACHE_TTL_MINUTES`, `MULTI_TENANT_CB_THRESHOLD`, `MULTI_TENANT_CB_TIMEOUT_SEC`, `MIDAZ_ONBOARDING_URL`, `MIDAZ_TRANSACTION_URL`, `OUTBOX_ENABLED`, `OUTBOX_TABLE_NAME`, `CIRCUIT_BREAKER_ENABLED`, `RATE_LIMIT_READ`, `RATE_LIMIT_WRITE`, `RECONCILIATION_LOOKBACK_HOURS`, `EXAMPLE_STATUS_PROVIDER_MODE`, `RECONCILIATION_MAX_PROVIDER_PAGES` (`app.configmap`); `BTG_CLIENT_ID`, `BTG_CLIENT_SECRET`, `BTG_WEBHOOK_SECRET` (`app.secrets`). The retired ones are no longer read by the application.
 

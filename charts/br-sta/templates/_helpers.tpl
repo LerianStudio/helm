@@ -375,8 +375,8 @@ gates fire on exactly "production" (fail-closed default).
 
 {{/*
 br-sta.devClass — "true" when the env name is one of the app's
-development-class names (br-sfn shared/envclass: development, develop, dev,
-local, test; case-insensitive). Only there does the app accept
+development-class names (the image's development class: development, develop,
+dev, local, test; case-insensitive). Only there does the app accept
 PLUGIN_AUTH_ENABLED=false, and only there does the chart render its dev-only
 bundles.
 */}}
@@ -913,7 +913,7 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- $envName := include "br-sta.envName" . -}}
 {{- $mtOn := eq (include "br-sta.multiTenantEnabled" .) "true" -}}
 {{- $isTrue := "br-sta.isTrue" -}}
-{{- /* Inbound auth switch (shared/envclass.ResolveAuthSwitch). */ -}}
+{{- /* Inbound auth switch. */ -}}
 {{- $auth := toString (index $data "PLUGIN_AUTH_ENABLED") -}}
 {{- if not (has $auth (list "true" "false")) -}}
 {{- fail (printf "\n\nERROR: br-sta: PLUGIN_AUTH_ENABLED must be exactly \"true\" or \"false\" (got %q).\n  set: global.auth.enabled\n" $auth) -}}

@@ -1,0 +1,235 @@
+suite: br-ccs installs in both tenancy modes
+templates:
+  - templates/boot-contract.yaml
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+  - templates/deployment.yaml
+  - templates/migrations.yaml
+  - templates/migration-secret.yaml
+  - templates/bootstrap-postgres.yaml
+release:
+  name: br-ccs
+  namespace: br-ccs
+values:
+  - values/boot-contract.yaml
+  - values/multi-tenant.yaml
+tests:
+  - it: delivers the whole multi-tenant group and no streaming block
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_ENABLED
+          value: "true"
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: https://tenant-manager.example.com
+      - equal:
+          path: data.MULTI_TENANT_REDIS_HOST
+          value: tenant-manager-redis.example.internal
+      - equal:
+          path: data.AWS_REGION
+          value: us-east-1
+      - exists:
+          path: data.MULTI_TENANT_ALLOW_INSECURE_HTTP
+      - notExists:
+          path: data.STREAMING_BROKERS
+      - notExists:
+          path: data.STREAMING_CLOUDEVENTS_SOURCE
+      - hasDocuments:
+          count: 0
+        template: templates/boot-contract.yaml
+
+  - it: puts the Tenant Manager API key in the Secret
+    template: templates/secrets.yaml
+    asserts:
+      - equal:
+          path: stringData.MULTI_TENANT_SERVICE_API_KEY
+          value: placeholder
+
+  - it: requires the Tenant Manager API key
+    template: templates/secrets.yaml
+    set:
+      brCcs.secrets.MULTI_TENANT_SERVICE_API_KEY: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_SERVICE_API_KEY"
+
+  - it: requires the Tenant Manager URL
+    template: templates/deployment.yaml
+    set:
+      brCcs.configmap.MULTI_TENANT_URL: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_URL is required"
+
+  - it: requires AWS_REGION
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.AWS_REGION: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "AWS_REGION is required in multi-tenant mode"
+
+  - it: renders no migration Job, migration Secret or Postgres bootstrap
+    set:
+      global.externalPostgresDefinitions.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/migrations.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/migration-secret.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/bootstrap-postgres.yaml
+
+  - it: renders the migration Job, its Secret and the bootstrap in single-tenant mode
+    set:
+      brCcs.multiTenant.enabled: false
+      global.externalPostgresDefinitions.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/migrations.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/migration-secret.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/bootstrap-postgres.yaml
+
+  - it: waits for no dependency before the pod starts
+    template: templates/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+
+  - it: waits only for Postgres in single-tenant mode
+    template: templates/deployment.yaml
+    set:
+      brCcs.multiTenant.enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 1
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait-for-postgres
+      - notMatchRegex:
+          path: spec.template.spec.initContainers[0].command[2]
+          pattern: REDIS
+
+  - it: asks for no POSTGRES_ value
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.POSTGRES_HOST: ""
+      brCcs.secrets.POSTGRES_PASSWORD: ""
+    asserts:
+      - notExists:
+          path: data.POSTGRES_HOST
+      - hasDocuments:
+          count: 0
+        template: templates/boot-contract.yaml
+
+  - it: refuses PLUGIN_AUTH_ENABLED=false even in a development environment
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.ENV_NAME: development
+      brCcs.configmap.PLUGIN_AUTH_ENABLED: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_ENABLED=false is only accepted"
+
+  - it: asks for no Reporter or STA client credential
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.REPORTER_CLIENT_ID: ""
+      brCcs.secrets.STA_CLIENT_SECRET: ""
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses a fixed Reporter template id
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.REPORTER_TEMPLATE_ID_CCS0002: fixed-id
+    asserts:
+      - failedTemplate:
+          errorPattern: "REPORTER_TEMPLATE_ID_CCS0002 is set, and multi-tenant mode accepts only"
+
+  - it: refuses an ENV_NAME the tenant lookup does not accept
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.ENV_NAME: dev
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs ENV_NAME to be development, staging or production"
+
+  - it: accepts ENVIRONMENT_NAME for an ENV_NAME the tenant lookup does not accept
+    set:
+      brCcs.configmap.ENV_NAME: dev
+      brCcs.configmap.ENVIRONMENT_NAME: development
+    asserts:
+      - equal:
+          path: data.ENVIRONMENT_NAME
+          value: development
+        template: templates/configmap.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/boot-contract.yaml
+
+  - it: refuses an ENVIRONMENT_NAME the tenant lookup does not accept
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.ENVIRONMENT_NAME: local
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs ENVIRONMENT_NAME to be development, staging or production"
+
+  - it: renders no ENVIRONMENT_NAME when it is unset
+    template: templates/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.ENVIRONMENT_NAME
+
+  - it: starts no credential helper by default
+    template: templates/deployment.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+      - notExists:
+          path: spec.template.spec.volumes
+
+  - it: runs the IAM Roles Anywhere sidecar, its IMDS env and its certificate volume when enabled
+    template: templates/deployment.yaml
+    set:
+      aws.rolesAnywhere.enabled: true
+      aws.rolesAnywhere.trustAnchorArn: arn:aws:rolesanywhere:us-east-2:111111111111:trust-anchor/placeholder
+      aws.rolesAnywhere.profileArn: arn:aws:rolesanywhere:us-east-2:111111111111:profile/placeholder
+      aws.rolesAnywhere.roleArn: arn:aws:iam::111111111111:role/placeholder
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 2
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: aws-signing-helper
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AWS_EC2_METADATA_SERVICE_ENDPOINT, value: "http://127.0.0.1:9911"}
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: iam-certs
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 65532
+
+  - it: refuses the Roles Anywhere sidecar without its role
+    template: templates/deployment.yaml
+    set:
+      aws.rolesAnywhere.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "aws.rolesAnywhere.trustAnchorArn is required"

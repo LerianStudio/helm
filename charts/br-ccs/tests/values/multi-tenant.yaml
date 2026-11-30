@@ -1,0 +1,13 @@
+# Multi-tenant mode on top of values/boot-contract.yaml: what the image requires
+# there besides the single-tenant install (placeholders, never a real credential).
+brCcs:
+  multiTenant:
+    enabled: true
+  configmap:
+    AWS_REGION: us-east-1
+  secrets:
+    MULTI_TENANT_SERVICE_API_KEY: placeholder
+global:
+  multiTenant:
+    url: https://tenant-manager.example.com
+    redisHost: tenant-manager-redis.example.internal

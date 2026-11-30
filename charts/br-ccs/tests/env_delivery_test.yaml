@@ -175,3 +175,81 @@ tests:
           value: ccs
       - exists:
           path: spec.template.metadata.annotations["checksum/configmap"]
+
+  # --- The master key is a deploy secret, in both modes ------------------------
+  - it: puts the master key in the Secret and never in the ConfigMap
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    asserts:
+      - equal:
+          path: stringData.CCS_CRYPTO_MASTER_KEY
+          value: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+        template: templates/secrets.yaml
+      - notExists:
+          path: data.CCS_CRYPTO_MASTER_KEY
+        template: templates/configmap.yaml
+
+  - it: puts the master key in the Secret and never in the ConfigMap in multi-tenant mode
+    set:
+      brCcs.multiTenant.enabled: true
+      brCcs.secrets.MULTI_TENANT_SERVICE_API_KEY: placeholder
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+      global.multiTenant.url: https://tenant-manager.example.com
+      global.multiTenant.redisHost: tenant-manager-redis.example.internal
+    asserts:
+      - equal:
+          path: stringData.CCS_CRYPTO_MASTER_KEY
+          value: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+        template: templates/secrets.yaml
+      - notExists:
+          path: data.CCS_CRYPTO_MASTER_KEY
+        template: templates/configmap.yaml
+
+  - it: reads the master key from the external Secret when one is named
+    set:
+      brCcs.useExistingSecret: true
+      brCcs.existingSecretName: br-ccs-external
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/secrets.yaml
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[0].secretRef.name
+          value: br-ccs-external
+        template: templates/deployment.yaml
+
+  # --- Valkey CA --------------------------------------------------------------
+  - it: mounts the Valkey CA from the named Secret at the path the app reads
+    template: templates/deployment.yaml
+    set:
+      brCcs.valkeyCaSecret: valkey-ca
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: valkey-ca, mountPath: /etc/br-ccs/tls/valkey-ca.pem, subPath: valkey-ca.pem, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: valkey-ca, secret: {secretName: valkey-ca}}
+
+  - it: mounts no Valkey CA when no Secret is named
+    template: templates/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - notExists:
+          path: spec.template.spec.volumes
+
+  # --- Streaming has no off switch ----------------------------------------------
+  - it: renders the broker block with the roster source in single-tenant mode
+    template: templates/configmap.yaml
+    set:
+      global.streaming.brokers: kafka.example.internal:9093
+    asserts:
+      - equal:
+          path: data.STREAMING_BROKERS
+          value: kafka.example.internal:9093
+      - equal:
+          path: data.STREAMING_CLOUDEVENTS_SOURCE
+          value: br-ccs
+      - notExists:
+          path: data.STREAMING_ENABLED

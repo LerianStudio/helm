@@ -471,6 +471,24 @@ tests:
           count: 0
         template: templates/boot-contract.yaml
 
+  # --- 9b. Streaming has no off switch ---------------------------------------
+  - it: requires STREAMING_BROKERS in single-tenant mode
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.STREAMING_BROKERS: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_BROKERS is required in single-tenant mode"
+
+  - it: takes the brokers from global.streaming
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.STREAMING_BROKERS: ""
+      global.streaming.brokers: kafka.example.internal:9093
+    asserts:
+      - hasDocuments:
+          count: 0
+
   # --- 10. Reporter and circuit breaker -----------------------------
   - it: requires REPORTER_URL whatever REPORTER_ENABLED says
     template: templates/boot-contract.yaml

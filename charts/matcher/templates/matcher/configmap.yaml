@@ -6,7 +6,7 @@
 {{- define "matcher.configmapExplicit" -}}
 # Application Settings
 DEPLOYMENT_MODE: {{ required "matcher.configmap.DEPLOYMENT_MODE is required: set it to saas, byoc or local" .Values.matcher.configmap.DEPLOYMENT_MODE | quote }}
-ALLOW_INSECURE_TLS: {{ .Values.matcher.configmap.ALLOW_INSECURE_TLS | default "true" | quote }}
+ALLOW_INSECURE_TLS: {{ include "matcher.configBool" (dict "value" .Values.matcher.configmap.ALLOW_INSECURE_TLS "default" "true") | quote }}
 ENV_NAME: {{ .Values.matcher.configmap.ENV_NAME | default "production" | quote }}
 LOG_LEVEL: {{ .Values.matcher.configmap.LOG_LEVEL | default "info" | quote }}
 SERVER_ADDRESS: {{ .Values.matcher.configmap.SERVER_ADDRESS | default ":8080" | quote }}
@@ -131,7 +131,7 @@ OBJECT_STORAGE_BUCKET: {{ .Values.matcher.configmap.OBJECT_STORAGE_BUCKET | defa
 OBJECT_STORAGE_USE_PATH_STYLE: {{ .Values.matcher.configmap.OBJECT_STORAGE_USE_PATH_STYLE | default "true" | quote }}
 
 # Export Worker (runs as goroutine in same process)
-EXPORT_WORKER_ENABLED: {{ .Values.matcher.configmap.EXPORT_WORKER_ENABLED | default "true" | quote }}
+EXPORT_WORKER_ENABLED: {{ include "matcher.configBool" (dict "value" .Values.matcher.configmap.EXPORT_WORKER_ENABLED "default" "true") | quote }}
 EXPORT_WORKER_POLL_INTERVAL_SEC: {{ .Values.matcher.configmap.EXPORT_WORKER_POLL_INTERVAL_SEC | default "5" | quote }}
 EXPORT_WORKER_PAGE_SIZE: {{ .Values.matcher.configmap.EXPORT_WORKER_PAGE_SIZE | default "1000" | quote }}
 EXPORT_PRESIGN_EXPIRY_SEC: {{ .Values.matcher.configmap.EXPORT_PRESIGN_EXPIRY_SEC | default "3600" | quote }}
@@ -143,7 +143,7 @@ WEBHOOK_TIMEOUT_SEC: {{ .Values.matcher.configmap.WEBHOOK_TIMEOUT_SEC | default 
 CALLBACK_RATE_LIMIT_PER_MIN: {{ .Values.matcher.configmap.CALLBACK_RATE_LIMIT_PER_MIN | default "60" | quote }}
 
 # Cleanup Worker
-CLEANUP_WORKER_ENABLED: {{ .Values.matcher.configmap.CLEANUP_WORKER_ENABLED | default "true" | quote }}
+CLEANUP_WORKER_ENABLED: {{ include "matcher.configBool" (dict "value" .Values.matcher.configmap.CLEANUP_WORKER_ENABLED "default" "true") | quote }}
 CLEANUP_WORKER_INTERVAL_SEC: {{ .Values.matcher.configmap.CLEANUP_WORKER_INTERVAL_SEC | default "3600" | quote }}
 CLEANUP_WORKER_BATCH_SIZE: {{ .Values.matcher.configmap.CLEANUP_WORKER_BATCH_SIZE | default "100" | quote }}
 CLEANUP_WORKER_GRACE_PERIOD_SEC: {{ .Values.matcher.configmap.CLEANUP_WORKER_GRACE_PERIOD_SEC | default "3600" | quote }}

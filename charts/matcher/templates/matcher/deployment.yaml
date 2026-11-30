@@ -112,7 +112,9 @@ spec:
             {{- $pgAuth := $pg.auth | default dict }}
             {{- if or (and (ne (toString $pg.enabled) "false") (not $pg.external)) $pgAuth.existingSecret }}
             {{- include "matcher.infraSecretRef" (dict "context" $ "subchart" "postgresql" "key" "password" "envName" "POSTGRES_PASSWORD") | nindent 12 }}
-            {{- include "matcher.infraSecretRef" (dict "context" $ "subchart" "postgresql" "key" "replication-password" "envName" "POSTGRES_REPLICA_PASSWORD") | nindent 12 }}
+            {{- /* The app logs in to the read replica as the matcher user, so the replica
+              password is the same `password` key (not the replicator's replication-password). */}}
+            {{- include "matcher.infraSecretRef" (dict "context" $ "subchart" "postgresql" "key" "password" "envName" "POSTGRES_REPLICA_PASSWORD") | nindent 12 }}
             {{- else }}
             {{- if .Values.matcher.secrets.POSTGRES_PASSWORD }}
             - name: POSTGRES_PASSWORD

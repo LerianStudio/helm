@@ -21,12 +21,12 @@
       "properties": {
         "configmap": {
           "type": "object",
-          "required": [
-            "DEPLOYMENT_MODE"
-          ],
           "properties": {
             "IDP_DECLARATION_ENABLED": {
-              "type": ["string", "boolean"],
+              "type": [
+                "string",
+                "boolean"
+              ],
               "description": "Publish the RI permission manifest to the Access Manager at boot. Off unless \"true\"; with it on, IDP_HOST, secrets.IDP_M2M_CLIENT_ID/SECRET and PLUGIN_AUTH_ENABLED=\"true\" are required by the application."
             },
             "IDP_HOST": {

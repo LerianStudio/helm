@@ -3,7 +3,7 @@
 ## Chart Contract
 
 - Chart type: `multi-component`
-- Required secrets: `matcher.secrets.RABBITMQ_PASSWORD` (install fails loud if unset, unless `matcher.useExistingSecret` is enabled). The PostgreSQL primary/replica and Valkey passwords are **single-sourced from their Bitnami subchart Secrets** — `matcher` reads them at runtime from `<release>-postgresql` (keys `password`, `replication-password`) and `<release>-valkey` (key `valkey-password`), so they are not stored in the app Secret. Only set `matcher.secrets.POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, and `REDIS_PASSWORD` when pointing at **external** infra without an `existingSecret`. `RABBITMQ_PASSWORD` remains operator-provided (see Known limitations). Production database and messaging credentials must not be committed in values files.
+- Required secrets: `matcher.secrets.RABBITMQ_PASSWORD` (install fails loud if unset, unless `matcher.useExistingSecret` is enabled). The PostgreSQL primary/replica and Valkey passwords are **single-sourced from their Bitnami subchart Secrets** — `matcher` reads them at runtime from `<release>-postgresql` (key `password`, for the primary and the replica: matcher logs in to both as the `matcher` user) and `<release>-valkey` (key `valkey-password`), so they are not stored in the app Secret. Only set `matcher.secrets.POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, and `REDIS_PASSWORD` when pointing at **external** infra without an `existingSecret`. `RABBITMQ_PASSWORD` remains operator-provided (see Known limitations). Production database and messaging credentials must not be committed in values files.
 - Dependency notes: Uses local PostgreSQL, Valkey, and RabbitMQ dependency charts unless external services are configured.
 - Production overrides: Provide production credentials through chart secrets or existing dependency Secrets where supported; override image tags, ingress, resources, and persistence.
 - Source/license: Chart is maintained in `github.com/LerianStudio/helm` (`charts/matcher`); the Matcher application source is in `github.com/LerianStudio/matcher`.
@@ -26,12 +26,9 @@ This helm chart installs [Matcher](https://github.com/LerianStudio/matcher), a t
 
 ## Install Matcher Helm Chart:
 
-To install Matcher using Helm, run the following command:
+To install Matcher using Helm:
 
-```console
-$ helm install matcher oci://ghcr.io/lerianstudio/matcher-helm --version 4.0.0 -n matcher --create-namespace \
-    --set matcher.configmap.DEPLOYMENT_MODE=byoc
-```
+The chart needs a license, a RabbitMQ password and the schema migrations. Follow the quickstart (section 3.3) or the production profile (section 3.4) of the install runbook for a complete command.
 
 This will create a new namespace called matcher if it doesn't already exist and deploy the Matcher Helm chart.
 
@@ -256,7 +253,7 @@ The following secrets can be configured via the `matcher.secrets` section:
 | Secret | Description | Default Value |
 |---|---|---|
 | `POSTGRES_PASSWORD` | PostgreSQL password. Single-sourced from `<release>-postgresql` (key `password`) for internal PostgreSQL. Set only for external PostgreSQL without an `existingSecret`. | `""` |
-| `POSTGRES_REPLICA_PASSWORD` | PostgreSQL replica password. Single-sourced from `<release>-postgresql` (key `replication-password`) for internal PostgreSQL. Set only for external PostgreSQL without an `existingSecret`. | `""` |
+| `POSTGRES_REPLICA_PASSWORD` | PostgreSQL replica password. Single-sourced from `<release>-postgresql` (key `password`, the `matcher` user) for internal PostgreSQL. Set only for external PostgreSQL without an `existingSecret`. | `""` |
 | `REDIS_PASSWORD` | Redis/Valkey password. Single-sourced from `<release>-valkey` (key `valkey-password`) for internal Valkey. Set only for external Valkey without an `existingSecret`. | `""` |
 | `RABBITMQ_PASSWORD` | RabbitMQ password. Operator-provided; for the bundled broker it is also injected into the imported load definitions as the matcher user's password (see Known limitations). | `""` |
 | `OBJECT_STORAGE_ACCESS_KEY_ID` | Object storage access key. | `""` |

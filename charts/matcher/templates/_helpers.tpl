@@ -98,33 +98,6 @@ See docs/helm-chart-standard.md "Single-Source Infra Secrets".
 {{- end }}
 
 {{/*
-Enable internal dependencies
-*/}}
-{{- define "rabbitmq.enabled" -}}
-{{- if not .Values.rabbitmq.external -}}
-true
-{{- else -}}
-false
-{{- end -}}
-{{- end -}}
-
-{{- define "valkey.enabled" -}}
-{{- if not .Values.valkey.external -}}
-true
-{{- else -}}
-false
-{{- end -}}
-{{- end -}}
-
-{{- define "postgresql.enabled" -}}
-{{- if not .Values.postgresql.external -}}
-true
-{{- else -}}
-false
-{{- end -}}
-{{- end -}}
-
-{{/*
 ==============================================================================
 Component helpers (multi-component: migrations)
 Names are derived from matcher.fullname so cross-references stay deterministic
@@ -224,4 +197,17 @@ Mounted whole at /etc/lerian/license, never as a subPath, so a rotated Secret re
 {{- if hasKey $m "LICENSE_KEY" }}{{ $key = ($m.LICENSE_KEY | default "" | toString) }}{{ end }}
 {{- end -}}
 {{- $key -}}
+{{- end }}
+
+{{/*
+Boolean-ish configmap flag: a boolean false (e.g. --set X=false) stays "false";
+only an unset or empty value takes the default. Sprig `default` treats false as empty.
+Inputs (dict): value, default.
+*/}}
+{{- define "matcher.configBool" -}}
+{{- if kindIs "bool" .value -}}
+{{- toString .value -}}
+{{- else -}}
+{{- .value | default .default | toString -}}
+{{- end -}}
 {{- end }}

@@ -10,7 +10,7 @@ matcher:
   image:
     repository: lerianstudio/matcher
     pullPolicy: IfNotPresent
-    tag: "1.0.0"  # REQUIRED - Set the image version
+    tag: "6.1.0"  # REQUIRED - Set the image version (6.1.0-beta.1 or later)
 
   imagePullSecrets: []
 

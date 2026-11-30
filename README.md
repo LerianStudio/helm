@@ -24,7 +24,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.4.1` | 4.6.0 | 3.8.4 |
+| `11.5.0` | 4.6.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -64,7 +64,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `5.4.6` | 4.12.0 | 4.12.0 |
+| `5.4.7` | 4.13.0 | 4.13.0 |
 -----------------
 
 ### Plugin BR Bank Transfer 
@@ -77,7 +77,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | bankTransfer Version |
 | :---: | :---: |
-| `3.4.0` | 3.8.0 |
+| `3.4.1` | 3.9.0 |
 -----------------
 
 
@@ -146,7 +146,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.7.2` | 1.6.0 |
+| `2.8.0` | 1.6.0 |
 -----------------
 
 ### Fetcher
@@ -214,7 +214,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.6` | 3.6.0 |
+| `4.5.7` | 3.8.0 |
 -----------------
 
 ### Plugin BC Correios

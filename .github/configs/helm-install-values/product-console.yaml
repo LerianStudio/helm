@@ -20,5 +20,9 @@ namespaceOverride: "it-product-console"
 # or without a NEXTAUTH_SECRET, and the chart defaults both to empty/"false".
 configmap:
   PLUGIN_AUTH_ENABLED: "true"
+# Since 3.8.0 the console exits at startup without a LICENSE_KEY. The install
+# script writes HELM_CI_LICENSE_KEY_PRODUCT_CONSOLE over this placeholder once
+# that secret exists (helm-install-values/README.md).
 secrets:
   NEXTAUTH_SECRET: "chart-install-test-only"
+  LICENSE_KEY: "IT_LICENSE_KEY" # CI license placeholder (README)

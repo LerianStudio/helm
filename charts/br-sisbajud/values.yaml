@@ -67,7 +67,7 @@ global:
   #   allowInsecureOtel: "node-local collector on the pod's own node"
   # -- Env-wide auth (plugin-access-manager): enabled | host -> PLUGIN_AUTH_ENABLED / PLUGIN_AUTH_HOST.
   # PLUGIN_AUTH_ENABLED=false is accepted by the app ONLY with a development-class
-  # ENV_NAME (development|develop|dev|local|test) and DEPLOYMENT_MODE != saas; the
+  # ENV_NAME (development|develop|dev|local|test) with multi-tenancy off; the
   # render refuses it anywhere else. Either way the bearer is verified locally:
   # see brSisbajud.auth.jwtIssuer / jwtVerifyCert*.
   # Example: auth: { enabled: true, host: "http://plugin-access-manager-auth.plugin-access-manager.svc.cluster.local:4000" }
@@ -276,9 +276,7 @@ brSisbajud:
   # group empty to keep every default.
   # ---------------------------------------------------------------------------
   # -- ENVIRONMENT_NAME/ENV_NAME come from global.env.name. Fields: logLevel,
-  # defaultTenantId, deploymentMode (saas|byoc|local, default byoc), version, systemplaneEnabled,
-  # infraConnectTimeoutSec, dbMetricsIntervalSec, idempotencyRetryWindowSec,
-  # circuitBreakerEnabled.
+  # systemplaneEnabled, infraConnectTimeoutSec, circuitBreakerEnabled.
   app: {}
   # -- address, bodyLimitBytes, tlsTerminatedUpstream, tlsCertFile, tlsKeyFile
   # (main listener only; the execution listener is brSisbajud.execution).
@@ -310,18 +308,20 @@ brSisbajud:
   # tokenRenewMinIntervalSec, awsEndpointUrl (LocalStack only), awsKmsTimeoutSec
   # (1..600), awsKmsRotationCheckIntervalSec (1..86400, provided mode only).
   vault: {}
-  # -- Envelope-encryption layer: dekCacheTtl, dekCacheMaxEntries, hmacCoexistenceWindow.
+  # -- Envelope-encryption layer: dekCacheTtl, hmacCoexistenceWindow.
   crypto: {}
   # -- Remittance layout: responseLayout (auto|v111|v2026), remittanceLayouts (CSV of v111,v2026).
   layout: {}
   # -- STA integration (br-sta): fileLockTtl, consumerEnabled,
-  # consumerRetryBudget, sourceProduct, bacenSystemCode, expectedTenantSt,
+  # consumerRetryBudget, sourceProduct, bacenSystemCode,
   # maxInboundSizeBytes, transfersEnabled, transfersBaseUrl, documentTypeAjud302,
   # documentTypeAjud309, documentTypeAjud302b, clientId, and `stream` (below). STA_CLIENT_SECRET is a
-  # secret. The buckets and endpoint come from objectStorage.sta. Both the
-  # consumer and the transfers client are single-tenant only.
+  # secret. The buckets and endpoint come from objectStorage.sta. With
+  # multi-tenancy on, the consumer runs one loop per client and reads no `stream`;
+  # the transfers client reads each client's m2m pair from its own secret (clientId
+  # and STA_CLIENT_SECRET are ignored) and needs kms awsRegion.
   #   stream: br-sta's OWN Kafka cluster, read only by the br-sta fact consumer
-  #   (lerian.streaming.br-sta), never falling back to global.streaming:
+  #   in single-tenant mode (lerian.streaming.br-sta), never falling back to global.streaming:
   #     { brokers, saslMechanism (PLAIN|SCRAM-SHA-256|SCRAM-SHA-512),
   #       saslUsername, saslAllowPlaintext, tlsEnabled }
   #   -> STA_STREAM_*. Secrets: STA_STREAM_SASL_PASSWORD, STA_STREAM_TLS_CA_CERT
@@ -347,9 +347,8 @@ brSisbajud:
   #   canaryIntervalSec       -> EXECUTION_CANARY_INTERVAL_SEC       ("300")
   executionSweep: {}
   # -- Transactional outbox: enabled, tableName, dispatchIntervalSec, batchSize,
-  # publishMaxAttempts, publishBackoffMs, retryWindowSec, maxDispatchAttempts,
-  # processingTimeoutSec, maxFailedPerBatch, includeTenantMetrics,
-  # priorityEventTypes, allowEmptyTenant.
+  # publishMaxAttempts, publishBackoffMs, retryWindowSec,
+  # processingTimeoutSec, maxFailedPerBatch.
   outbox: {}
   # -- Per-app streaming identity: cloudeventsSource (must stay "br-sisbajud"),
   # clientId, healthCheckTimeout, topicAutoProvision (STREAMING_TOPIC_AUTO_PROVISION,
@@ -367,7 +366,7 @@ brSisbajud:
   #   seed product, leave unset).
   #   Local bearer verification (lib-auth), REQUIRED at boot in BOTH auth switch
   #   positions; the only exemption is PLUGIN_AUTH_ENABLED=true +
-  #   DEPLOYMENT_MODE=local + ENV_NAME=local:
+  #   multi-tenancy off + ENV_NAME=local:
   #     jwtIssuer            -> AUTH_JWT_ISSUER (the exact `iss` the Access Manager stamps)
   #     jwtVerifyCert        -> AUTH_JWT_VERIFY_CERT (inline PEM of the Access
   #                             Manager's RSA PUBLIC key/cert; public, so it is
@@ -380,7 +379,7 @@ brSisbajud:
   # -- Access-manager declaration publisher (lib-auth WireFromEnv):
   # declarationEnabled, host, m2mClientId. IDP_M2M_CLIENT_SECRET is a secret.
   identity: {}
-  # -- M2M credential provider (multi-tenant): targetService, credentialCacheTtlSec.
+  # -- M2M credential provider (multi-tenant): targetService.
   m2m: {}
   # -- OTEL identity: serviceName, libraryName. enabled/endpoint come from global.observability.
   observability: {}
@@ -388,10 +387,8 @@ brSisbajud:
   # aggressiveMax, aggressiveWindowSec, relaxedMax, relaxedWindowSec,
   # allowFailOpen, allowDisabled, redisTimeoutMs.
   rateLimit: {}
-  # -- Swagger: enabled, title, description, version, host, schemes, basePath, leftDelim, rightDelim.
+  # -- Swagger: enabled, title, description, version, host, schemes.
   swagger: {}
-  # -- Pagination: maxLimit, maxMonthDateRange.
-  pagination: {}
   # -- Admin read API: maxFileContentBytes, maxAuditVerifyWindow.
   admin: {}
   # -- Go runtime knobs: godebug (GODEBUG), gotraceback (GOTRACEBACK). Unset by default.
@@ -435,7 +432,8 @@ brSisbajud:
 # Detached migrations — ArgoCD PreSync Secret + Job that applies the SQL schema
 # to the br_sisbajud database before the app boots. The br-sisbajud-migrations
 # image (br-sfn cmd/postgres-migrations, released with the app) runs
-# golang-migrate against /migrations (single-tenant only). The connection
+# golang-migrate against /migrations (the installation's schema; the service
+# migrates each client's schema itself). The connection
 # follows the app's resolved POSTGRES_* values unless overridden here.
 # =============================================================================
 migrations:
@@ -651,7 +649,7 @@ seaweedfsBuckets:
 # the chart-generated dev-token Secret (random per install, kept across upgrades
 # via lookup; openbaoDevToken.token to supply one, e.g. under GitOps).
 # openbaoTransit below enables the Transit engine the app uses; the app itself
-# creates its KEKs (sisbajud-kek-<institution>) at boot.
+# creates its KEKs (sisbajud-kek-*, per institution and, in multi-tenant mode, per client) at boot.
 # Upstream openbao 0.30.0 limits, not settable here: in dev mode it ignores
 # server.nodeSelector/affinity/tolerations, and it always renders its helm-test Pod
 # (<release>-openbao-server-test). Pin the StatefulSet's scheduling with a

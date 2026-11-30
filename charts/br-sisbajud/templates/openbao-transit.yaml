@@ -1,9 +1,8 @@
 {{- if and .Values.brSisbajud.enabled (eq (include "br-sisbajud.openbaoEnabled" .) "true") }}
 {{- /* Transit bootstrap for the bundled OpenBao (dev mode). The app needs the
    Transit secrets engine mounted at VAULT_TRANSIT_MOUNT_PATH; it then creates
-   its own KEKs at boot and per institution (internal/security/kms/vault:
-   keys "sisbajud-kek-<institution>" and "sisbajud-kek-connector-<institution>",
-   via CreateKEK), so NO key is pre-created here. Idempotent: enable only when
+   its own "sisbajud-kek-*" KEKs at boot, per institution and, in multi-tenant
+   mode, per client, so NO key is pre-created here. Idempotent: enable only when
    the mount is absent. Runs as a Helm post-install/post-upgrade hook (ArgoCD
    PostSync) — dev mode is in-memory, so it also re-mounts Transit after an
    OpenBao restart on the next upgrade/sync. Authenticates with the dev root

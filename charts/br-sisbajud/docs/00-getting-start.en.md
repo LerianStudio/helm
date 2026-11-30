@@ -45,7 +45,7 @@ chart fails fast until the external connections and secrets are set (section 5).
 
 | Dependency | When it's needed | How the chart receives it |
 |---|---|---|
-| PostgreSQL | Always (single-tenant: the host is required) | `global.datastores.postgres` + `brSisbajud.secrets.POSTGRES_PASSWORD` |
+| PostgreSQL | Always (the host is required, multi-tenancy included) | `global.datastores.postgres` + `brSisbajud.secrets.POSTGRES_PASSWORD` |
 | Valkey / Redis | Always (rate limit, idempotency, processing locks) | `global.datastores.redis` (`host:port`) + `brSisbajud.secrets.REDIS_PASSWORD` |
 | Kafka / Redpanda | Always (streaming is mandatory: the lib-streaming producer): brokers required; TLS in production | `global.streaming` + `brSisbajud.secrets.STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT` |
 | HashiCorp Vault Transit **or** AWS KMS | Always (envelope encryption of court-ordered seizure data) | `global.kms` + `brSisbajud.secrets.VAULT_APPROLE_SECRET_ID` (or `VAULT_TOKEN`); with AWS KMS: `awsRegion` + `awsKeyMode` (`managed`\|`provided`) and, in `provided`, `awsKeyArn` (under `brSisbajud.kms` or `global.kms`) |
@@ -242,8 +242,7 @@ global:
 | `global.streaming` | `STREAMING_*` | The lib-streaming producer only; br-sta facts come through `brSisbajud.sta.stream` |
 | `global.auth` | `PLUGIN_AUTH_ENABLED`, `PLUGIN_AUTH_HOST` | The STA transfers client mints its m2m bearer from this host even with auth off |
 
-br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`,
-`expectedTenantSt` (= br-sta's `DEFAULT_TENANT_ID` in single-tenant), `transfersEnabled`,
+br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`, `transfersEnabled`,
 `transfersBaseUrl` (br-sta manager URL), `clientId` (+ `STA_CLIENT_SECRET` in the Secret).
 
 ---
@@ -252,7 +251,7 @@ br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`,
 
 | Topic | What to know | Before enabling / how to confirm |
 |---|---|---|
-| Fail-fast render | Mirrors the app's boot validation: `STA_INBOUND_BUCKET` always; Postgres/Redis host in single-tenant; KMS provider + credentials; streaming brokers/SASL/TLS; `LICENSE_KEY` in every environment; Postgres password production-like; STA transfers client / inbound auth / declaration publisher credentials; multi-tenant URL/Redis/API key; `ORGANIZATION_IDS` required and `global` | Read the render error: it names the exact value |
+| Fail-fast render | Mirrors the app's boot validation: `STA_INBOUND_BUCKET` always; Postgres/Redis host; KMS provider + credentials; streaming brokers/SASL/TLS; `LICENSE_KEY` in every environment; Postgres password production-like; STA transfers client / inbound auth / declaration publisher credentials; multi-tenant URL/Redis/API key; `ORGANIZATION_IDS` required and `global` | Read the render error: it names the exact value |
 | Dev-only bundle guard | `openbao` (dev mode, keys in memory) and `redpandaBundle` are refused outside `local`/`development`/`develop`/`dev`/`test`/`e2e` (staging is refused). Separate from the app's own relaxations, which `staging` still gets | `helm template ... --set global.env.name=production` with the dev bundle fails naming both |
 | OpenBao dev mode | A restart of the OpenBao pod loses every Transit key: previously encrypted rows become unreadable | Dev/evaluation only; reset the database with it |
 | STA transfers client | Needs a reachable plugin-access-manager to mint its m2m bearer | Without it, return-file submission to br-sta fails |

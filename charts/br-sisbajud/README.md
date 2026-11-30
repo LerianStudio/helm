@@ -121,17 +121,23 @@ A key in `brSisbajud.extraEnvVars` or a non-empty `brSisbajud.secrets.ALLOW_INSE
 
 The chart always sets `HEALTH_PORT` to `8099`, declares the container port `health`, and probes liveness and readiness on it; the paths stay `brSisbajud.livenessProbe.path` and `readinessProbe.path`. A ClusterIP Service also lists `health` (8099); a LoadBalancer or NodePort Service never publishes it, and no Ingress points at it. Never set `HEALTH_PORT` by hand.
 
+### Multi-tenant mode
+
+`global.multiTenant.enabled: true` (with `url`, `redisHost` and `secrets.MULTI_TENANT_SERVICE_API_KEY`) serves one installation to many clients, each on its own schema, keys and topics. The installation keeps its own Postgres and Redis, so `POSTGRES_HOST`, `REDIS_HOST` and, in a production-like environment, `POSTGRES_PASSWORD` stay required, and the migrations Job still renders (the service migrates each client's schema itself). What the mode changes:
+
+- `STREAMING_BROKERS` is not required: each client brings its own brokers.
+- The br-sta consumer runs one loop per client and reads no `sta.stream`; the transfers client reads each client's m2m pair from its own secret, so it needs `AWS_REGION` and `PLUGIN_AUTH_HOST` instead of `STA_CLIENT_ID` and `STA_CLIENT_SECRET`.
+- `PLUGIN_AUTH_ENABLED=false` is refused: the client comes from a claim only the Access Manager checks.
+- `KMS_AWS_KEY_MODE=provided` is refused, because one key would serve every client. Use `managed` or Vault; each client gets its own key.
+- The JWT verification source and issuer are required even with auth on and `ENV_NAME=local`.
+
 ### Grouped parameters and defaults
 
 | Parameter | Env key | Default |
 |-----------|---------|---------|
 | `app.logLevel` | `LOG_LEVEL` | `info` |
-| `app.deploymentMode` | `DEPLOYMENT_MODE` | `byoc` (`saas` \| `byoc` \| `local`; only `saas` enforces TLS) |
-| `app.defaultTenantId` | `DEFAULT_TENANT_ID` | `11111111-1111-1111-1111-111111111111` |
 | `app.systemplaneEnabled` | `SYSTEMPLANE_ENABLED` | `false` |
 | `app.infraConnectTimeoutSec` | `INFRA_CONNECT_TIMEOUT_SEC` | `30` |
-| `app.dbMetricsIntervalSec` | `DB_METRICS_INTERVAL_SEC` | `15` |
-| `app.idempotencyRetryWindowSec` | `IDEMPOTENCY_RETRY_WINDOW_SEC` | `300` |
 | `app.circuitBreakerEnabled` | `CIRCUIT_BREAKER_ENABLED` | `false` |
 | `server.address` | `SERVER_ADDRESS` | `0.0.0.0:<service.port>` |
 | `server.bodyLimitBytes` | `HTTP_BODY_LIMIT_BYTES` | `104857600` |
@@ -163,13 +169,12 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `kms.awsKeyMode` | `KMS_AWS_KEY_MODE` (only when `KMS_PROVIDER=aws`) | unset (`managed` \| `provided`; required with `aws`) |
 | `kms.awsKeyArn` | `KMS_AWS_KEY_ARN` (only when `KMS_PROVIDER=aws`) | unset (required with `provided`, must be empty with `managed`) |
 | `kms.allowUnverifiableImageTag` | none (render-time acknowledgement) | unset (`true` confirms an `image.tag` the chart cannot verify (any tag outside the canonical form `vX.Y.Z[-(alpha|beta|rc).N]`) is `>= 1.1.0-beta.13`) |
-| `crypto.dekCacheTtl` / `dekCacheMaxEntries` / `hmacCoexistenceWindow` | `SISBAJUD_DEK_CACHE_TTL` / `SISBAJUD_DEK_CACHE_MAX_ENTRIES` / `SISBAJUD_HMAC_COEXISTENCE_WINDOW` | `5m` / `50000` / `720h` |
+| `crypto.dekCacheTtl` / `hmacCoexistenceWindow` | `SISBAJUD_DEK_CACHE_TTL` / `SISBAJUD_HMAC_COEXISTENCE_WINDOW` | `5m` / `720h` |
 | `layout.responseLayout` / `remittanceLayouts` | `SISBAJUD_RESPONSE_LAYOUT` / `SISBAJUD_REMITTANCE_LAYOUTS` | `auto` / `v111,v2026` |
 | `sta.fileLockTtl` | `STA_FILE_LOCK_TTL` | `5` (minutes) |
 | `sta.consumerEnabled` / `consumerRetryBudget` | `STA_CONSUMER_ENABLED` / `STA_CONSUMER_RETRY_BUDGET` | `false` / `3` |
 | `sta.stream.{brokers,saslMechanism,saslUsername,saslAllowPlaintext,tlsEnabled}` | `STA_STREAM_BROKERS` / `_SASL_MECHANISM` / `_SASL_USERNAME` / `_SASL_ALLOW_PLAINTEXT` / `_TLS_ENABLED` | unset (required with the consumer: brokers, SASL triple, TLS + CA or plaintext opt-in outside production) |
 | `sta.sourceProduct` / `bacenSystemCode` | `STA_SOURCE_PRODUCT` / `STA_BACEN_SYSTEM_CODE` | `br-sisbajud` / `JUD` |
-| `sta.expectedTenantSt` | `STA_EXPECTED_TENANT_ST` | `""` (always emitted: the app checks presence) |
 | `sta.maxInboundSizeBytes` | `STA_MAX_INBOUND_SIZE_BYTES` | `52428800` |
 | `sta.transfersEnabled` / `transfersBaseUrl` / `clientId` | `STA_TRANSFERS_ENABLED` / `STA_TRANSFERS_BASE_URL` / `STA_CLIENT_ID` | `false` / `""` / `""` |
 | `sta.documentTypeAjud302` / `documentTypeAjud309` / `documentTypeAjud302b` | `STA_DOCUMENT_TYPE_AJUD302` / `STA_DOCUMENT_TYPE_AJUD309` / `STA_DOCUMENT_TYPE_AJUD302B` | `AJUD302` / `AJUD309` / `AJUD302B` |
@@ -180,8 +185,7 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `workers.processingLockReaper.{enabled,intervalSec}` | `PROCESSING_LOCK_REAPER_*` | `true` / `300` |
 | `outbox.enabled` / `tableName` | `OUTBOX_ENABLED` / `OUTBOX_TABLE_NAME` | `true` / `outbox_events` |
 | `outbox.dispatchIntervalSec` / `batchSize` / `publishMaxAttempts` / `publishBackoffMs` | `OUTBOX_DISPATCH_INTERVAL_SEC` / `OUTBOX_BATCH_SIZE` / `OUTBOX_PUBLISH_MAX_ATTEMPTS` / `OUTBOX_PUBLISH_BACKOFF_MS` | `2` / `50` / `3` / `200` |
-| `outbox.retryWindowSec` / `maxDispatchAttempts` / `processingTimeoutSec` / `maxFailedPerBatch` | `OUTBOX_RETRY_WINDOW_SEC` / `OUTBOX_MAX_DISPATCH_ATTEMPTS` / `OUTBOX_PROCESSING_TIMEOUT_SEC` / `OUTBOX_MAX_FAILED_PER_BATCH` | `300` / `864` (72h at the 300s retry window, the app default) / `600` / `25` |
-| `outbox.includeTenantMetrics` / `allowEmptyTenant` / `priorityEventTypes` | `OUTBOX_INCLUDE_TENANT_METRICS` / `OUTBOX_ALLOW_EMPTY_TENANT` / `OUTBOX_PRIORITY_EVENT_TYPES` | `false` / `true` / unset |
+| `outbox.retryWindowSec` / `processingTimeoutSec` / `maxFailedPerBatch` | `OUTBOX_RETRY_WINDOW_SEC` / `OUTBOX_PROCESSING_TIMEOUT_SEC` / `OUTBOX_MAX_FAILED_PER_BATCH` | `300` / `600` / `25` |
 | `streaming.cloudeventsSource` | `STREAMING_CLOUDEVENTS_SOURCE` | `br-sisbajud` (the app refuses any other value) |
 | `streaming.clientId` / `healthCheckTimeout` | `STREAMING_CLIENT_ID` / `STREAMING_HEALTH_CHECK_TIMEOUT` | unset / `2s` |
 | `streaming.topicAutoProvision` | `STREAMING_TOPIC_AUTO_PROVISION` | `true` (lib-streaming creates `lerian.streaming.br-sisbajud` + `.dlq` at boot; `false` when IaC provisions them) |
@@ -189,19 +193,17 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `streaming.closeTimeoutS` | `STREAMING_CLOSE_TIMEOUT_S` | `20` (must stay below the 30s shutdown budget, which runs inside the pod `terminationGracePeriodSeconds`, 55s here) |
 | (global.streaming.enabled) | `STREAMING_ENABLED` | `true` (mandatory: the app refuses `false`; needs brokers and `OUTBOX_ENABLED=true`) |
 | `auth.trustedProxies` / `productName` | `TRUSTED_PROXIES` / `AUTH_PRODUCT_NAME` | `""` / unset |
-| `auth.jwtIssuer` | `AUTH_JWT_ISSUER` | unset (required unless auth on + `DEPLOYMENT_MODE=local` + `ENV_NAME=local`) |
+| `auth.jwtIssuer` | `AUTH_JWT_ISSUER` | unset (required unless auth on + multi-tenancy off + `ENV_NAME=local`) |
 | `auth.jwtVerifyCert` | `AUTH_JWT_VERIFY_CERT` (inline public PEM, ConfigMap) | unset |
 | `auth.jwtVerifyCertSecret.{name,key}` / `jwtVerifyCertPath` | `AUTH_JWT_VERIFY_CERT_PATH` (`/etc/sisbajud/auth/jwt-verify.pem` when the Secret is mounted) | unset (one cert source is required, same exemption as the issuer) |
 | `identity.declarationEnabled` / `host` / `m2mClientId` | `IDP_DECLARATION_ENABLED` / `IDP_HOST` / `IDP_M2M_CLIENT_ID` | `false` / `""` / `""` |
-| `m2m.targetService` / `credentialCacheTtlSec` | `M2M_TARGET_SERVICE` / `M2M_CREDENTIAL_CACHE_TTL_SEC` | unset / `300` |
+| `m2m.targetService` | `M2M_TARGET_SERVICE` | unset |
 | `observability.serviceName` / `libraryName` | `OTEL_RESOURCE_SERVICE_NAME` / `OTEL_LIBRARY_NAME` | `br-sisbajud` / `github.com/LerianStudio/br-sfn/services/sisbajud` |
 | `rateLimit.{enabled,max,windowSec}` | `RATE_LIMIT_ENABLED` / `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_SEC` | `true` / `500` / `60` |
 | `rateLimit.{aggressiveMax,aggressiveWindowSec,relaxedMax,relaxedWindowSec}` | `AGGRESSIVE_RATE_LIMIT_*` / `RELAXED_RATE_LIMIT_*` | `100` / `60` / `1000` / `60` |
 | `rateLimit.{allowFailOpen,allowDisabled,redisTimeoutMs}` | `ALLOW_RATELIMIT_FAIL_OPEN` / `ALLOW_RATELIMIT_DISABLED` / `RATE_LIMIT_REDIS_TIMEOUT_MS` | `""` / `""` / `500` |
-| `swagger.enabled` / `title` / `version` / `basePath` | `SWAGGER_ENABLED` / `SWAGGER_TITLE` / `SWAGGER_VERSION` / `SWAGGER_BASE_PATH` | `false` / `br-sisbajud` / image tag / `/` |
-| `swagger.leftDelim` / `rightDelim` | `SWAGGER_LEFT_DELIM` / `SWAGGER_RIGHT_DELIM` | `{{` / `}}` |
+| `swagger.enabled` / `title` / `version` | `SWAGGER_ENABLED` / `SWAGGER_TITLE` / `SWAGGER_VERSION` | `false` / `br-sisbajud` / image tag |
 | `swagger.description` / `host` / `schemes` | `SWAGGER_DESCRIPTION` / `SWAGGER_HOST` / `SWAGGER_SCHEMES` | unset |
-| `pagination.maxLimit` / `maxMonthDateRange` | `MAX_PAGINATION_LIMIT` / `MAX_PAGINATION_MONTH_DATE_RANGE` | `100` / `3` |
 | `admin.maxFileContentBytes` / `maxAuditVerifyWindow` | `ADMIN_MAX_FILE_CONTENT_BYTES` / `ADMIN_MAX_AUDIT_VERIFY_WINDOW` | `104857600` / unset |
 | `runtime.godebug` / `gotraceback` | `GODEBUG` / `GOTRACEBACK` | unset |
 
@@ -222,7 +224,7 @@ Keys that only matter for local development (`VAULT_PORT`, `VAULT_DEV_*`, `VAULT
 
 | Key | Required when |
 |-----|---------------|
-| `POSTGRES_PASSWORD` | External Postgres in a production-like environment (single-tenant) |
+| `POSTGRES_PASSWORD` | External Postgres in a production-like environment |
 | `POSTGRES_REPLICA_PASSWORD` | Optional (replica with its own password) |
 | `REDIS_PASSWORD` | The external Redis requires auth |
 | `LICENSE_KEY` | Every environment (app 1.1.0 has no dev bypass; the render checks it everywhere) |
@@ -230,8 +232,8 @@ Keys that only matter for local development (`VAULT_PORT`, `VAULT_DEV_*`, `VAULT
 | `VAULT_TOKEN` | `vaultAuthMethod: token` and `ENVIRONMENT_NAME=production` |
 | `STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT` | SASL mechanism set / a private broker CA (empty = system trust pool; the topics Job requires it with TLS) |
 | `SEAWEEDFS_ACCESS_KEY` / `SEAWEEDFS_SECRET_KEY` | The object store requires static credentials |
-| `STA_CLIENT_SECRET` | `sta.transfersEnabled` |
-| `STA_STREAM_SASL_PASSWORD` / `STA_STREAM_TLS_CA_CERT` | `sta.consumerEnabled` / `sta.stream.tlsEnabled` (base64 PEM) |
+| `STA_CLIENT_SECRET` | `sta.transfersEnabled`, multi-tenancy off (multi-tenant clients bring their own pair) |
+| `STA_STREAM_SASL_PASSWORD` / `STA_STREAM_TLS_CA_CERT` | `sta.consumerEnabled` / `sta.stream.tlsEnabled` (base64 PEM), multi-tenancy off |
 | `IDP_M2M_CLIENT_SECRET` | `identity.declarationEnabled` |
 | `MULTI_TENANT_SERVICE_API_KEY` / `MULTI_TENANT_REDIS_PASSWORD` | Multi-tenancy on / tenant Redis requires auth |
 
@@ -242,16 +244,17 @@ The Deployment lists the ConfigMap before the Secret in `envFrom`, so a Secret k
 The render fails with the exact value to set (mirroring `internal/bootstrap/config_validation.go`) when:
 
 - `STA_INBOUND_BUCKET` is empty (always: the app has no default by policy);
-- `POSTGRES_HOST` / `REDIS_HOST` are empty in single-tenant mode;
+- `POSTGRES_HOST` / `REDIS_HOST` are empty (both modes: the installation keeps its own Postgres and Redis);
 - `KMS_PROVIDER` is not `vault`/`aws`, or its credentials are missing (`VAULT_ADDR`, AppRole role/secret id, `VAULT_TOKEN` in `production`, `AWS_REGION` for AWS KMS);
-- streaming is off or the outbox is off (the Mensageria refuses both), or on without `STREAMING_BROKERS`, without TLS in a production-like environment, or with `streaming.closeTimeoutS` not below 30; or a SASL mechanism is set without a username/password or without TLS;
-- `PLUGIN_AUTH_ENABLED` is `false` outside a development-class `ENV_NAME` (`development|develop|dev|local|test`) or with `DEPLOYMENT_MODE=saas`;
-- no JWT verification source (`AUTH_JWT_VERIFY_CERT` / `_PATH`) or no `AUTH_JWT_ISSUER`, unless auth is on with `DEPLOYMENT_MODE=local` and `ENV_NAME=local`;
+- streaming is off or the outbox is off (the Mensageria refuses both), or on without `STREAMING_BROKERS` (multi-tenancy off only: each client brings its own), without TLS in a production-like environment, or with `streaming.closeTimeoutS` not below 30; or a SASL mechanism is set without a username/password or without TLS;
+- `PLUGIN_AUTH_ENABLED` is `false` outside a development-class `ENV_NAME` (`development|develop|dev|local|test`) or with multi-tenancy on;
+- no JWT verification source (`AUTH_JWT_VERIFY_CERT` / `_PATH`) or no `AUTH_JWT_ISSUER`, unless auth is on with multi-tenancy off and `ENV_NAME=local`;
 - the execution listener has no server certificate Secret (or, with mTLS, no client CA), or `execution.tls.generate` is used outside a development-class environment;
 - `RESPONSE_DEADLINE_MARGIN` / `EXECUTION_DRAINED_HEAD_ALARM_AFTER` are not positive Go durations;
-- the br-sta consumer is on without `sta.stream` brokers, the SASL triple, TLS + CA (or the plaintext opt-in, refused in production) or a non-empty `sta.expectedTenantSt`; the consumer or the transfers client is on with multi-tenancy;
+- the br-sta consumer is on without `sta.stream` brokers, the SASL triple, or TLS + CA (or the plaintext opt-in, refused in production), with multi-tenancy off (multi-tenant asks for none of it);
 - `LICENSE_KEY` is missing in a production-like environment, or a production-like environment lacks the external Postgres password;
-- the STA transfers client, inbound auth or the declaration publisher is on without its host/client credentials;
+- the STA transfers client, inbound auth or the declaration publisher is on without its host/client credentials (with multi-tenancy on, transfers ask for `AWS_REGION` instead of the client pair);
+- `KMS_AWS_KEY_MODE=provided` with multi-tenancy on (one key would serve every client; use `managed` or Vault);
 - multi-tenancy is on without the tenant-manager URL, its Redis host or the service API key;
 - `ORGANIZATION_IDS` is empty in a production-like environment, or anything but `global`.
 
@@ -275,7 +278,7 @@ Sources 2 and 6 are copied into a dedicated hook Secret (weight `-2`), because t
 
 ## Execution API (plugin-br-sisbajud)
 
-The Mensageria serves `/v1/sisbajud/execution/*` only on its own listener, `SISBAJUD_EXECUTION_ADDRESS` (`:4032`), exposed on the chart Service as port `execution`. TLS is terminated **in the pod** in every `DEPLOYMENT_MODE`: there is no plain-HTTP or upstream-TLS mode for it, a bearer token (the plugin's M2M token from plugin-access-manager) is always required, and the app refuses to boot without the server certificate and key.
+The Mensageria serves `/v1/sisbajud/execution/*` only on its own listener, `SISBAJUD_EXECUTION_ADDRESS` (`:4032`), exposed on the chart Service as port `execution`. TLS is terminated **in the pod** in every mode: there is no plain-HTTP or upstream-TLS mode for it, a bearer token (the plugin's M2M token from plugin-access-manager) is always required, and the app refuses to boot without the server certificate and key.
 
 - `execution.tls.existingSecret`: a Secret with the server certificate and key (e.g. a cert-manager `Certificate`), mounted read-only (0440, `fsGroup` 65532) at `/etc/sisbajud/execution-tls`. Its SANs must contain the name the plugin dials, normally `<fullname>.<namespace>.svc.cluster.local`. Rotation needs a rollout restart.
 - `execution.mtlsEnabled: true` makes the listener require a client certificate signed by `execution.clientCa` (default: `ca.crt` of the TLS Secret, which cert-manager fills). The plugin then needs `MENSAGERIA_MTLS_ENABLED=true` and a client pair (with `clientAuth` EKU) chained to that CA; with `false` (default), the plugin only needs to trust the server CA.

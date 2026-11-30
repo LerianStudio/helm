@@ -40,8 +40,6 @@ global:
 brSisbajud:
   sta:
     consumerEnabled: false
-    # = br-sta's DEFAULT_TENANT_ID (single tenant).
-    expectedTenantSt: "11111111-1111-1111-1111-111111111111"
     transfersEnabled: true
     transfersBaseUrl: "http://br-sta-manager:4028"
     clientId: "br-sisbajud"

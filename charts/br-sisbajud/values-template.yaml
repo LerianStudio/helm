@@ -75,8 +75,6 @@ imagePullSecrets: []
 brSisbajud:
   image:
     tag: ""                            # optional — defaults to Chart.appVersion
-  app:
-    deploymentMode: "byoc"             # saas | byoc | local (saas also forces TLS on Postgres/Redis)
   streaming:
     topicAutoProvision: "true"         # the app creates its own topics at boot; "false" if IaC provisions them
     closeTimeoutS: "20"                # drain window on shutdown; must stay below the 30s shutdown budget (inside terminationGracePeriodSeconds)
@@ -109,7 +107,6 @@ brSisbajud:
     drainedHeadAlarmAfter: "30m"
   sta:
     consumerEnabled: false             # true needs sta.stream (br-sta's own cluster: SASL + TLS)
-    expectedTenantSt: ""               # = br-sta's DEFAULT_TENANT_ID when the consumer is on
     stream:
       brokers: ""                      # <- REQUIRED when consumerEnabled
       saslMechanism: "SCRAM-SHA-512"

@@ -130,19 +130,14 @@ tests:
           path: data.REPORTER_URL
           value: http://from-extra
 
-  # The app does not read REPORTER_ENABLED; the chart accepts the key and drops
-  # it. REPORTER_URL itself is required by the boot contract (boot_contract_test).
-  - it: no longer renders the retired REPORTER_ENABLED switch
+  - it: refuses the retired REPORTER_ENABLED switch
     template: templates/configmap.yaml
     set:
       brCcs.configmap.REPORTER_ENABLED: "true"
       brCcs.configmap.REPORTER_URL: http://reporter:4005
     asserts:
-      - notExists:
-          path: data.REPORTER_ENABLED
-      - equal:
-          path: data.REPORTER_URL
-          value: http://reporter:4005
+      - failedTemplate:
+          errorPattern: "REPORTER_ENABLED"
 
   # --- Checksums roll the pods ------------------------------------------------
   - it: annotates the pod with the configmap and secret checksums

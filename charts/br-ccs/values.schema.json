@@ -451,7 +451,6 @@
               "REDIS_PASSWORD",
               "REPORTER_CLIENT_ID",
               "REPORTER_CLIENT_SECRET",
-              "REPORTER_ENABLED",
               "REPORTER_HTTP_TIMEOUT_SEC",
               "REPORTER_M2M_TARGET_SERVICE",
               "REPORTER_TEMPLATE_ID_ACCS001",

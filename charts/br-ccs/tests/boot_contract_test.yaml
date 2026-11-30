@@ -22,8 +22,6 @@ tests:
       - equal:
           path: data.ALLOW_INSECURE_REDIS
           value: "false"
-      - notExists:
-          path: data.REPORTER_ENABLED
       - equal:
           path: data.PLUGIN_AUTH_HOST
           value: https://auth.example.com
@@ -506,10 +504,9 @@ tests:
           count: 0
 
   # --- 10. Reporter and circuit breaker -----------------------------
-  - it: requires REPORTER_URL whatever REPORTER_ENABLED says
+  - it: requires REPORTER_URL
     template: templates/boot-contract.yaml
     set:
-      brCcs.configmap.REPORTER_ENABLED: "false"
       brCcs.configmap.REPORTER_URL: ""
     asserts:
       - failedTemplate:

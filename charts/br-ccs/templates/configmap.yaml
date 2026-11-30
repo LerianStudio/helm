@@ -152,9 +152,8 @@ data:
 
   # =====================================================================
   # REPORTER INTEGRATION (required — passthrough)
-  # The app no longer reads REPORTER_ENABLED: it always dials the Reporter and
-  # refuses to boot on an empty REPORTER_URL (enforced in _validate.tpl).
-  # REPORTER_ENABLED is still accepted in values and ignored.
+  # The app always dials the Reporter and refuses to boot on an empty
+  # REPORTER_URL (enforced in _validate.tpl).
   # =====================================================================
   {{- if and $cm.REPORTER_URL (not (hasKey (.Values.brCcs.extraEnvVars | default dict) "REPORTER_URL")) }}
   REPORTER_URL: {{ $cm.REPORTER_URL | quote }}

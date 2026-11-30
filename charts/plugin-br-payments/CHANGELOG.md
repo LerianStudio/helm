@@ -1,5 +1,14 @@
 # Plugin-br-payments Changelog
 
+## [2.8.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.8.0)
+
+✨ Features:
+- The plugin now renders the source keys of its accounting routes. (#3337, @arthurkz)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.7.2...plugin-br-payments-v2.8.0)
+
+---
+
 ## [2.7.2](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.7.2)
 
 Fixes:

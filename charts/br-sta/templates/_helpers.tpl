@@ -620,6 +620,7 @@ ENV_NAME: {{ $envName | quote }}
 # --- lib-commons security toggles -------------------------------------------
 ALLOW_INSECURE_TLS: {{ include "br-sta.allowInsecureTLS" . | quote }}
 ALLOW_INSECURE_REDIS: {{ include "br-sta.allowInsecureRedis" . | quote }}
+{{ include $kv (dict "cm" $cm "p" $c.security "f" "allowCorsWildcard" "k" "ALLOW_CORS_WILDCARD" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $c.security "f" "allowInsecureOtel" "k" "ALLOW_INSECURE_OTEL" "opt" true) }}
 # --- License (lib-license-go); LICENSE_KEY lives in the Secret ------------------
 {{- if include "br-sta.licenseFileSecret" . }}
@@ -927,6 +928,11 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- end -}}
 {{- if and $mtOn (ne $auth "true") -}}
 {{- fail "\n\nERROR: br-sta: PLUGIN_AUTH_ENABLED must be true when MULTI_TENANT_ENABLED=true.\n  set: global.auth.enabled=true + global.auth.host\n" -}}
+{{- end -}}
+{{- /* CORS origin "*": lib-commons' CORS middleware falls back to deny-all in silence
+   unless ALLOW_CORS_WILDCARD=true. */ -}}
+{{- if and (has "*" (splitList "," (nospace (toString (index $data "CORS_ALLOWED_ORIGINS"))))) (ne (include $isTrue (index $data "ALLOW_CORS_WILDCARD" | default "")) "true") -}}
+{{- fail "\n\nERROR: br-sta: CORS_ALLOWED_ORIGINS is \"*\" without ALLOW_CORS_WILDCARD=true (lib-commons' CORS middleware would silently fall back to deny-all).\n  set: common.cors.allowedOrigins to the real origins (recommended), or common.security.allowCorsWildcard=true\n" -}}
 {{- end -}}
 {{- /* Server TLS: both files or neither. */ -}}
 {{- if ne (empty (index $data "SERVER_TLS_CERT_FILE")) (empty (index $data "SERVER_TLS_KEY_FILE")) -}}

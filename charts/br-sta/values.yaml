@@ -162,7 +162,8 @@ common:
   # -- Plaintext bypasses: allowInsecureTls (ALLOW_INSECURE_TLS, Postgres; "true"
   # only with the bundled Postgres), allowInsecureRedis (ALLOW_INSECURE_REDIS, the
   # installation's Valkey; "true" only with the bundled Valkey, default "false":
-  # the image dials TLS), allowInsecureOtel (ALLOW_INSECURE_OTEL — with telemetry
+  # the image dials TLS), allowCorsWildcard (ALLOW_CORS_WILDCARD, needed for an
+  # origin "*"), allowInsecureOtel (ALLOW_INSECURE_OTEL — with telemetry
   # on and no endpoint set, the pod ships to the node-local collector at
   # $(HOST_IP):4317 in plaintext, which lib-observability refuses in production
   # unless it carries a reason; falls back to worker.configmap for the worker,

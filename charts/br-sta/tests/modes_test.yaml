@@ -197,8 +197,6 @@ tests:
       - notExists:
           path: data.ACCESS_CONTROL_ALLOW_ORIGIN
       - notExists:
-          path: data.ALLOW_CORS_WILDCARD
-      - notExists:
           path: data.REDIS_TLS
       - notExists:
           path: data.REDIS_CA_CERT
@@ -302,8 +300,6 @@ tests:
       - notExists:
           path: data.ACCESS_CONTROL_ALLOW_ORIGIN
       - notExists:
-          path: data.ALLOW_CORS_WILDCARD
-      - notExists:
           path: data.REDIS_TLS
       - notExists:
           path: data.REDIS_CA_CERT
@@ -406,8 +402,6 @@ tests:
           path: stringData.DB_METRICS_INTERVAL_SEC
       - notExists:
           path: stringData.ACCESS_CONTROL_ALLOW_ORIGIN
-      - notExists:
-          path: stringData.ALLOW_CORS_WILDCARD
       - notExists:
           path: stringData.REDIS_TLS
       - notExists:

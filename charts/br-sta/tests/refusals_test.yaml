@@ -349,6 +349,29 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "MULTI_TENANT_ALLOW_INSECURE_HTTP=true is only accepted"
+  - it: refuses a wildcard CORS origin without the explicit opt-in
+    set:
+      common:
+        cors:
+          allowedOrigins: "*"
+    asserts:
+      - failedTemplate:
+          errorPattern: "CORS_ALLOWED_ORIGINS is \"\\*\" without ALLOW_CORS_WILDCARD=true"
+  - it: accepts a wildcard CORS origin with the opt-in
+    set:
+      global:
+        env:
+          name: development
+      common:
+        cors:
+          allowedOrigins: "*"
+        security:
+          allowCorsWildcard: "true"
+    template: templates/common/configmap.yaml
+    asserts:
+      - equal:
+          path: data.ALLOW_CORS_WILDCARD
+          value: "true"
   - it: refuses a manager image below the first one that serves the health port
     set:
       manager:

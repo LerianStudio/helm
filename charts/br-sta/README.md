@@ -149,6 +149,7 @@ Shared (`common.*`):
 | `cors.exposeHeaders` / `allowCredentials` | `CORS_EXPOSE_HEADERS` / `CORS_ALLOW_CREDENTIALS` | `""` / `false` |
 | `security.allowInsecureTls` | `ALLOW_INSECURE_TLS` (Postgres) | `true` only with the bundled Postgres, else `false` |
 | `security.allowInsecureRedis` | `ALLOW_INSECURE_REDIS` (the installation's Valkey) | `true` only with the bundled Valkey, else `false` |
+| `security.allowCorsWildcard` | `ALLOW_CORS_WILDCARD` | unset (an origin `*` is refused at render without it) |
 | `security.allowInsecureOtel` | `ALLOW_INSECURE_OTEL` | unset |
 | `licenseFile.existingSecret` | `LICENSE_FILE_PATH` (`/etc/lerian/license/license`) | unset (then `LICENSE_KEY`) |
 | `objectStorageSse.transfer` / `auditExports` | `TRANSFER_OBJECT_STORAGE_SSE_ALGORITHM` / `AUDIT_EXPORT_GENERATOR_S3_SSE_ALGORITHM` | `AES256` / `AES256` (`none` only in a development-class environment) |

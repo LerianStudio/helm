@@ -201,3 +201,20 @@ only then, so an untouched install keeps its ConfigMap unchanged.
 true
 {{- end -}}
 {{- end -}}
+
+{{/*
+Health preset (probes, ports, env, grace, strategy, replicas, PDB, HPA floor).
+minImage is the first br-ccs image that serves /readyz on the health port
+(HEALTH_PORT). The effective tag (image.tag, else appVersion) goes to the preset so
+its minImage guard also covers a tag inherited from appVersion. The pre-preset PDB
+and rollout keys are refused instead of silently ignored.
+*/}}
+{{- define "br-ccs.minImage" -}}1.2.0-beta.122{{- end -}}
+{{- define "br-ccs.health" -}}
+{{- $c := deepCopy .Values.brCcs -}}
+{{- range $k := list "pdb" "deploymentUpdate" -}}
+{{- if hasKey $c $k -}}{{- fail (printf "br-ccs: brCcs.%s is owned by the health preset (PDB maxUnavailable 1, RollingUpdate maxSurge 25%% maxUnavailable 0); remove it from your values" $k) -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $c.image "tag" (default .Chart.AppVersion $c.image.tag) -}}
+{{- include "lerian-common.health" (dict "name" (include "br-ccs.fullname" .) "component" $c "health" $c.health "port" $c.service.port "minImage" (include "br-ccs.minImage" .) "replicas" $c.replicaCount "autoscaling" $c.autoscaling) -}}
+{{- end -}}

@@ -1,4 +1,5 @@
 {{- if .Values.brCcs.enabled }}
+{{- $h := include "br-ccs.health" . | fromYaml }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,15 +9,9 @@ metadata:
     {{- include "br-ccs.labels" (dict "context" . "component" .Values.brCcs.name "name" .Values.brCcs.name ) | nindent 4 }}
 spec:
   revisionHistoryLimit: {{ .Values.brCcs.revisionHistoryLimit | default 10 }}
-  strategy:
-    type: {{ .Values.brCcs.deploymentUpdate.type }}
-    {{- if eq .Values.brCcs.deploymentUpdate.type "RollingUpdate" }}
-    rollingUpdate:
-      maxSurge: {{ .Values.brCcs.deploymentUpdate.maxSurge }}
-      maxUnavailable: {{ .Values.brCcs.deploymentUpdate.maxUnavailable }}
-    {{- end }}
-  {{- if not .Values.brCcs.autoscaling.enabled }}
-  replicas: {{ .Values.brCcs.replicaCount }}
+  strategy: {{- toYaml $h.strategy | nindent 4 }}
+  {{- if hasKey $h "replicas" }}
+  replicas: {{ $h.replicas }}
   {{- end }}
   selector:
     matchLabels:
@@ -38,6 +33,7 @@ spec:
       labels:
         {{- include "br-ccs.labels" (dict "context" . "component" .Values.brCcs.name "name" .Values.brCcs.name ) | nindent 8 }}
     spec:
+      terminationGracePeriodSeconds: {{ $h.terminationGracePeriodSeconds }}
       {{- with .Values.brCcs.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -109,6 +105,7 @@ spec:
           - configMapRef:
               name: {{ include "br-ccs.fullname" . }}
           env:
+          {{- toYaml $h.env | nindent 10 }}
           {{- $secretName := ternary .Values.brCcs.existingSecretName (include "br-ccs.fullname" .) .Values.brCcs.useExistingSecret }}
           {{- $pg := .Values.postgresql | default dict }}
           {{- $pgAuth := $pg.auth | default dict }}
@@ -158,24 +155,10 @@ spec:
             - name: http
               containerPort: 4030
               protocol: TCP
-          livenessProbe:
-            httpGet:
-              path: {{ .Values.brCcs.livenessProbe.path | default "/health" }}
-              port: http
-            initialDelaySeconds: {{ .Values.brCcs.livenessProbe.initialDelaySeconds | default 15 }}
-            periodSeconds: {{ .Values.brCcs.livenessProbe.periodSeconds | default 20 }}
-            timeoutSeconds: {{ .Values.brCcs.livenessProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ .Values.brCcs.livenessProbe.successThreshold | default 1 }}
-            failureThreshold: {{ .Values.brCcs.livenessProbe.failureThreshold | default 3 }}
-          readinessProbe:
-            httpGet:
-              path: {{ .Values.brCcs.readinessProbe.path | default "/readyz" }}
-              port: http
-            initialDelaySeconds: {{ .Values.brCcs.readinessProbe.initialDelaySeconds | default 5 }}
-            periodSeconds: {{ .Values.brCcs.readinessProbe.periodSeconds | default 10 }}
-            timeoutSeconds: {{ .Values.brCcs.readinessProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ .Values.brCcs.readinessProbe.successThreshold | default 1 }}
-            failureThreshold: {{ .Values.brCcs.readinessProbe.failureThreshold | default 3 }}
+            {{- toYaml $h.ports | nindent 12 }}
+          startupProbe: {{- toYaml $h.startupProbe | nindent 12 }}
+          livenessProbe: {{- toYaml $h.livenessProbe | nindent 12 }}
+          readinessProbe: {{- toYaml $h.readinessProbe | nindent 12 }}
           resources:
             {{- toYaml .Values.brCcs.resources | nindent 12 }}
       {{- with .Values.brCcs.nodeSelector }}

@@ -97,10 +97,6 @@ global:
     # enabled: "true"             # PLUGIN_AUTH_ENABLED
     # host: "http://plugin-access-manager:4000"  # PLUGIN_AUTH_HOST
 brCcs:
-  # -- Readiness probe configuration. All fields override chart defaults.
-  readinessProbe: {}
-  # -- Liveness probe configuration. All fields override chart defaults.
-  livenessProbe: {}
   # -- Multi-tenancy toggle (grouped API for MULTI_TENANT_ENABLED). The tenant-manager
   # URL + Redis infra come from global.multiTenant (or brCcs.configmap.MULTI_TENANT_*).
   # Precedence for the toggle: brCcs.configmap.MULTI_TENANT_ENABLED > brCcs.multiTenant.enabled > "false".
@@ -135,7 +131,7 @@ brCcs:
     # -- Image pull policy
     pullPolicy: IfNotPresent
     # -- Image tag used for deployment
-    tag: "1.1.2"
+    tag: "1.2.0-beta.122"
   # -- PostgreSQL migrations job (Helm hook; ArgoCD PreSync for external PG,
   # PostSync for the bundled subchart). Runs the dedicated br-ccs-migrations
   # image (golang-migrate runner; the app image never migrates). The
@@ -197,24 +193,11 @@ brCcs:
     readOnlyRootFilesystem: true
     seccompProfile:
       type: RuntimeDefault
-  # -- PodDisruptionBudget configuration
-  pdb:
-    # -- Enable or disable PodDisruptionBudget
-    enabled: true
-    # -- Minimum number of available pods
-    minAvailable: 1
-    # -- Maximum number of unavailable pods
-    maxUnavailable: 1
-    # -- Annotations for the PodDisruptionBudget
-    annotations: {}
-  # -- Deployment update strategy
-  deploymentUpdate:
-    # -- Type of deployment strategy
-    type: RollingUpdate
-    # -- Maximum number of pods that can be created over the desired number of pods
-    maxSurge: 100%
-    # -- Maximum number of pods that can be unavailable during the update
-    maxUnavailable: 0
+  # -- Health preset (lerian-common.health). The preset owns the probes (served on the
+  # internal port 8099, never through the Ingress), HEALTH_PORT, SHUTDOWN_*, the grace
+  # period, the rollout strategy and the PodDisruptionBudget; none is a value.
+  health:
+    stack: go
   service:
     # -- Kubernetes service type
     type: ClusterIP
@@ -435,4 +418,3 @@ postgresql:
         value: "10"
       - name: POSTGRESQL_TCP_KEEPALIVES_COUNT
         value: "5"
-# trigger: retry release after README fix

@@ -22,16 +22,6 @@
     "brCcs": {
       "type": "object",
       "properties": {
-        "readinessProbe": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Readiness probe configuration. All fields override chart defaults."
-        },
-        "livenessProbe": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Liveness probe configuration. All fields override chart defaults."
-        },
         "multiTenant": {
           "type": "object",
           "properties": {
@@ -101,7 +91,7 @@
               "description": "Image pull policy"
             },
             "tag": {
-              "default": "1.1.2",
+              "default": "1.2.0-beta.122",
               "description": "Image tag used for deployment"
             }
           },
@@ -242,49 +232,6 @@
                 }
               },
               "additionalProperties": true
-            }
-          },
-          "additionalProperties": true
-        },
-        "pdb": {
-          "type": "object",
-          "description": "PodDisruptionBudget configuration",
-          "properties": {
-            "enabled": {
-              "default": true,
-              "description": "Enable or disable PodDisruptionBudget"
-            },
-            "minAvailable": {
-              "default": 1,
-              "description": "Minimum number of available pods"
-            },
-            "maxUnavailable": {
-              "default": 1,
-              "description": "Maximum number of unavailable pods"
-            },
-            "annotations": {
-              "type": "object",
-              "additionalProperties": true,
-              "description": "Annotations for the PodDisruptionBudget"
-            }
-          },
-          "additionalProperties": true
-        },
-        "deploymentUpdate": {
-          "type": "object",
-          "description": "Deployment update strategy",
-          "properties": {
-            "type": {
-              "default": "RollingUpdate",
-              "description": "Type of deployment strategy"
-            },
-            "maxSurge": {
-              "default": "100%",
-              "description": "Maximum number of pods that can be created over the desired number of pods"
-            },
-            "maxUnavailable": {
-              "default": 0,
-              "description": "Maximum number of pods that can be unavailable during the update"
             }
           },
           "additionalProperties": true

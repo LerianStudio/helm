@@ -1,4 +1,5 @@
 {{- if .Values.brCcs.enabled }}
+{{- $h := include "br-ccs.health" . | fromYaml }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -17,6 +18,7 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    {{- toYaml $h.servicePorts | nindent 4 }}
   selector:
     {{- include "br-ccs.selectorLabels" (dict "context" . "name" .Values.brCcs.name) | nindent 4 }}
 {{- end }}

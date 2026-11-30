@@ -225,7 +225,7 @@ tests:
       global:
         multiTenant:
           enabled: true
-          url: http://tenant-manager.example.invalid:4026
+          url: https://tenant-manager.example.invalid:4026
           redisHost: valkey.example.invalid
           redisTls: "true"
       common:

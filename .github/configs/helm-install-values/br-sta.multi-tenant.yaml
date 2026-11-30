@@ -3,13 +3,16 @@
 # never resolve; the tenant pub/sub Redis is the bundled Valkey, reached through
 # its Service (release br-sta, namespace it-br-sta) with its dev password.
 # ENV_NAME stays development: the image refuses a non-development environment
-# without TLS on every leg.
+# without TLS on every leg, and plain HTTP to the Tenant Manager needs the
+# explicit opt-in below.
 global:
   multiTenant:
     enabled: true
     url: "http://tenant-manager.example.invalid:4026"
     redisHost: "br-sta-valkey-primary.it-br-sta.svc.cluster.local"
 common:
+  multiTenant:
+    allowInsecureHttp: "true"
   secrets:
     LICENSE_KEY: "IT_LICENSE_KEY"
     MULTI_TENANT_SERVICE_API_KEY: "ci-placeholder-service-api-key"

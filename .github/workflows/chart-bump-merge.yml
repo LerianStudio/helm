@@ -26,6 +26,7 @@ on:
       - Chart Image Refs
       - Markdown Liquid Guard
       - Sanitizacao de dado regulado
+      - PR Validation
     types: [completed]
   check_run:
     types: [completed]
@@ -67,7 +68,9 @@ jobs:
       docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
       docs_required_checks: |-
         Socket Security: Pull Request Alerts
-      docs_non_blocking_pending: '["Validate PR title","triage","Socket Security: Project Report"]'
+      # Label bot PR (pr-validation.yml) completes on its own schedule; a PR Validation
+      # completion starts no merge run on an upgrade-doc branch, so it is not waited on.
+      docs_non_blocking_pending: '["Socket Security: Project Report","Label bot PR"]'
       bot_login: lerian-studio-midaz-push-bot[bot]
       ci_committer: lerian-studio
       required_checks: |-
@@ -75,9 +78,6 @@ jobs:
         Validate Helm chart standard
         Chart Image Refs
         Markdown Liquid Guard
-      # pull_request_target checks (Lint PR, PR Labeling): no event of theirs reaches this
-      # workflow, so pending is not waited on. A failure still blocks.
-      non_blocking_pending: '["Validate PR title","triage"]'
       merge_method: merge
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
     secrets:

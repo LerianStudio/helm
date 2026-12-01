@@ -52,7 +52,7 @@ In this repository the type also sets the chart release (see `.github/configs/.r
 `<br /><br />`
 A scope may be provided to a commit's type, to provide additional contextual information and is contained within parenthesis, e.g., `feat(parser): add ability to parse arrays`.
 
-The pull request title must follow this format and carry a scope from the list in `.github/workflows/pr-title.yml`, which CI checks. Pull requests merge with a merge commit that takes the pull request title.
+The pull request title must follow this format and carry a scope from the `pr_title_scopes` list in `.github/workflows/pr-validation.yml`, which CI checks. Pull requests merge with a merge commit that takes the pull request title.
 
 ## How to Submit a Pull Request
 
@@ -103,6 +103,8 @@ Signed-off-by: Joe Smith <joe.smith@example.com>
 Use your real name (sorry, no pseudonyms or anonymous contributions.)
 
 If you set your user.name and user.email git configs, you can sign your commit automatically with git commit -s.
+
+Commits must also carry a signature GitHub shows as **Verified** (GPG, SSH or S/MIME; see [signing commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits)). PR Validation's Blocking Checks job lists any commit that is unsigned or unverified.
 
 By following these guidelines, you help keep this repository welcoming, efficient, and valuable for everyone. Thank you for your contributions and for being a part of our community!
 

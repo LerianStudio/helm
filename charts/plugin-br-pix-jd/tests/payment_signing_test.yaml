@@ -1,0 +1,281 @@
+# The plugin-br-pix-jd payment-order signing contract. Signing is optional, as in
+# the app: with neither PEM the chart renders no signing key and the app sends
+# unsigned orders; with both it renders both; with exactly one the render refuses,
+# since the app would refuse every order. With MULTI_TENANT_ENABLED=true the app
+# does not read the three variables and the chart must render none of them.
+#
+# No `templates:` list on purpose: every test renders the whole chart, the way
+# `helm template` does, so the "no JD_PAYMENT_SIGNING anywhere" pins cover every
+# manifest the chart emits, not only the api ConfigMap and Secret. Those pins use a
+# recursive-descent path (`..KEY`) for the three keys wherever they sit, plus a
+# recursive `name` filter for any env entry (or anything else) named after them.
+# (`..env[?(...)]` does NOT match in helm-unittest's JSONPath; `..[?(...)]` does.)
+#
+# The PEMs are YAML block scalars (`|`), which keep the line breaks and the trailing
+# newline exactly as `--set-file api.secrets.<KEY>=<file>.pem` passes them (the way
+# the README tells operators to).
+suite: payment-order signing
+release:
+  name: t
+  namespace: default
+# The CI render fixture (.github/configs/helm-render-values/plugin-br-pix-jd.yaml):
+# the smallest values the chart's fail-loud gates accept in single-tenant mode.
+set:
+  api.configmap.REDIS_HOST: "valkey:6379"
+  api.configmap.POSTGRES_HOST: postgresql
+  api.configmap.ENVIRONMENT_NAME: development
+  api.configmap.JD_ISPB: "12345678"
+  api.secrets.LICENSE_KEY: ci-only-not-a-real-license
+  api.secrets.POSTGRES_PASSWORD: ci-only-not-a-real-password
+tests:
+  # ---------------------------------------------------------------------------
+  # Single tenant, no signing values
+  # ---------------------------------------------------------------------------
+
+  # Signing is opt-in: a JD that does not enforce HashAtivo takes unsigned orders,
+  # and an install that never set the PEMs must keep rendering as before.
+  - it: single-tenant renders without signing and emits no JD_PAYMENT_SIGNING key
+    asserts:
+      - isKind:
+          of: Secret
+        template: templates/api/secrets.yaml
+      - notExists:
+          path: ..JD_PAYMENT_SIGNING_PRIVATE_KEY
+      - notExists:
+          path: ..JD_PAYMENT_SIGNING_CERTIFICATE
+      - notExists:
+          path: ..JD_PAYMENT_SIGNING_ALGORITHM
+      - notExists:
+          path: "..[?(@.name =~ /JD_PAYMENT_SIGNING/)]"
+
+  # ---------------------------------------------------------------------------
+  # Single tenant, both PEMs
+  # ---------------------------------------------------------------------------
+
+  # Both PEMs reach the api Secret as the multi-line PEM, byte for byte.
+  - it: single-tenant carries both multi-line PEMs in the api Secret
+    template: templates/api/secrets.yaml
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: |
+        -----BEGIN PRIVATE KEY-----
+        ci-only-not-a-real-key
+        -----END PRIVATE KEY-----
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: |
+        -----BEGIN CERTIFICATE-----
+        ci-only-not-a-real-certificate
+        -----END CERTIFICATE-----
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: plugin-br-pix-jd-api
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_PRIVATE_KEY
+          value: |
+            -----BEGIN PRIVATE KEY-----
+            ci-only-not-a-real-key
+            -----END PRIVATE KEY-----
+          decodeBase64: true
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_CERTIFICATE
+          value: |
+            -----BEGIN CERTIFICATE-----
+            ci-only-not-a-real-certificate
+            -----END CERTIFICATE-----
+          decodeBase64: true
+
+  # An argocd-vault-plugin placeholder is substituted after helm runs, so it has
+  # to cross the render byte for byte (and skip the PEM shape check).
+  - it: single-tenant carries an argocd-vault-plugin placeholder byte for byte
+    template: templates/api/secrets.yaml
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: |
+        -----BEGIN CERTIFICATE-----
+        ci-only-not-a-real-certificate
+        -----END CERTIFICATE-----
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: "<path:secret/data/example/plugin-br-pix-jd#JD_PAYMENT_SIGNING_PRIVATE_KEY>"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: plugin-br-pix-jd-api
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_PRIVATE_KEY
+          value: "<path:secret/data/example/plugin-br-pix-jd#JD_PAYMENT_SIGNING_PRIVATE_KEY>"
+          decodeBase64: true
+
+  # ---------------------------------------------------------------------------
+  # Single tenant, unusable signing values are refused
+  # ---------------------------------------------------------------------------
+  # Each refusal names the offending key and does not speak of tenancy, which the
+  # operator never configures. helm-unittest has no "error does not contain"
+  # (`not: true` on failedTemplate does not invert the pattern match), so the
+  # no-tenancy half is pinned with `errorMessage`, the exact message: it contains
+  # the named key and nothing about tenants. helm-unittest keeps the leading "\n"
+  # of the fail text, hence the double-quoted form. `errorPattern` keeps the Go
+  # test's substring pin on its own so a wording change fails with the clearer
+  # message. The refusals carry no `template:`: a fail aborts the whole render,
+  # and which file helm attributes it to is an ordering detail.
+
+  - it: refuses a certificate with no private key
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: |
+        -----BEGIN CERTIFICATE-----
+        ci-only-not-a-real-certificate
+        -----END CERTIFICATE-----
+    asserts:
+      - failedTemplate:
+          errorPattern: "api\\.secrets\\.JD_PAYMENT_SIGNING_PRIVATE_KEY is missing"
+      - failedTemplate:
+          errorPattern: "set both or neither"
+      - failedTemplate:
+          errorMessage: "\nERROR: api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY is missing: the PEM private key whose certificate is registered in JDPI Cabine.\napi.secrets.JD_PAYMENT_SIGNING_CERTIFICATE is set, and with only one of the two the app refuses every payment order:\nset both or neither (with neither, payment orders are sent unsigned).\n"
+
+  - it: refuses a private key with no certificate
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: |
+        -----BEGIN PRIVATE KEY-----
+        ci-only-not-a-real-key
+        -----END PRIVATE KEY-----
+    asserts:
+      - failedTemplate:
+          errorPattern: "api\\.secrets\\.JD_PAYMENT_SIGNING_CERTIFICATE is missing"
+      - failedTemplate:
+          errorPattern: "set both or neither"
+      - failedTemplate:
+          errorMessage: "\nERROR: api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE is missing: the PEM certificate registered in JDPI Cabine for the signing key.\napi.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY is set, and with only one of the two the app refuses every payment order:\nset both or neither (with neither, payment orders are sent unsigned).\n"
+
+  - it: refuses a private key that is not PEM
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: |
+        -----BEGIN CERTIFICATE-----
+        ci-only-not-a-real-certificate
+        -----END CERTIFICATE-----
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: raw-bytes
+    asserts:
+      - failedTemplate:
+          errorPattern: "api\\.secrets\\.JD_PAYMENT_SIGNING_PRIVATE_KEY must be PEM"
+      - failedTemplate:
+          errorMessage: "\nERROR: api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY must be PEM (a \"-----BEGIN ...-----\" block); got 9 characters\nwith no PEM header. Pass the file content, e.g. --set-file api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY=<file>.pem\n"
+
+  - it: refuses a certificate that is not PEM
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: |
+        -----BEGIN PRIVATE KEY-----
+        ci-only-not-a-real-key
+        -----END PRIVATE KEY-----
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: raw-bytes
+    asserts:
+      - failedTemplate:
+          errorPattern: "api\\.secrets\\.JD_PAYMENT_SIGNING_CERTIFICATE must be PEM"
+      - failedTemplate:
+          errorMessage: "\nERROR: api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE must be PEM (a \"-----BEGIN ...-----\" block); got 9 characters\nwith no PEM header. Pass the file content, e.g. --set-file api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE=<file>.pem\n"
+
+  - it: refuses an algorithm the app does not sign with
+    set:
+      api.configmap.JD_PAYMENT_SIGNING_ALGORITHM: Ed25519
+    asserts:
+      - failedTemplate:
+          errorPattern: "api\\.configmap\\.JD_PAYMENT_SIGNING_ALGORITHM must be one of"
+      - failedTemplate:
+          errorMessage: "\nERROR: api.configmap.JD_PAYMENT_SIGNING_ALGORITHM must be one of ECDSA_P256_SHA256,\nECDSA_P384_SHA384 or RSA_PKCS1_SHA256; got \"Ed25519\". Leave it empty for ECDSA_P256_SHA256.\n"
+
+  # The operator's Secret carries the PEMs, so the chart renders no Secret and has
+  # nothing to check, even with a lone inline value.
+  - it: renders with api.existingSecret and a lone inline PEM
+    set:
+      api.existingSecret.name: operator-secret
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: |
+        -----BEGIN PRIVATE KEY-----
+        ci-only-not-a-real-key
+        -----END PRIVATE KEY-----
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/api/secrets.yaml
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            secretRef:
+              name: operator-secret
+        template: templates/api/deployment.yaml
+
+  # ---------------------------------------------------------------------------
+  # Single tenant, algorithm
+  # ---------------------------------------------------------------------------
+
+  - it: a set algorithm reaches the api ConfigMap
+    template: templates/api/configmap.yaml
+    set:
+      api.configmap.JD_PAYMENT_SIGNING_ALGORITHM: RSA_PKCS1_SHA256
+    asserts:
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_ALGORITHM
+          value: RSA_PKCS1_SHA256
+
+  # Blank leaves the default to the app: emitting one here would be a second owner.
+  - it: an unset algorithm is not emitted, even with both PEMs set
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: |
+        -----BEGIN PRIVATE KEY-----
+        ci-only-not-a-real-key
+        -----END PRIVATE KEY-----
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: |
+        -----BEGIN CERTIFICATE-----
+        ci-only-not-a-real-certificate
+        -----END CERTIFICATE-----
+    asserts:
+      - isKind:
+          of: ConfigMap
+        template: templates/api/configmap.yaml
+      - notExists:
+          path: ..JD_PAYMENT_SIGNING_ALGORITHM
+      - notExists:
+          path: "..[?(@.name == 'JD_PAYMENT_SIGNING_ALGORITHM')]"
+
+  # ---------------------------------------------------------------------------
+  # Multi-tenant: none of the three variables, whatever the values hold
+  # ---------------------------------------------------------------------------
+  # A wrong algorithm and a lone, non-PEM key prove the keys are not merely empty
+  # but never rendered: with MULTI_TENANT_ENABLED=true the app does not read them.
+  # The MULTI_TENANT_* / M2M_* set is the smallest one the chart's multi-tenant
+  # gates accept.
+
+  - it: multi-tenant renders no signing key
+    set: &multiTenant
+      api.configmap.MULTI_TENANT_ENABLED: "true"
+      api.configmap.MULTI_TENANT_URL: http://tenant-manager:8080
+      api.configmap.MULTI_TENANT_REDIS_HOST: "valkey:6379"
+      api.configmap.AWS_REGION: us-east-1
+      api.configmap.M2M_LEDGER_TARGET_SERVICE: ledger
+      api.configmap.M2M_CRM_TARGET_SERVICE: plugin-crm
+      api.secrets.MULTI_TENANT_SERVICE_API_KEY: ci-only
+    asserts: &noSigningAnywhere
+      # Guard that the render really is multi-tenant (the merged set applied).
+      - equal:
+          path: data.MULTI_TENANT_ENABLED
+          value: "true"
+        template: templates/api/configmap.yaml
+      - isKind:
+          of: Secret
+        template: templates/api/secrets.yaml
+      - notExists:
+          path: ..JD_PAYMENT_SIGNING_PRIVATE_KEY
+      - notExists:
+          path: ..JD_PAYMENT_SIGNING_CERTIFICATE
+      - notExists:
+          path: ..JD_PAYMENT_SIGNING_ALGORITHM
+      - notExists:
+          path: "..[?(@.name =~ /JD_PAYMENT_SIGNING/)]"
+
+  - it: multi-tenant renders no signing key, even with an algorithm the app does not sign with
+    set:
+      <<: *multiTenant
+      api.configmap.JD_PAYMENT_SIGNING_ALGORITHM: Ed25519
+    asserts: *noSigningAnywhere
+
+  - it: multi-tenant renders no signing key, even with a lone non-PEM private key
+    set:
+      <<: *multiTenant
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: raw-bytes
+    asserts: *noSigningAnywhere

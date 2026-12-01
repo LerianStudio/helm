@@ -13,13 +13,17 @@
 #   shallow  --no-hooks, no waiting. Manifests are still validated server-side.
 #            Used when there are no credentials to give the cluster (a fork PR).
 #
-# Usage: install-test.sh <chart-dir> [values-file]
+# Usage: install-test.sh <chart-dir> [values-file] [mode]
+# `mode` names a variant: helm-install-values/<chart>.<mode>.yaml replaces the
+# chart's default install file, and the run gets its own release and namespace.
 set -uo pipefail
 
 CHART_DIR="$1"
 CHART="$(basename "$CHART_DIR")"
-REL="$CHART"
-NS="it-${CHART}"          # release namespace (helm -n); also created
+VARIANT="${3:-}"
+INSTALL_NAME="${CHART}${VARIANT:+.$VARIANT}"   # the install values file and the label in messages
+REL="${CHART}${VARIANT:+-$VARIANT}"
+NS="it-${REL}"            # release namespace (helm -n); also created
 TARGETS=""                # every distinct namespace the chart's manifests reference (created too)
 
 # Writes IT_LICENSE_KEY and IT_LICENSE_KEY_CARADHRAS over their quoted placeholders (helm-install-values/README.md).
@@ -45,8 +49,11 @@ VARGS=()
 if [[ -n "${2:-}" ]]; then
   VARGS=(-f "$2"); echo "  values (explicit): $2"
 else
-  for candidate in ".github/configs/helm-render-values/${CHART}.yaml" \
-                   ".github/configs/helm-install-values/${CHART}.yaml"; do
+  install_file=".github/configs/helm-install-values/${INSTALL_NAME}.yaml"
+  if [[ -n "$VARIANT" && ! -f "$install_file" ]]; then
+    echo "::error::[$INSTALL_NAME] variant values file $install_file does not exist"; exit 1
+  fi
+  for candidate in ".github/configs/helm-render-values/${CHART}.yaml" "$install_file"; do
     if [[ -f "$candidate" ]]; then
       VARGS+=(-f "$(with_license "$candidate")"); echo "  values: $candidate"
     else
@@ -126,19 +133,19 @@ readiness_rc() {
 }
 
 fail() { # <message> [exit-code]
-  echo "::error::[$CHART] $1"
+  echo "::error::[$INSTALL_NAME] $1"
   kubectl get events -n "$NS" --sort-by=.lastTimestamp 2>/dev/null | tail -15
   [[ "$MODE" == deep ]] && diagnose
   # These fixtures are written as charts break, not up front — nobody can guess
   # what a service needs at boot. So the failure has to say where the answer goes,
   # or the next person re-derives the whole thing from a pod log.
   cat <<HINT
-::notice::[$CHART] If this is missing configuration rather than a chart defect:
-  create .github/configs/helm-install-values/${CHART}.yaml with the values the
+::notice::[$INSTALL_NAME] If this is missing configuration rather than a chart defect:
+  create .github/configs/helm-install-values/${INSTALL_NAME}.yaml with the values the
   workload needs to start. It is layered ON TOP of
   .github/configs/helm-render-values/${CHART}.yaml, so only the delta belongs
   there. The describe/logs output above is what it should be derived from.
-  If the chart is genuinely broken, add it to
+  If the chart is genuinely broken, add ${INSTALL_NAME} to
   .github/configs/helm-install-test-allow-failure.txt with a one-line reason.
 HINT
   cleanup
@@ -156,7 +163,7 @@ cleanup() {
   done
   for x in "$NS" $TARGETS; do
     if kubectl get ns "$x" >/dev/null 2>&1; then
-      echo "::warning::[$CHART] namespace $x is still present after deletion — a stuck finalizer, most likely"
+      echo "::warning::[$INSTALL_NAME] namespace $x is still present after deletion — a stuck finalizer, most likely"
     fi
   done
 }
@@ -174,7 +181,7 @@ ensure_ns() { # <namespace>
       Terminating) : ;;                                                     # wait it out
     esac
     if [ "$waited" -ge "${NS_WAIT:-120}" ]; then
-      echo "::error::[$CHART] namespace $ns stuck in '${phase:-absent}' after ${waited}s"
+      echo "::error::[$INSTALL_NAME] namespace $ns stuck in '${phase:-absent}' after ${waited}s"
       return 1
     fi
     sleep 5; waited=$((waited + 5))
@@ -215,7 +222,7 @@ do_install() {
 }
 deployed() { [[ "$(helm status "$1" -n "$NS" -o json 2>/dev/null | tr -d ' \n' | grep -o '"status":"[a-z]*"' | head -1)" == '"status":"deployed"' ]]; }
 
-echo "===== [$CHART] dependency build ====="
+echo "===== [$INSTALL_NAME] dependency build ====="
 # `helm dependency build` needs every HTTP dependency repo registered first
 # (oci:// and file:// deps don't). Mirror what the render-gate's Go tool does:
 # register each `repository: https://…` from Chart.yaml before building.
@@ -252,7 +259,7 @@ echo "  namespaces: $NS${TARGETS:+ + $TARGETS}"
 cleanup  # idempotent: clear any stale release/namespace from a prior aborted run
 
 # ---- 1. Fresh install of the PR chart (server-side manifest validation) ----
-echo "===== [$CHART] install (PR) ====="
+echo "===== [$INSTALL_NAME] install (PR) ====="
 out="$(do_install "$REL" "$CHART_DIR")" \
   || { printf '%s\n' "$out"; fail "helm install failed (invalid manifest / admission / hook / never Ready)" "$(readiness_rc "$out")"; }
 printf '%s\n' "$out"
@@ -265,7 +272,7 @@ echo "  created $n objects"
 # Same values on purpose: a no-change upgrade still re-renders and re-applies
 # (new revision, STATUS deployed). Forcing a value change is unsafe — a strict
 # root-closed schema (e.g. br-sfn) rejects an injected podAnnotations key.
-echo "===== [$CHART] upgrade (PR -> PR) ====="
+echo "===== [$INSTALL_NAME] upgrade (PR -> PR) ====="
 out="$(helm upgrade "$REL" "$CHART_DIR" ${VARGS[@]+"${VARGS[@]}"} ${HOOKS[@]+"${HOOKS[@]}"} ${WAIT[@]+"${WAIT[@]}"} -n "$NS" --timeout "$TIMEOUT" 2>&1)" \
   && deployed "$REL" || { printf '%s\n' "$out"; fail "in-place upgrade failed" "$(readiness_rc "$out")"; }
 
@@ -275,8 +282,11 @@ out="$(helm upgrade "$REL" "$CHART_DIR" ${VARGS[@]+"${VARGS[@]}"} ${HOOKS[@]+"${
 cleanup
 
 # ---- 3. Real upgrade path: base (origin/main) -> PR, when the chart exists on main ----
-if git cat-file -e "origin/main:charts/${CHART}/Chart.yaml" 2>/dev/null; then
-  echo "===== [$CHART] upgrade (origin/main -> PR) ====="
+# A variant upgrades only from the same variant: with no file on main it has no baseline.
+if [[ -n "$VARIANT" ]] && ! git cat-file -e "origin/main:.github/configs/helm-install-values/${INSTALL_NAME}.yaml" 2>/dev/null; then
+  echo "  (variant not on origin/main — skipping baseline upgrade)"
+elif git cat-file -e "origin/main:charts/${CHART}/Chart.yaml" 2>/dev/null; then
+  echo "===== [$INSTALL_NAME] upgrade (origin/main -> PR) ====="
   BASE_DIR="$(mktemp -d)/$CHART"; mkdir -p "$BASE_DIR"
   git archive "origin/main" "charts/${CHART}" | tar -x --strip-components=2 -C "$BASE_DIR" 2>/dev/null
 
@@ -286,8 +296,9 @@ if git cat-file -e "origin/main:charts/${CHART}/Chart.yaml" 2>/dev/null; then
   # is how the chart was rendered on main.
   BASE_VALUES_DIR="$(mktemp -d)"
   BASE_VARGS=()
-  for cand in "helm-render-values" "helm-install-values"; do
-    src=".github/configs/${cand}/${CHART}.yaml"
+  for src in ".github/configs/helm-render-values/${CHART}.yaml" \
+             ".github/configs/helm-install-values/${INSTALL_NAME}.yaml"; do
+    cand="$(basename "$(dirname "$src")")"
     if git cat-file -e "origin/main:${src}" 2>/dev/null; then
       git show "origin/main:${src}" > "${BASE_VALUES_DIR}/${cand}.yaml"
       BASE_VARGS+=(-f "$(with_license "${BASE_VALUES_DIR}/${cand}.yaml")")
@@ -348,5 +359,5 @@ else
   echo "  (new chart — not on origin/main; skipping baseline upgrade)"
 fi
 
-echo "===== [$CHART] OK ====="
+echo "===== [$INSTALL_NAME] OK ====="
 cleanup

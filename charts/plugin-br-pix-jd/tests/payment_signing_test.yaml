@@ -70,20 +70,15 @@ tests:
       - equal:
           path: metadata.name
           value: plugin-br-pix-jd-api
+      # Compared encoded, not with decodeBase64: equal normalizes a decoded value
+      # (leading newlines, spaces before a newline), which would let a changed PEM
+      # pass. These are the base64 of the exact PEMs set above, trailing newline included.
       - equal:
           path: data.JD_PAYMENT_SIGNING_PRIVATE_KEY
-          value: |
-            -----BEGIN PRIVATE KEY-----
-            ci-only-not-a-real-key
-            -----END PRIVATE KEY-----
-          decodeBase64: true
+          value: LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCmNpLW9ubHktbm90LWEtcmVhbC1rZXkKLS0tLS1FTkQgUFJJVkFURSBLRVktLS0tLQo=
       - equal:
           path: data.JD_PAYMENT_SIGNING_CERTIFICATE
-          value: |
-            -----BEGIN CERTIFICATE-----
-            ci-only-not-a-real-certificate
-            -----END CERTIFICATE-----
-          decodeBase64: true
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCmNpLW9ubHktbm90LWEtcmVhbC1jZXJ0aWZpY2F0ZQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==
 
   # An argocd-vault-plugin placeholder is substituted after helm runs, so it has
   # to cross the render byte for byte (and skip the PEM shape check).
@@ -99,10 +94,10 @@ tests:
       - equal:
           path: metadata.name
           value: plugin-br-pix-jd-api
+      # Encoded, for the same reason as above: the base64 of the placeholder as set.
       - equal:
           path: data.JD_PAYMENT_SIGNING_PRIVATE_KEY
-          value: "<path:secret/data/example/plugin-br-pix-jd#JD_PAYMENT_SIGNING_PRIVATE_KEY>"
-          decodeBase64: true
+          value: PHBhdGg6c2VjcmV0L2RhdGEvZXhhbXBsZS9wbHVnaW4tYnItcGl4LWpkI0pEX1BBWU1FTlRfU0lHTklOR19QUklWQVRFX0tFWT4=
 
   # ---------------------------------------------------------------------------
   # Single tenant, unusable signing values are refused

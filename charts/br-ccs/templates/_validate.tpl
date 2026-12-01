@@ -246,6 +246,13 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- end -}}
 
+{{- /* 9a'. Outside a development-class ENV_NAME the app refuses a multi-tenant
+        boot with ALLOW_INSECURE_REDIS on (tls_enforcement.go
+        ValidateMultiTenantTLS); the bundled valkey serves no TLS and gets it. */ -}}
+{{- if and $mt (not $isDev) (include "br-ccs.valkeyBundled" $ctx) -}}
+{{- fail (printf "br-ccs: the bundled valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development ENV_NAME (development, develop, dev, local, test); got ENV_NAME=%q. Use an external Valkey with TLS: set valkey.enabled=false and brCcs.configmap.REDIS_HOST." $envRaw) -}}
+{{- end -}}
+
 {{- /* 9b. Streaming has no off switch: single-tenant needs STREAMING_BROKERS
         (config_streaming.go); multi-tenant takes each client's brokers from
         the Tenant Manager. */ -}}

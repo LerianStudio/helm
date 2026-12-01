@@ -70,6 +70,7 @@ tenant lookup accepts: `ENVIRONMENT_NAME`, else `ENV_NAME`, must be `development
 It also refuses `PLUGIN_AUTH_ENABLED=false` and fixed `REPORTER_TEMPLATE_ID_*`
 values (use `REPORTER_TEMPLATE_NAME_*`). Disable the bundled PostgreSQL subchart
 in this mode (`postgresql.enabled=false`): the image does not open it.
+The bundled Valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`): the render refuses the bundled Valkey there, so set `valkey.enabled=false` and point `REDIS_HOST` at a Valkey with TLS.
 
 AWS credentials for the Secrets Manager come from IRSA on EKS
 (`brCcs.serviceAccount.annotations`), or from the IAM Roles Anywhere sidecar

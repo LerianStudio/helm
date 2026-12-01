@@ -233,3 +233,46 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "aws.rolesAnywhere.trustAnchorArn is required"
+
+  - it: refuses the bundled valkey outside development
+    template: templates/boot-contract.yaml
+    set:
+      valkey.enabled: true
+      valkey.external: false
+      brCcs.configmap.REDIS_HOST: ""
+      brCcs.configmap.ENV_NAME: staging
+    asserts:
+      - failedTemplate:
+          errorPattern: "bundled valkey serves no TLS"
+
+  - it: refuses the bundled valkey with ENV_NAME unset
+    template: templates/boot-contract.yaml
+    set:
+      valkey.enabled: true
+      valkey.external: false
+      brCcs.configmap.REDIS_HOST: ""
+      brCcs.configmap.ENV_NAME: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "bundled valkey serves no TLS"
+
+  - it: accepts the bundled valkey in a development environment
+    template: templates/configmap.yaml
+    set:
+      valkey.enabled: true
+      valkey.external: false
+      brCcs.configmap.REDIS_HOST: ""
+      brCcs.configmap.ENV_NAME: development
+    asserts:
+      - equal:
+          path: data.ALLOW_INSECURE_REDIS
+          value: "true"
+
+  - it: accepts an external valkey in staging
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.ENV_NAME: staging
+    asserts:
+      - equal:
+          path: data.ALLOW_INSECURE_REDIS
+          value: "false"

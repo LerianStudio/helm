@@ -1,5 +1,59 @@
 # Br-sisbajud Changelog
 
+## [1.6.0](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.6.0)
+
+Features:
+- Serve the probes on the health port behind a switch, allowing for more flexible configuration. (@fredcamaral)
+
+Improvements:
+- Document when the main port serves the `/readyz` endpoint to provide better clarity on service readiness. (@fredcamaral)
+
+Fixes:
+- Remove the redundant assertion that the environment variable at index 0 repeats, streamlining the test process. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.5.1...br-sisbajud-v1.6.0)
+
+---
+
+## [1.5.1](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.5.1)
+
+Features:
+
+- Documented the `ALLOW_INSECURE_OTEL` setting in `values.yaml` and included it in the `global.observability` example. (@guimoreirar)
+
+Fixes:
+
+- Allowed the modeled `ALLOW_INSECURE_OTEL` setting to override the chart Secret. (@guimoreirar)
+- Ensured that a null `configmap ALLOW_INSECURE_OTEL` falls through to the appropriate configuration knob. (@guimoreirar)
+- Modified the system to take `ALLOW_INSECURE_OTEL` from the modeled setting. (@guimoreirar)
+- Adjusted the logic to count only a non-empty `ALLOW_INSECURE_OTEL` where the chart drops empty ones. (@guimoreirar)
+- Maintained an `ALLOW_INSECURE_OTEL` from secrets or set it to empty when necessary. (@guimoreirar)
+- Enabled the node-local OTEL hop to boot in production environments. (@guimoreirar)
+
+Improvements:
+
+- Bounded upgrade claims in the documentation. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.5.0...br-sisbajud-v1.5.1)
+
+---
+
+## [1.5.0](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.5.0)
+
+Features:
+- Render the `ajud302b` STA document type. (@fredcamaral)
+
+Improvements:
+- Apply review fixes to chart documentation and upgrade guides. (@dy-shimizu, @gandalf-at-lerian)
+- Cover `configmap` `LICENSE_KEY` and the app `1.1.0` license contract. (@gandalf-at-lerian)
+- Migrate `IS_DEVELOPMENT` and `LICENSE_KEY` at their effective source. (@gandalf-at-lerian)
+- List every `IS_DEVELOPMENT` path and qualify checksum/secret. (@gandalf-at-lerian)
+- Add the verified `1.4.4` upgrade guide. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.4.4...br-sisbajud-v1.5.0)
+
+---
+
 ## [1.4.4](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.4.4)
 
 Fixes:
@@ -83,3 +137,4 @@ Fixes:
 - Pin application to `1.0.0` and guard the execution address. (@guimoreirar)
 
 [Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.2.0...br-sisbajud-v1.3.0)
+

@@ -1,5 +1,45 @@
 # System-facts Changelog
 
+## [1.3.2](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.3.2)
+
+Fixes:
+- Allow the modeled `ALLOW_INSECURE_OTEL` setting to override the chart Secret configuration. (@guimoreirar)
+- Ensure the chart-Secret `ALLOW_INSECURE_OTEL` is maintained and rendered with the collector off. (@guimoreirar)
+- Source `ALLOW_INSECURE_OTEL` from the modeled setting. (@guimoreirar)
+- Check `system-facts.secrets` instead of the unrendered configmap key. (@guimoreirar)
+
+Improvements:
+- Document `ALLOW_INSECURE_OTEL` in `values.yaml`. (@guimoreirar)
+- Include `allowInsecureOtel` in the `global.observability` example. (@guimoreirar)
+- Correct the system-facts ingress default. (@victorlazari)
+- Correct system facts upgrade safety. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/system-facts-v1.3.1...system-facts-v1.3.2)
+
+---
+
+## [1.3.1](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.3.1)
+
+Fixes:
+- Ensure the migrations pod is excluded from the API service. (@fredcamaral)
+- Ensure the migrations pod is excluded from the API disruption budget. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/system-facts-v1.3.0...system-facts-v1.3.1)
+
+---
+
+## [1.3.0](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.3.0)
+
+Features:
+- Serve system-facts probes on the health port `8099`. (@fredcamaral)
+
+Improvements:
+- Assert the system-facts ingress routes to the main port. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/system-facts-v1.2.0...system-facts-v1.3.0)
+
+---
+
 ## [1.2.0](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.2.0)
 
 Features:

@@ -71,6 +71,8 @@ Set these only when your institution needs them.
 | `api.configmap.IDP_HOST` | only with `IDP_DECLARATION_ENABLED="true"` | Access Manager identity address, `http(s)://` URL without credentials | empty |
 | `api.configmap.IDP_M2M_CLIENT_ID` | only with `IDP_DECLARATION_ENABLED="true"`; may be set in `api.secrets` instead | client ID of the plugin's M2M application in the Access Manager | empty |
 | `api.secrets.IDP_M2M_CLIENT_SECRET` | only with `IDP_DECLARATION_ENABLED="true"` | client secret of that application | empty |
+| `api.serviceAccount.create` / `.name` / `.annotations` | only to give the API an account the worker does not share, so a cloud grant to it does not reach the worker | create flag, existing account name, annotations | off: the API uses the shared account |
+| `api.extraConfigmap` and `worker.extraConfigmap` | only if an antifraud partner is configured. Set the same keys in both, because both processes call the partner: `ANTIFRAUD_SECRETS_BACKEND`, `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS`, `ANTIFRAUD_PARTNER_HOSTS`, `ANTIFRAUD_PARTNER_TOKEN_URLS` | map of env name to value | empty: no antifraud destination is approved |
 
 - **The encryption key** protects the delivery secret of each indirect participant. Create it with `openssl rand -hex 32`. The render fails on a value that is not 64 hex characters. See [Hosting indirect participants](https://docs.lerian.studio/en/interfaces/pix-jd/hosting-indirect-participants).
 - **The signing key and the certificate go together: set both or neither.** With only one, the render fails, because the plugin would refuse every payment order. With neither, the plugin sends unsigned orders, which a JD that does not require the signature accepts.
@@ -79,6 +81,32 @@ Set these only when your institution needs them.
   - Pass each file with `--set-file`, as the install example shows, or as a YAML block scalar (`|`). A set value without a `-----BEGIN` PEM header, or an algorithm outside the three above, fails the render.
   - To create the pair and register the certificate, see [Payment-order signing](https://docs.lerian.studio/en/interfaces/pix-jd/payment-order-signing).
 
+### Antifraud destinations
+
+The plugin sends a partner credential, a token minted with it, its signature and its headers only to destinations approved here.
+
+| Env | Approves | Entry (comma-separated) |
+| :-- | :------- | :---------------------- |
+| `ANTIFRAUD_PARTNER_HOSTS` | the host of a route's `endpoint` and `feedbackEndpoint` | `host` (a URL without an explicit port) or `host:port` |
+| `ANTIFRAUD_PARTNER_TOKEN_URLS` | a route's `tokenUrl`, by exact match | absolute URL |
+| `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | the host of a route's `endpoint` and `feedbackEndpoint`, also exempt from https and the private-address check | host or IP |
+
+```yaml
+api:
+  extraConfigmap:
+    ANTIFRAUD_PARTNER_HOSTS: "partner.example.com"
+    ANTIFRAUD_PARTNER_TOKEN_URLS: "https://idp.example.com/oauth/token"
+worker:
+  extraConfigmap:
+    ANTIFRAUD_PARTNER_HOSTS: "partner.example.com"
+    ANTIFRAUD_PARTNER_TOKEN_URLS: "https://idp.example.com/oauth/token"
+```
+
+- Empty approves nothing, and every flow that is on denies. An entry with `=`, `*`, a path or an invalid port stops the boot.
+- Whoever guards the credential store sets them, before the image that reads them. List a host only if every route on it authenticates the caller. A host is never approved because a stored route names it.
+- A route naming an unlisted destination is refused on save (HTTP 400 `validation_error`, naming the field and the host) and denies every call (`INVALID_CONFIG`); outcome reports queued for it are dropped.
+- See [Antifraud partner](https://docs.lerian.studio/en/interfaces/pix-jd/pix-jd-environment-variables#antifraud-partner).
+
 ### Secrets and `existingSecret`
 
 Every value under `api.secrets` is sensitive. Keep it in a Kubernetes Secret, never in a values file in version control.
@@ -86,6 +114,27 @@ Every value under `api.secrets` is sensitive. Keep it in a Kubernetes Secret, ne
 To use a Secret that you manage, set `api.existingSecret.name`. The chart then renders no Secret for the API and reads every secret key — `LICENSE_KEY`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, the JD/Midaz/CRM credentials and the optional keys above — from that Secret. With the worker enabled, also set `worker.existingSecret.name` to the same Secret: otherwise the chart renders a Secret for the worker, and the render fails without `api.secrets.LICENSE_KEY`. The chart does not check that Secret's content: to sign payment orders, it must carry both signing keys.
 
 If you use argocd-vault-plugin, a `<path:...>` placeholder skips the chart's format checks, because the plugin substitutes it after Helm runs. The value in your vault must then hold the key in the right format — for a PEM, with real line breaks.
+
+## Installing behind the JD Courier
+
+When the install receives its JD traffic through the JD Courier, the Courier calls the API on a machine credential whose role is `service`, and the API admits that role only under the inverted authorization model. The chart models that as one block:
+
+| Key | What it does | Default |
+| :-- | :----------- | :------ |
+| `courier.enabled` | emits `AUTH_M2M_INVERSION_ENABLED="true"` **and** `AUTH_M2M_PRODUCT_FORWARD_ENABLED="true"` in the API ConfigMap, always as a pair: under the legacy model every Courier delivery answers `403`, and inversion without forward answers `403` just the same. The worker serves no Courier routes and never gets the pair. `false` emits neither variable — the application defaults both to off | `false` |
+| `courier.accountClaims.enabled` | emits `COURIER_ACCOUNT_CLAIMS_ENABLED="true"` in the **worker** ConfigMap only: the worker sweep that claims each participant's CRM accounts on its Courier. Requires `worker.enabled=true` — the render fails otherwise — and is independent of `courier.enabled` | `false` |
+
+Prerequisites that are not this chart's:
+
+- `api.configmap.PLUGIN_AUTH_ENABLED="true"`: the admission pair authorizes the Courier's bearer, so it does nothing with authentication off.
+- The Courier's credential, with source `jd-courier`: issued by the Tenant Manager in a multi-tenant install, or by the install's service-credential issuer in single-tenant.
+- The `service` role published to the Access Manager. In single-tenant, publish it with `api.configmap.IDP_DECLARATION_ENABLED="true"` (see Optional values above).
+- The Access Manager at **3.13.0 or later**.
+
+The Courier is also something this plugin calls — the on-us ownership lookup and the account claims — and the chart already models that side; set it with the keys that exist today:
+
+- `api.configmap.COURIER_URL`: the Courier's address, emitted only when set, single-tenant only — in multi-tenant each tenant's Courier comes from its `jd-spi` bundle and the variable is ignored. It must point at the Courier process running the **`admin`** role: only that role serves the ownership lookup, and a process in any other role answers `404` while its own health probe still reads up.
+- `api.secrets.COURIER_CLIENT_ID` and `api.secrets.COURIER_CLIENT_SECRET`: the Courier credentials, among the chart's Secret keys and emitted only when set. With `api.existingSecret.name`, carry them in that Secret instead.
 
 ## Install
 

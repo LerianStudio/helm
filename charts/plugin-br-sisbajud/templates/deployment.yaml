@@ -93,6 +93,9 @@ spec:
             - name: http
               containerPort: {{ $s.service.port }}
               protocol: TCP
+            - name: health
+              containerPort: {{ get $extra "HEALTH_PORT" | default $s.healthPort | default 8099 }}
+              protocol: TCP
             {{- if $webhookOn }}
             - name: webhook
               containerPort: {{ $wh.port | default 9082 }}
@@ -117,7 +120,17 @@ spec:
             {{- include "lerian-common.infraSecretRef" (dict "context" . "subchart" "valkey" "key" "valkey-password" "envName" "REDIS_PASSWORD") | nindent 12 }}
             {{- end }}
             {{- if and $telemetry (not $explicitEndpoint) }}
-            {{- include "lerian-common.otel.podEnv" (dict "port" 4317) | nindent 12 }}
+            {{- /* ALLOW_INSECURE_OTEL is a modeled setting: sisbajud.configmap.ALLOW_INSECURE_OTEL, then
+               global.observability.allowInsecureOtel, then the node-local reason; lerian-common
+               resolves it and emits the one env entry. A key in sisbajud.extraEnvVars or a
+               non-empty sisbajud.secrets value (the legacy routes; the Secret only while the model is unset) still stands, so the helper
+               adds no duplicate then.
+               An existing Secret (useExistingSecret) is not visible to the chart, so a value
+               there is overridden by this entry; set sisbajud.configmap.ALLOW_INSECURE_OTEL instead. */}}
+            {{- /* The model wins over the Secret: a configmap, knob or global value (a refusal too) keeps the entry. */}}
+            {{- $otelModelSet := or (not (kindIs "invalid" (index $cm "ALLOW_INSECURE_OTEL"))) (not (kindIs "invalid" (index (($.Values.global | default dict).observability | default dict) "allowInsecureOtel"))) }}
+            {{- $legacyAllow := or (hasKey $extra "ALLOW_INSECURE_OTEL") (and (not $otelModelSet) (not .Values.sisbajud.useExistingSecret) (ne (toString (index (.Values.sisbajud.secrets | default dict) "ALLOW_INSECURE_OTEL" | default "")) "")) }}
+            {{- include "lerian-common.otel.podEnv" (dict "context" $ "configmap" $cm "port" 4317 "allowInsecure" (not $legacyAllow)) | nindent 12 }}
             {{- end }}
             {{- if $raOn }}
             {{- include "lerian-common.rolesAnywhere.imdsEnv" (dict "aws" .Values.aws) | nindent 12 }}
@@ -126,7 +139,7 @@ spec:
             {{- . | nindent 12 }}
             {{- end }}
           {{- include "lerian-common.httpProbe" (dict "kind" "livenessProbe" "probe" $s.livenessProbe "port" "http" "path" "/version" "initialDelay" 15 "period" 20 "timeout" 5 "success" 1 "failure" 3) | nindent 10 }}
-          {{- include "lerian-common.httpProbe" (dict "kind" "readinessProbe" "probe" $s.readinessProbe "port" "http" "path" "/readyz" "initialDelay" 10 "period" 10 "timeout" 5 "success" 1 "failure" 3) | nindent 10 }}
+          {{- include "lerian-common.httpProbe" (dict "kind" "readinessProbe" "probe" $s.readinessProbe "port" "health" "path" "/readyz" "initialDelay" 10 "period" 10 "timeout" 5 "success" 1 "failure" 3) | nindent 10 }}
           resources:
             {{- toYaml $s.resources | nindent 12 }}
           {{- $licMount := include "plugin-br-sisbajud.licenseFileMount" . | trim }}

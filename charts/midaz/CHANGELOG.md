@@ -1,5 +1,212 @@
 # Midaz Changelog
 
+## [11.5.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.5.0)
+
+🔄 Behavior changes:
+- Partition index builds are now bounded, which changes how midaz builds these indexes. (#3355, @andreimatiazi)
+
+🧰 Maintenance:
+- Added Helm upgrade guides to the documentation for midaz `v11.3.0`, `v11.4.0` and `v11.4.1`.
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.4.1...midaz-v11.5.0)
+
+---
+
+## [11.4.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.4.1)
+
+🛠️ Fixes:
+- Midaz now refuses to render a `4.5` ledger when no license is present, instead of rendering it anyway. If you use a `4.5` ledger, make sure a valid license is in place. (#3324, @andreimatiazi)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.4.0...midaz-v11.4.1)
+
+---
+
+## [11.4.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.4.0)
+
+Features:
+
+- Update `midaz-ledger` to `4.6.0`, `midaz-tracer` to `4.6.0`, `midaz-tracer-migrations` to `4.6.0`, and `midaz-ledger-migrations` to `4.6.0`. Introduce new environment variables. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.3.0...midaz-v11.4.0)
+
+---
+
+## [11.3.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.3.0)
+
+Features:
+- Start the Tracer partition passes at `4.6.0-beta.30`. (@fredcamaral)
+- Keep the Tracer partition names distinct from the ledger's. (@fredcamaral)
+- Run the Tracer partition passes from the chart. (@fredcamaral)
+
+Fixes:
+- Bound the partition name label to 63 characters. (@fredcamaral)
+
+Improvements:
+- Document that partition labels do not add a `nameOverride` limit. (@fredcamaral)
+- Drop an unreachable dot trim in the Tracer CronJob name. (@fredcamaral)
+- Render ledger partition documents to be byte-identical to the main version. (@fredcamaral)
+- Remove duplicate Tracer name assertions and pin the dot trim. (@fredcamaral)
+- Merge the main branch into the Tracer partition branch. (@fredcamaral)
+- Trim a dot from the cut Tracer CronJob name and note the label cap. (@fredcamaral)
+- Remove two Tracer partition assertions covered by another case. (@fredcamaral)
+- Scope the multi-tenant partition metric to the ledger. (@fredcamaral)
+- Clarify that a startup error still fails the Tracer reconcile hook. (@fredcamaral)
+- Drop the duplicate Tracer DB password reference. (@fredcamaral)
+- Point the Tracer bullet at the partition table and name its gauges. (@fredcamaral)
+- Pin the Tracer suite to the shared wave and environment guard. (@fredcamaral)
+- Count the Tracer reconcile wave only when it renders. (@fredcamaral)
+- Document the Tracer partition runner. (@fredcamaral)
+- Set the Tracer range tag once in the partition suite. (@fredcamaral)
+- Trim whitespace from the partition DB password fragment. (@fredcamaral)
+- Render partition workloads using shared helpers. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.2.2...midaz-v11.3.0)
+
+---
+
+## [11.2.2](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.2.2)
+
+Features:
+
+- Add Helm upgrade guide for `midaz` `v11.2.1`. (@dy-shimizu)
+- Add Helm upgrade guide for `v11.2.0`. (@dy-shimizu)
+
+Fixes:
+
+- Apply the ledger partition CronJob after the deployments. (@fredcamaral)
+- Fix the `11.2.1` upgrade guide hooks, verification, and `4.5.1` behavior. (@gandalf-at-lerian)
+- Pass the edited release values to the `v11.2.0` upgrade. (@gandalf-at-lerian)
+- Fix `v11.2.0` upgrade guide against chart and app sources. (@gandalf-at-lerian)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.2.1...midaz-v11.2.2)
+
+---
+
+## [11.2.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.2.1)
+
+Fixes:
+- Update `midaz-ledger` to `4.5.1`, `midaz-tracer` to `4.5.1`, `midaz-tracer-migrations` to `4.5.1`, and `midaz-ledger-migrations` to `4.5.1`. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.2.0...midaz-v11.2.1)
+
+---
+
+## [11.2.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.2.0)
+
+Features:
+- Update to `midaz-ledger@4.5.0`, `midaz-tracer@4.5.0`, `midaz-ledger-migrations@4.5.0`, and `midaz-tracer-migrations@4.5.0` with new environment variables. (@lerian-studio)
+
+Fixes:
+- Stop rendering environment variables that the chart already sets. (@bedatty)
+- Remove the generated `secret.yaml` templates. (@bedatty)
+
+Improvements:
+- Pin the pre-partition test case to a `4.4` tag. (@bedatty)
+- Pin the legacy health suite test to a `4.4` tag. (@bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.1.2...midaz-v11.2.0)
+
+---
+
+## [11.1.2](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.1.2)
+
+Fixes:
+- Render `ALLOW_INSECURE_OTEL` with the collector off and document the change. (@guimoreirar)
+- Take `ALLOW_INSECURE_OTEL` from the modeled setting to ensure proper configuration. (@guimoreirar)
+- Enable the node-local OTEL hop to boot in production environments. (@guimoreirar)
+
+Improvements:
+- Clarify the safety of upgrades in the documentation. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.1.1...midaz-v11.1.2)
+
+---
+
+## [11.1.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.1.1)
+
+Fixes:
+- Update `midaz-ledger` to `4.4.3`, `midaz-tracer` to `4.4.3`, `midaz-tracer-migrations` to `4.4.3`, and `midaz-ledger-migrations` to `4.4.3`. (@lerian-studio)
+
+Improvements:
+- Qualify runtime support documentation for midaz. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.1.0...midaz-v11.1.1)
+
+---
+
+## [11.1.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.1.0)
+
+Features:
+- Add the inbound trace trust key to ledger and tracer. (@fredcamaral)
+
+Improvements:
+- Add Helm upgrade guide for `midaz` `v11.0.0`. (@victorlazari)
+- Clarify MongoDB cutover procedures. (@victorlazari)
+- Add Helm upgrade guide for `midaz` `v10.4.3`. (@victorlazari)
+- Add Helm upgrade guide for `midaz` `v10.4.2`. (@victorlazari)
+- Clarify SASL schema and values. (@victorlazari)
+- Add Helm upgrade guide for `midaz` `v10.4.1`. (@victorlazari)
+- Block unsafe MongoDB cutover. (@victorlazari)
+- Fix migration image override keys. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.0.0...midaz-v11.1.0)
+
+---
+
+## [11.0.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.0.0)
+
+Features:
+- Run the bundled MongoDB as a one-member replica set. This change is significant as it alters the default setup of MongoDB within the application. (@fredcamaral)
+
+Fixes:
+- Allow the replica-set key to be generated when upgrading from a standalone setup. This ensures a smoother transition and avoids potential configuration issues during upgrades. (@fredcamaral)
+
+Improvements:
+- Document the process to hold the ledger and CRM at zero through the Argo CD sync, providing clearer guidance for maintaining system states during synchronization. (@fredcamaral)
+- Advise on keeping the MongoDB password off `kubectl exec` arguments for enhanced security practices. (@fredcamaral)
+- Include instructions to wait for the ledger to drain before performing a MongoDB dump, ensuring data consistency and integrity. (@fredcamaral)
+- Warn users that a `Recreate` update strategy will fail during the replica set upgrade, helping them avoid potential pitfalls during updates. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v10.4.3...midaz-v11.0.0)
+
+---
+
+## [10.4.3](https://github.com/LerianStudio/helm/releases/tag/midaz-v10.4.3)
+
+Fixes:
+- Update `midaz-ledger` to `4.4.2`, `midaz-tracer` to `4.4.2`, `midaz-tracer-migrations` to `4.4.2`, and `midaz-ledger-migrations` to `4.4.2`. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v10.4.2...midaz-v10.4.3)
+
+---
+
+## [10.4.2](https://github.com/LerianStudio/helm/releases/tag/midaz-v10.4.2)
+
+Features:
+
+- Match the `4.4` ledger image tag instead of pinning a patch. (@fredcamaral)
+
+Fixes:
+
+- Allow per-component streaming SASL override on ledger and tracer. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v10.4.1...midaz-v10.4.2)
+
+---
+
+## [10.4.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v10.4.1)
+
+Fixes:
+- Update `midaz-ledger@4.4.1`, `midaz-tracer@4.4.1`, `midaz-tracer-migrations@4.4.1`, and `midaz-ledger-migrations@4.4.1`. (@bedatty, @lerian-studio)
+
+Improvements:
+- Scope the in-memory license note to `4.5.0-rc.2` images. (@fredcamaral)
+- Remove the license table grant from the `10.4` upgrade guide. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v10.4.0...midaz-v10.4.1)
+
+---
+
 ## [10.4.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v10.4.0)
 
 Features:

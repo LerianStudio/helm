@@ -1,5 +1,83 @@
 # Reporter Changelog
 
+## [5.4.7](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.7)
+
+🧰 Maintenance:
+- Updated the Helm chart components to `reporter-manager@4.13.0` and `reporter-worker@4.13.0`. (#3358, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.6...reporter-v5.4.7)
+
+---
+
+## [5.4.6](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.6)
+
+🧰 Maintenance:
+- Updated the Helm chart components to `reporter-manager@4.12.0` and `reporter-worker@4.12.0`, and added Helm upgrade guides for reporter `v5.4.4` and `v5.4.5`. (#3349, #3313, #3331, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.5...reporter-v5.4.6)
+
+---
+
+## [5.4.5](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.5)
+
+Fixes:
+- Update `reporter-manager` to `4.11.0` and `reporter-worker` to `4.11.0`. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.4...reporter-v5.4.5)
+
+---
+
+## [5.4.4](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.4)
+
+Fixes:
+- Raise default worker limits to 1 CPU and 4Gi. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.3...reporter-v5.4.4)
+
+---
+
+## [5.4.3](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.3)
+
+Fixes:
+
+- Count an empty Secret value as a Secret route when the collector is off. (@guimoreirar)
+- Allow the modeled `ALLOW_INSECURE_OTEL` to override a Secret reason when the collector is off. (@guimoreirar)
+- Carry the global `allowInsecureOtel` setting into the ConfigMaps. (@guimoreirar)
+- Enable the node-local OTEL hop to boot in production. (@guimoreirar)
+
+Improvements:
+
+- Correct the `5.4.2` upgrade guide for app `4.10.0`. (@gandalf-at-lerian)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.2...reporter-v5.4.3)
+
+---
+
+## [5.4.2](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.2)
+
+Features:
+- Add Helm upgrade guide for reporter `v5.4.1`. (@dy-shimizu)
+
+Fixes:
+- Wire Kafka brokers and roster source for app `4.10.0`. (@fredcamaral)
+
+Improvements:
+- Document app `4.9.0` behavior changes in the `5.4.1` upgrade guide. (@gandalf-at-lerian)
+- Correct license file steps in the `5.4` upgrade guide. (@gandalf-at-lerian)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.1...reporter-v5.4.2)
+
+---
+
+## [5.4.1](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.1)
+
+Fixes:
+- Update `reporter-manager` to `4.9.0` and `reporter-worker` to `4.9.0`. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.0...reporter-v5.4.1)
+
+---
+
 ## [5.4.0](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.0)
 
 Features:

@@ -192,6 +192,12 @@ bankTransfer:
 
 ---
 
+## Probes and health port
+
+The `lerian-common.health` preset owns probes, ports, grace period, rollout strategy and PodDisruptionBudget; the render refuses probe, grace period and PDB value overrides, and `HEALTH_PORT` or `SHUTDOWN_*` in `bankTransfer.configmap`. The app serves `/health`, `/readyz` and `/metrics` on the internal port 8099, never through the Ingress.
+
+Probes: startup and liveness `/health`, readiness `/readyz`, all on port 8099. See [UPGRADE-3.2](docs/UPGRADE-3.2.md) for the multi-tenant route, load balancer checks and rollback.
+
 ## Parameters
 
 ### Bank Transfer Service
@@ -202,7 +208,7 @@ bankTransfer:
 | `bankTransfer.replicaCount` | Number of replicas for the deployment | `2` |
 | `bankTransfer.image.repository` | Repository for the container image | `ghcr.io/lerianstudio/plugin-br-bank-transfer` |
 | `bankTransfer.image.pullPolicy` | Image pull policy | `IfNotPresent` |
-| `bankTransfer.image.tag` | Image tag used for deployment | `3.5.0` |
+| `bankTransfer.image.tag` | Image tag used for deployment; the chart refuses tags below `3.6.0-beta.9`, the first image that serves the health port | `3.6.0-beta.9` |
 | `bankTransfer.imagePullSecrets` | Secrets for pulling images from a private registry | `[]` |
 | `bankTransfer.revisionHistoryLimit` | Old ReplicaSets to retain | `10` |
 | `nameOverride` | Overrides the default generated name | `bank-transfer` |
@@ -214,15 +220,13 @@ bankTransfer:
 | `bankTransfer.ingress.tls` | TLS configuration for ingress | `[]` |
 | `bankTransfer.service.type` | Kubernetes service type | `ClusterIP` |
 | `bankTransfer.service.port` | Service port | `4027` |
-| `bankTransfer.deploymentUpdate.type` | Deployment strategy type | `RollingUpdate` |
+| `bankTransfer.health.shutdownSeconds` | SHUTDOWN_TIMEOUT, one total budget for the graceful stop; the grace period is derived (drain 15s + this + 10s). `health.drainSeconds` tunes the drain | `30` |
 | `bankTransfer.podSecurityContext` | Pod security context | `{}` |
 | `bankTransfer.securityContext` | Security context for the container | See `values.yaml` |
-| `bankTransfer.pdb.enabled` | Enable or disable PodDisruptionBudget | `true` |
-| `bankTransfer.pdb.minAvailable` | Minimum number of available pods. Used only when `maxUnavailable` is unset or `0`/empty; the chart default sets `maxUnavailable`, so this value is ignored unless you clear it | `1` |
-| `bankTransfer.pdb.maxUnavailable` | Maximum number of unavailable pods. Takes precedence over `minAvailable` when set | `1` |
+| `bankTransfer.pdb.enabled` | Enable or disable PodDisruptionBudget (`maxUnavailable: 1`, `AlwaysAllow`; the budget comes from the health preset) | `true` |
 | `bankTransfer.resources` | CPU and memory limits for pods | See `values.yaml` |
 | `bankTransfer.autoscaling.enabled` | Enable or disable horizontal pod autoscaling | `true` |
-| `bankTransfer.autoscaling.minReplicas` | Minimum number of replicas | `2` |
+| `bankTransfer.autoscaling.minReplicas` | Minimum number of replicas (the health preset floors an unset value at 2) | `2` |
 | `bankTransfer.autoscaling.maxReplicas` | Maximum number of replicas | `5` |
 | `global.scheduling.spread` | Pod spreading preset (enabled / hostname / zone / maxSkew / minDomains / nodeTaintsPolicy), see [Pod Spreading](#pod-spreading-globalschedulingspread) | `{enabled: true, hostname: ScheduleAnyway, zone: "", maxSkew: 1, minDomains: 0, nodeTaintsPolicy: ""}` |
 | `bankTransfer.spread` | Field-level override of `global.scheduling.spread` | `{}` |
@@ -281,6 +285,18 @@ bankTransfer:
 
 ---
 
+## Plaintext OTEL to the node-local collector (`ALLOW_INSECURE_OTEL`)
+
+With telemetry on (`global.observability.enabled`) and no explicit endpoint, the pod ships telemetry to the collector on its own node at `http://$(HOST_IP):4317`, in plaintext. lib-observability refuses a plaintext exporter in production unless `ALLOW_INSECURE_OTEL` carries a reason, so the chart sets that variable on the container. The value resolves in this order:
+
+1. `bankTransfer.configmap.ALLOW_INSECURE_OTEL`
+2. `global.observability.allowInsecureOtel`, one value for the whole environment
+3. the default reason, `node-local collector on the pod's own node`
+
+`null` counts as unset. An empty string is an explicit refusal, and the app then refuses the plaintext exporter in production. The ConfigMap carries the configmap value, or else the global one, so the setting also reaches the app when the node-local collector is off and you point at an explicit plaintext endpoint.
+
+A key in `bankTransfer.extraEnvVars` is the legacy route. It still works, and the chart then adds no entry of its own. With `useExistingSecret: true` the chart cannot see the Secret, so the container entry overrides any `ALLOW_INSECURE_OTEL` held there; set `bankTransfer.configmap.ALLOW_INSECURE_OTEL` instead. This needs `lerian-common-helm` 2.7.0 or later, which the chart depends on.
+
 ## ConfigMap Environment Variables
 
 Key environment variables configured via `bankTransfer.configmap`:
@@ -292,6 +308,7 @@ Key environment variables configured via `bankTransfer.configmap`:
 | `POSTGRES_HOST` | PostgreSQL host | Dynamic based on release |
 | `REDIS_HOST` | Redis/Valkey host | Dynamic based on release |
 | `PLUGIN_AUTH_ENABLED` | Enable authentication | `true` |
+| `AUTH_CACHE_TTL` | App v3.7.0+: lib-auth authorization decision cache, a Go duration (e.g. `30s`). Above 0 it caches ALLOW and DENY, so a partner suspended, narrowed or re-activated reaches the pod only after the TTL; rendered only when set | — (no cache) |
 | `IDP_DECLARATION_ENABLED` | Publish the app's permission manifest to the Access Manager at boot (lib-auth `declaration.WireFromEnv`). Needs `IDP_HOST` and the `IDP_M2M_*` pair in `bankTransfer.secrets` (with `bankTransfer.useExistingSecret=true`, in that existing Secret). Resolved as `bankTransfer.configmap` > `bankTransfer.extraEnvVars` (legacy) > `global.idp.declarationEnabled`. `global.idp` is shared by every chart in the release that reads it (umbrella installs), so each of them needs its own `IDP_M2M_*` pair | `false` |
 | `IDP_HOST` | Access Manager identity URL, e.g. `http://plugin-access-manager-identity.<namespace>.svc.cluster.local:4001`. Same precedence, with `global.idp.host`; rendered only when set | — |
 | `JD_SANDBOX_MODE` | Enable JD sandbox mode (fake adapter) | `false` |
@@ -302,8 +319,26 @@ Key environment variables configured via `bankTransfer.configmap`:
 | `FEES_BASE_URL` | Fees adapter base URL | **Required** |
 | `JD_BASE_URL` | JD SPB SOAP API URL | **Required** (unless `JD_SANDBOX_MODE=true`) |
 | `JD_LEGACY_CODE` | JD legacy code; `JD_USER_CODE`, `JD_PASSWORD`, `JD_PRIVATE_KEY_KEYINFO` and, in `local_pem` signing, `JD_PRIVATE_KEY_PEM` go in `bankTransfer.secrets`. The origin ISPB is the systemplane key `tenancy.ispb_organization_bindings`, not env | **Required** single-tenant (unless `JD_SANDBOX_MODE=true`) |
+| `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | App v3.7.0+: antifraud destination hosts (comma-separated) reachable over http or a private address, e.g. an in-cluster Flowker; from app v3.9.0-beta.2 the entry also approves the host as a destination. BYOC / Lerian operation only; leave unset on Lerian Cloud. Rendered only when set | — |
+| `ANTIFRAUD_PARTNER_HOSTS` | App v3.9.0-beta.2+: approved antifraud route hosts (comma-separated). Rendered only when set | — |
+| `ANTIFRAUD_PARTNER_TOKEN_URLS` | App v3.9.0-beta.2+: approved antifraud token URLs (comma-separated, exact match). Rendered only when set | — |
+| `ANTIFRAUD_SECRETS_BACKEND` | App v3.7.0+: where the antifraud credentials live, `aws` or `vault`. No app default: unset means no backend, and an enabled antifraud flow denies with `INVALID_CONFIG`. The credentials are read from the secret manager only, never from env. Rendered only when set | — |
 | `ORGANIZATION_IDS` | Organizations the licence is validated for (or set it under `bankTransfer.secrets`) | **Required** by newer app images, in every environment |
 | `COURIER_ACCOUNT_CLAIMS_ENABLED` | App v3.2.0+: sweep that claims this engine's CRM accounts on the Courier. When `"true"`, single-tenant also needs `COURIER_BASE_URL`, the `COURIER_CLIENT_ID`/`COURIER_CLIENT_SECRET` pair and `ORGANIZATION_ID` (the render fails without the URL or the organization) | `false` |
+
+The plugin sends a partner credential, a token minted with it, its signature and its headers only to destinations approved here.
+
+| Env | Approves | Entry (comma-separated) |
+|---|---|---|
+| `ANTIFRAUD_PARTNER_HOSTS` | the host of a route's `endpoint` and `feedbackEndpoint` | `host` (a URL without an explicit port) or `host:port` |
+| `ANTIFRAUD_PARTNER_TOKEN_URLS` | a route's `tokenUrl`, by exact match | absolute URL |
+| `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | the host of a route's `endpoint` and `feedbackEndpoint`, also exempt from https and the private-address check | host or IP |
+
+- Empty approves nothing, and every flow that is on denies. The first app tag that reads `ANTIFRAUD_PARTNER_HOSTS` and `ANTIFRAUD_PARTNER_TOKEN_URLS` is v3.9.0-beta.2; an older app ignores both and does not check destinations.
+- What stops the boot: a host entry with `=`, `*`, a path or a bad port (`ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` takes no port at all); a token URL that is not http(s), has no host, carries userinfo or has a bad port.
+- Whoever guards the credential store sets them, before the image that reads them (in Lerian Cloud, Lerian). List a host only if every route on it authenticates the caller. A host is never approved because a stored route names it.
+- A route naming an unlisted destination is refused on save (HTTP 400 `validation_error`, naming the field and the host) and denies every call (`INVALID_CONFIG`); outcome reports queued for it are dropped.
+- See [Antifraud partner](https://docs.lerian.studio/en/interfaces/ted-jd/ted-environment-variables#antifraud-partner).
 
 Under `ENVIRONMENT_NAME=production` (the default) the app refuses to boot unless `PLUGIN_AUTH_ADDRESS` (with `PLUGIN_AUTH_ENABLED=true`, the default), `MIDAZ_BASE_URL`, `MIDAZ_TRANSACTION_URL`, `CRM_BASE_URL`, `FEES_BASE_URL` and `JD_BASE_URL` use `https://`. The chart's in-cluster `http://` defaults boot only outside production.
 

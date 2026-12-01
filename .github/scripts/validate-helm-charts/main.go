@@ -70,6 +70,19 @@ var allowlistedCredentialDefaults = map[string]bool{
 	"reporter:rabbitmq.loadDefinition.passwordHash": true,
 }
 
+// allowlistedConfigMapKeys exempts ConfigMap keys whose name reads as a credential but
+// whose value is not one. Keep this list minimal and document the rationale per entry.
+// Key format: "<chartName>:<ConfigMap data key>".
+var allowlistedConfigMapKeys = map[string]bool{
+	// Selects the secret manager the antifraud credentials are read from ("aws" or
+	// "vault"); the credentials themselves never pass through the chart or env.
+	"plugin-br-bank-transfer:ANTIFRAUD_SECRETS_BACKEND":    true,
+	"plugin-br-payments:ANTIFRAUD_SECRETS_BACKEND":         true,
+	"plugin-br-pix-lerian:ANTIFRAUD_SECRETS_BACKEND":       true,
+	"plugin-br-pix-indirect-btg:ANTIFRAUD_SECRETS_BACKEND": true,
+	"plugin-br-ted-lerian:ANTIFRAUD_SECRETS_BACKEND":       true,
+}
+
 type chartYAML struct {
 	Type         string            `yaml:"type"`
 	Annotations  map[string]string `yaml:"annotations"`
@@ -483,7 +496,7 @@ func scanConfigMapTemplates(root, chartDir, chartName string) []violation {
 		}
 
 		for key, value := range configMapDataKeys(string(data)) {
-			if !isTemplateSecretKey(key) {
+			if !isTemplateSecretKey(key) || allowlistedConfigMapKeys[chartName+":"+key] {
 				continue
 			}
 			// Skip config flags authored on a secret-shaped key: a value whose
@@ -1516,6 +1529,8 @@ func findServiceAccountName(node interface{}) string {
 // Group 1 is the Service name, group 2 its namespace.
 var collapseHostPattern = regexp.MustCompile(`([a-z0-9][a-z0-9.-]*?)\.([a-z0-9][a-z0-9-]*)\.svc\.cluster\.local`)
 
+var statefulSetPodName = regexp.MustCompile(`-[0-9]+$`)
+
 // knownCollapseHostDrift lists "<chart>:<KEY>" pairs that still build their host
 // by hand and are known to miss the collapse, where KEY is the ConfigMap data
 // key or the container env name carrying the host. Each entry MUST carry a
@@ -1608,6 +1623,11 @@ func danglingCollapseHostMessage(rendered, release, chartName string) string {
 				continue
 			}
 			if serviceKeys[name+"."+namespace] || serviceNamesAnyNamespace[name] {
+				continue
+			}
+			// A StatefulSet pod behind a headless Service: <sts>-<ordinal>.<svc>.
+			if pod, svc, ok := strings.Cut(name, "."); ok && statefulSetPodName.MatchString(pod) &&
+				(serviceKeys[svc+"."+namespace] || serviceNamesAnyNamespace[svc]) {
 				continue
 			}
 			if knownCollapseHostDrift[chartName+":"+cv.key] {

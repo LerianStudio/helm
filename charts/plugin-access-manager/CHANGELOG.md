@@ -1,5 +1,55 @@
 # Plugin-access-manager Changelog
 
+## [11.2.4](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.2.4)
+
+Features:
+- Added Helm upgrade guide for `plugin-access-manager` `v11.1.1`. (@victorlazari)
+- Added Helm upgrade guide for `plugin-access-manager` `v11.2.1`. (@victorlazari)
+- Added Helm upgrade guide for `plugin-access-manager` `v11.1.2`. (@victorlazari)
+- Added Helm upgrade guide for `plugin-access-manager` `v11.2.3`. (@victorlazari)
+- Added Helm upgrade guide for `plugin-access-manager` `v11.2.2`. (@victorlazari)
+
+Fixes:
+- Let the node-local OTEL hop boot in production. (@guimoreirar)
+- Fixed `11.2.1` preview and registry. (@gandalf-at-lerian)
+- Corrected upgrade guide. (@victorlazari)
+- Fixed upgrade safety. (@victorlazari)
+
+Improvements:
+- Clarified previews. (@victorlazari)
+- Guarded preview. (@victorlazari)
+- Included Caradhras in `11.2` rollout. (@gandalf-at-lerian)
+- Noted `init_data.json` removal in `11.1.2` guide. (@gandalf-at-lerian)
+- Corrected whitespace and rollout notes in `11.1.1` guide. (@gandalf-at-lerian)
+- Reset upgrade values. (@victorlazari)
+- Clarified rollout. (@victorlazari)
+- Corrected license guide. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.2.3...plugin-access-manager-v11.2.4)
+
+---
+
+## [11.2.3](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.2.3)
+
+Fixes:
+
+- Removed a redundant optional reference and duplicate unit test suite in the codebase. (@fredcamaral)
+- Ensured that `extraEnvVars.ALLOW_INSECURE_TLS` is accepted on the migrate init container. (@fredcamaral)
+- Provided the Caradhras migrate init container with `ALLOW_INSECURE_TLS`. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.2.2...plugin-access-manager-v11.2.3)
+
+---
+
+## [11.2.2](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.2.2)
+
+Fixes:
+- Update `plugin-auth` to `3.19.0` and `plugin-identity` to `3.19.0`. (@bedatty, @lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.2.1...plugin-access-manager-v11.2.2)
+
+---
+
 ## [11.2.1](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.2.1)
 
 Features:

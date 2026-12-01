@@ -1,5 +1,52 @@
 # Plugin-br-ted-lerian Changelog
 
+## [1.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.3.0)
+
+Features:
+- Model the antifraud secrets backend to enhance security measures. (@fredcamaral)
+
+Improvements:
+- Correct the OTEL policy and precedence to ensure accurate documentation. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-ted-lerian-v1.2.1...plugin-br-ted-lerian-v1.3.0)
+
+---
+
+## [1.2.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.2.1)
+
+Features:
+
+- Show `allowInsecureOtel` in the `global.observability` example within the documentation. (@guimoreirar)
+- Document `ALLOW_INSECURE_OTEL` in `values.yaml`. (@guimoreirar)
+
+Fixes:
+
+- Ensure the modeled `ALLOW_INSECURE_OTEL` setting takes precedence over the chart Secret. (@guimoreirar)
+- Maintain a chart-Secret `ALLOW_INSECURE_OTEL` and render it with the collector off. (@guimoreirar)
+- Source `ALLOW_INSECURE_OTEL` from the modeled setting. (@guimoreirar)
+- Correctly check `plugin-br-ted-lerian.secrets` instead of the unrendered configmap key. (@guimoreirar)
+- Allow the node-local OTEL hop to boot in production. (@guimoreirar)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-ted-lerian-v1.2.0...plugin-br-ted-lerian-v1.2.1)
+
+---
+
+## [1.2.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.2.0)
+
+Features:
+- Serve health on port `8099`. (@fredcamaral)
+
+Fixes:
+- Name the refused key and check the ingress port in tests. (@fredcamaral)
+
+Improvements:
+- Add the `1.1.4` upgrade guide. (@fredcamaral)
+- Fix host check in the `1.1.4` upgrade guide. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-ted-lerian-v1.1.4...plugin-br-ted-lerian-v1.2.0)
+
+---
+
 ## [1.1.4](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.1.4)
 
 Fixes:
@@ -85,3 +132,4 @@ Features:
 - Add the TED plugin chart on lerian-common. (@ferr3ira-gabriel)
 
 [View all changes](https://github.com/LerianStudio/helm/commits/plugin-br-ted-lerian-v1.0.0)
+

@@ -1,5 +1,52 @@
 # Plugin-br-pix-jd Changelog
 
+## [0.9.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.1)
+
+🛠️ Fixes:
+- The Helm chart now deploys the updated `plugin-br-pix-jd` version `1.8.0`, so installs and upgrades pick up the latest plugin release. (#3352, @lerian-studio-midaz-push-bot)
+
+🧰 Maintenance:
+- Documentation added a Helm upgrade guide for `v0.9.0` and a description of the antifraud destination lists. (#3321, @lerian-studio-midaz-push-bot; #3338, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.9.0...plugin-br-pix-jd-v0.9.1)
+
+---
+
+## [0.9.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.0)
+
+Features:
+- Add an opt-in API service account to enhance the functionality of the plugin. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.8.1...plugin-br-pix-jd-v0.9.0)
+
+---
+
+## [0.8.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.8.1)
+
+Features:
+
+- Update `plugin-br-pix-jd` to `1.7.0`. (@lerian-studio)
+
+Improvements:
+
+- Add Helm upgrade guide for `v0.8.0`. (@dy-shimizu)
+- Complete Courier prerequisites in the `0.8` upgrade guide. (@gandalf-at-lerian)
+- Fix `v0.7.0` upgrade guide license file claims. (@gandalf-at-lerian)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.8.0...plugin-br-pix-jd-v0.8.1)
+
+---
+
+## [0.8.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.8.0)
+
+Features:
+
+- Add courier block for JD Courier installs. (@digocelos)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.7.0...plugin-br-pix-jd-v0.8.0)
+
+---
+
 ## [0.7.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.7.0)
 
 Features:

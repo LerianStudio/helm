@@ -25,13 +25,17 @@ global:
   #     redis: { host: "my-elasticache.example.com:6379" }
   datastores: {}
   # -- Env-wide telemetry. Consumed by lerian-common.otel.env (block
-  # "observability"). Fields: enabled, otlpEndpoint, deploymentEnvironment.
+  # "observability"). Fields: enabled, otlpEndpoint, deploymentEnvironment,
+  # allowInsecureOtel (ALLOW_INSECURE_OTEL on the plaintext node-local hop; see the README).
   # (configmap.ENABLE_TELEMETRY / OTEL_EXPORTER_OTLP_ENDPOINT /
   # OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT override; falls back to
   # plugin-br-ted-lerian.otel.* when neither this nor a native key is set.) Per-service
   # OTEL identity (library/service name/version) stays in plugin-br-ted-lerian.otel.
   # Example: observability: { enabled: true, otlpEndpoint: "otel-collector:4317" }
   observability: {}
+  # example ↓ (uncomment & fill; comments render nothing = default stays empty):
+  #   enabled: true
+  #   allowInsecureOtel: "node-local collector on the pod's own node"
   # -- Env-wide plugin-access-manager auth. Consumed by lerian-common.auth.env
   # (block "auth"). Fields: enabled, host. (configmap.PLUGIN_AUTH_* overrides.)
   # Example: auth: { host: "http://plugin-access-manager-auth:4000" }
@@ -96,7 +100,7 @@ plugin-br-ted-lerian:
   # -- Enable or disable the TED service
   enabled: true
   # -- Number of replicas for the TED service
-  replicaCount: 1
+  replicaCount: 2
   # -- Number of old ReplicaSets to retain for deployment rollback
   revisionHistoryLimit: 10
   # ----- Workload · image ----------------------------------------------------
@@ -106,7 +110,7 @@ plugin-br-ted-lerian:
     # -- Image pull policy
     pullPolicy: IfNotPresent
     # -- Image tag used for deployment
-    tag: "1.0.0-beta.64" # defaults to appVersion when empty
+    tag: "1.0.0-beta.86" # defaults to appVersion when empty
   # -- Secrets for pulling images from a private registry
   imagePullSecrets:
     - name: ghcr-credential
@@ -129,28 +133,11 @@ plugin-br-ted-lerian:
     # -- Defines the root filesystem as read-only
     readOnlyRootFilesystem: true
   # ----- Workload · availability & rollout -----------------------------------
-  # -- Seconds Kubernetes waits after SIGTERM before killing the pod
-  # 55 = 15s drain + 30s shutdown budget + 10s margin
-  terminationGracePeriodSeconds: 55
-  # -- PodDisruptionBudget configuration
-  pdb:
-    # -- Enable or disable PodDisruptionBudget
-    enabled: true
-    # -- Minimum number of available pods
-    minAvailable: 1
-    # -- Maximum number of unavailable pods
-    maxUnavailable: 1
-    # -- Annotations for the PodDisruptionBudget
-    annotations: {}
-  # -- Deployment update strategy
-  deploymentUpdate:
-    # -- Type of deployment strategy
-    type: RollingUpdate
-    # -- Maximum number of pods that can be created over the desired number of pods
-    maxSurge: 1
-    # -- Maximum number of pods that can be unavailable during the update
-    # (0 keeps the old pod serving until the surged pod is ready)
-    maxUnavailable: 0
+  # -- Health preset (lerian-common.health). The preset owns the probes (served on the
+  # internal port 8099, never through the Ingress), HEALTH_PORT, SHUTDOWN_*, the grace
+  # period, the rollout strategy and the PodDisruptionBudget; none is a value.
+  health:
+    stack: go
   # ----- Workload · networking -----------------------------------------------
   service:
     # -- Kubernetes service type
@@ -189,7 +176,7 @@ plugin-br-ted-lerian:
     # -- Enable or disable horizontal pod autoscaling
     enabled: true
     # -- Minimum number of replicas
-    minReplicas: 1
+    minReplicas: 2
     # -- Maximum number of replicas
     maxReplicas: 5
     # -- Target CPU utilization percentage for autoscaling
@@ -212,6 +199,13 @@ plugin-br-ted-lerian:
   streaming:
     # -- Enable lib-streaming for this component (emits STREAMING_ENABLED + STREAMING_* from global.streaming)
     enabled: false
+  # ALLOW_INSECURE_OTEL — with otel.enabled, the pod ships to the node-local collector
+  # at $(HOST_IP):4317 in plaintext, which lib-observability refuses in production
+  # unless ALLOW_INSECURE_OTEL carries a reason. The chart sets it on the container:
+  # plugin-br-ted-lerian.configmap.ALLOW_INSECURE_OTEL, else
+  # global.observability.allowInsecureOtel, else "node-local collector on the pod's own
+  # node". "" or "false" refuses (the app then will not boot on the node-local hop in
+  # production); null is unset. See the README.
   otel:
     # -- Enable OpenTelemetry for this component (emits ENABLE_TELEMETRY + the OTLP podEnv)
     enabled: false
@@ -274,6 +268,8 @@ plugin-br-ted-lerian:
   #    OTEL_EXPORTER_OTLP_ENDPOINT. Keys the ConfigMap does not render are
   #    dropped: add those through extraEnvVars or secrets.
   # @default -- templates/configmap.yaml
+  #    ANTIFRAUD_SECRETS_BACKEND ("aws" or "vault", rendered only when set) is also
+  #    read from here; see the README.
   configmap: {}
   # -- Secrets for storing sensitive data
   # @default -- templates/secrets.yaml

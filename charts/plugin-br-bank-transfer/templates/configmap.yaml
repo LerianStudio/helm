@@ -12,6 +12,14 @@
    control-flow gate below see the same value. */ -}}
 {{- $mtRaw := include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "multiTenant" "field" "enabled" "nativeKey" "MULTI_TENANT_ENABLED" "default" "false") -}}
 {{- $multiTenantEnabled := eq (lower (toString $mtRaw)) "true" }}
+{{- /* No template reads an UPPER_CASE key placed directly under bankTransfer.
+   It is almost always a values.yaml example uncommented one indent level too
+   shallow, which would otherwise vanish from the Secret/ConfigMap silently. */ -}}
+{{- range $key, $_ := .Values.bankTransfer }}
+{{- if regexMatch "^[A-Z][A-Z0-9_]*$" $key }}
+{{- fail (printf "bankTransfer.%s is not read by this chart: put credentials under bankTransfer.secrets and settings under bankTransfer.configmap (check the key's indentation)" $key) }}
+{{- end }}
+{{- end }}
 kind: ConfigMap
 apiVersion: v1
 metadata:
@@ -65,6 +73,17 @@ data:
   # deployments that carry real client data — production is already covered by
   # the app's own ENVIRONMENT_NAME=production boot guard.
   REQUIRE_UPSTREAM_HTTPS: {{ .Values.bankTransfer.configmap.REQUIRE_UPSTREAM_HTTPS | default "false" | quote }}
+  # -- Partner antifraud (app v3.7.0). The three destination lists are deploy-owned and empty
+  # approves none; ANTIFRAUD_SECRETS_BACKEND is aws or vault, unset denies every enabled
+  # flow (INVALID_CONFIG). Rendered only when set; credentials never come from env.
+  {{- range $k := list "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS" "ANTIFRAUD_PARTNER_HOSTS" "ANTIFRAUD_PARTNER_TOKEN_URLS" }}
+  {{- with index $cm $k }}
+  {{ $k }}: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- with .Values.bankTransfer.configmap.ANTIFRAUD_SECRETS_BACKEND }}
+  ANTIFRAUD_SECRETS_BACKEND: {{ . | quote }}
+  {{- end }}
 
   # =====================================================================
   # MULTI-TENANCY
@@ -187,6 +206,12 @@ data:
   # =====================================================================
   PLUGIN_AUTH_ENABLED: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "auth" "field" "enabled" "nativeKey" "PLUGIN_AUTH_ENABLED" "default" "true") | quote }}
   PLUGIN_AUTH_ADDRESS: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "auth" "field" "host" "nativeKey" "PLUGIN_AUTH_ADDRESS" "default" "http://plugin-access-manager-auth.midaz-plugins.svc.cluster.local:4000") | quote }}
+  {{- /* lib-auth authorization decision cache (app v3.7.0), a Go duration. Rendered only
+     when set: lib-auth's default is no cache. Above 0 it caches ALLOW and DENY, so a
+     partner suspended or narrowed reaches the pod only after the TTL. */}}
+  {{- with .Values.bankTransfer.configmap.AUTH_CACHE_TTL }}
+  AUTH_CACHE_TTL: {{ . | quote }}
+  {{- end }}
 
   # =====================================================================
   # ACCESS MANAGER PERMISSION DECLARATION (RI) — lerian-common.idp.env.
@@ -222,6 +247,20 @@ data:
   {{- /* Same global.observability mask as ENABLE_TELEMETRY. Empty with telemetry on:
      deployment.yaml injects the node-local collector, $(HOST_IP):4317. */}}
   OTEL_EXPORTER_OTLP_ENDPOINT: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "observability" "field" "otlpEndpoint" "nativeKey" "OTEL_EXPORTER_OTLP_ENDPOINT" "default" "") | quote }}
+  {{- /* ALLOW_INSECURE_OTEL: bankTransfer.configmap.ALLOW_INSECURE_OTEL, then
+     global.observability.allowInsecureOtel; null is unset and nothing renders when both are.
+     Rendered here so the setting reaches the app with the node-local collector off too
+     (an explicit plaintext endpoint); with it on, the Deployment's env entry carries the
+     same value. A key in bankTransfer.extraEnvVars renders below instead. */}}
+  {{- $otelAllowCm := $cm | default dict }}
+  {{- $otelAllowObs := (.Values.global | default dict).observability | default dict }}
+  {{- if not (hasKey (.Values.bankTransfer.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL") }}
+  {{- if not (kindIs "invalid" (index $otelAllowCm "ALLOW_INSECURE_OTEL")) }}
+  ALLOW_INSECURE_OTEL: {{ index $otelAllowCm "ALLOW_INSECURE_OTEL" | toString | quote }}
+  {{- else if not (kindIs "invalid" (index $otelAllowObs "allowInsecureOtel")) }}
+  ALLOW_INSECURE_OTEL: {{ index $otelAllowObs "allowInsecureOtel" | toString | quote }}
+  {{- end }}
+  {{- end }}
 
   # =====================================================================
   # STREAMING (lib-streaming v4 — business event publication)

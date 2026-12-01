@@ -1,5 +1,114 @@
 # Plugin-br-bank-transfer Changelog
 
+## [3.4.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.4.1)
+
+🧰 Maintenance:
+- Automated update of the Helm chart components to reference `plugin-br-bank-transfer@3.9.0`. (#3351, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.4.0...plugin-br-bank-transfer-v3.4.1)
+
+---
+
+## [3.4.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.4.0)
+
+✨ Features:
+- The bank transfer plugin now renders the antifraud destination lists. (#3341, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.3.1...plugin-br-bank-transfer-v3.4.0)
+
+---
+
+## [3.3.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.3.1)
+
+Features:
+
+- Provide upgrade and migration guidance for `plugin-br-bank-transfer`. (@victorlazari)
+
+Fixes:
+
+- Update `plugin-br-bank-transfer` to `3.8.0`. (@lerian-studio)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.3.0...plugin-br-bank-transfer-v3.3.1)
+
+---
+
+## [3.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.3.0)
+
+Features:
+- Update `plugin-br-bank-transfer` to version `3.7.0`. (@guimoreirar)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.2.4...plugin-br-bank-transfer-v3.3.0)
+
+---
+
+## [3.2.4](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.2.4)
+
+Features:
+- Add a Helm upgrade guide for `plugin-br-bank-transfer` `v3.2.3`. (@victorlazari)
+- Add a Helm upgrade guide for `plugin-br-bank-transfer` `v3.2.2`. (@victorlazari)
+- Add a Helm upgrade guide for `plugin-br-bank-transfer` `v3.2.1`. (@victorlazari)
+
+Fixes:
+- Render `ALLOW_INSECURE_OTEL` with the collector off and test for null values. (@guimoreirar)
+- Take `ALLOW_INSECURE_OTEL` from the modeled setting. (@guimoreirar)
+- Allow the node-local OTEL hop to boot in production. (@guimoreirar)
+
+Improvements:
+- Show `allowInsecureOtel` in the `global.observability` example. (@guimoreirar)
+- Document `ALLOW_INSECURE_OTEL` in the configmap telemetry block. (@guimoreirar)
+- Align the `3.1` upgrade guide with renders and app `3.5.0`/`3.6.0`. (@gandalf-at-lerian)
+- Bound rollout claims. (@victorlazari)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.2.3...plugin-br-bank-transfer-v3.2.4)
+
+---
+
+## [3.2.3](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.2.3)
+
+Fixes:
+- Updated the plugin to roll pods when there are changes in the configmap and secret, ensuring that the latest configurations are always applied. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.2.2...plugin-br-bank-transfer-v3.2.3)
+
+---
+
+## [3.2.2](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.2.2)
+
+Fixes:
+- Corrected the indentation of the commented secrets examples under `bankTransfer.secrets` to maintain consistency. (@Leonardox7, @gandalf-at-lerian)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.2.1...plugin-br-bank-transfer-v3.2.2)
+
+---
+
+## [3.2.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.2.1)
+
+Fixes:
+- Default the chart to the stable `3.6.0` image. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.2.0...plugin-br-bank-transfer-v3.2.1)
+
+---
+
+## [3.2.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.2.0)
+
+Features:
+- Serve probes and metrics on the health port `8099`. (@fredcamaral)
+
+Fixes:
+- Quote PDB annotations and skip the PDB for a singleton. (@fredcamaral)
+- Refuse retired PDB and rollout overrides. (@fredcamaral)
+- Keep the component label in the PDB selector. (@fredcamaral)
+- Publish the health port only on a ClusterIP service. (@fredcamaral)
+- Update `plugin-br-bank-transfer@3.5.1`. (@lerian-studio)
+
+Improvements:
+- Keep the ALB health check on the traffic port. (@fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.1.0...plugin-br-bank-transfer-v3.2.0)
+
+---
+
 ## [3.1.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.1.0)
 
 Features:

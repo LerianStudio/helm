@@ -30,16 +30,18 @@ data:
   # HTTP SERVER
   # ====================================================================
   SERVER_ADDRESS: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "SERVER_ADDRESS" "default" "0.0.0.0:8080") | quote }}
-  HTTP_BODY_LIMIT_BYTES: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "HTTP_BODY_LIMIT_BYTES" "default" "104857600") | quote }}
+  HTTP_BODY_LIMIT_BYTES: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "HTTP_BODY_LIMIT_BYTES" "default" "4194304") | quote }}
   {{- if hasKey $cm "HTTP_READ_BUFFER_SIZE" }}
   HTTP_READ_BUFFER_SIZE: {{ index $cm "HTTP_READ_BUFFER_SIZE" | quote }}
   {{- end }}
-  TLS_TERMINATED_UPSTREAM: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "TLS_TERMINATED_UPSTREAM" "default" "true") | quote }}
-  {{- if hasKey $cm "SERVER_TLS_CERT_FILE" }}
-  SERVER_TLS_CERT_FILE: {{ index $cm "SERVER_TLS_CERT_FILE" | quote }}
+  {{- if hasKey $cm "HTTP_RECEIVE_TIMEOUT_SEC" }}
+  HTTP_RECEIVE_TIMEOUT_SEC: {{ index $cm "HTTP_RECEIVE_TIMEOUT_SEC" | quote }}
   {{- end }}
-  {{- if hasKey $cm "SERVER_TLS_KEY_FILE" }}
-  SERVER_TLS_KEY_FILE: {{ index $cm "SERVER_TLS_KEY_FILE" | quote }}
+  {{- if hasKey $cm "HTTP_IDLE_TIMEOUT_SEC" }}
+  HTTP_IDLE_TIMEOUT_SEC: {{ index $cm "HTTP_IDLE_TIMEOUT_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "TRUSTED_PROXIES" }}
+  TRUSTED_PROXIES: {{ index $cm "TRUSTED_PROXIES" | quote }}
   {{- end }}
   INTERNAL_WORKER_URL: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "INTERNAL_WORKER_URL" "default" "") | quote }}
   # ====================================================================
@@ -69,6 +71,12 @@ data:
   {{- if hasKey $cm "CONSULT_RATE_LIMIT_WINDOW_SEC" }}
   CONSULT_RATE_LIMIT_WINDOW_SEC: {{ index $cm "CONSULT_RATE_LIMIT_WINDOW_SEC" | quote }}
   {{- end }}
+  {{- if hasKey $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX" }}
+  CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX: {{ index $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_MAX" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC" }}
+  CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC: {{ index $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC" | quote }}
+  {{- end }}
   # ====================================================================
   # MULTI-TENANCY
   # ====================================================================
@@ -85,6 +93,9 @@ data:
   MULTI_TENANT_CIRCUIT_BREAKER_TIMEOUT_SEC: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "MULTI_TENANT_CIRCUIT_BREAKER_TIMEOUT_SEC" "default" "30") | quote }}
   MULTI_TENANT_MAX_TENANT_POOLS: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "MULTI_TENANT_MAX_TENANT_POOLS" "default" "100") | quote }}
   MULTI_TENANT_CREDENTIAL_SOURCE: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "MULTI_TENANT_CREDENTIAL_SOURCE" "default" "vault") | quote }}
+  {{- if hasKey $cm "MULTI_TENANT_COLLECTIONS_POSTGRES_MODULE" }}
+  MULTI_TENANT_COLLECTIONS_POSTGRES_MODULE: {{ index $cm "MULTI_TENANT_COLLECTIONS_POSTGRES_MODULE" | quote }}
+  {{- end }}
   {{- if hasKey $cm "MULTI_TENANT_DISCOVERY_INTERVAL_SEC" }}
   MULTI_TENANT_DISCOVERY_INTERVAL_SEC: {{ index $cm "MULTI_TENANT_DISCOVERY_INTERVAL_SEC" | quote }}
   {{- end }}
@@ -127,6 +138,107 @@ data:
   MIGRATION_LOCK_TIMEOUT_MS: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "MIGRATION_LOCK_TIMEOUT_MS" "default" "10000") | quote }}
   DB_METRICS_INTERVAL_SEC: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "DB_METRICS_INTERVAL_SEC" "default" "15") | quote }}
   IDEMPOTENCY_RECORD_TTL_HOURS: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "IDEMPOTENCY_RECORD_TTL_HOURS" "default" "48") | quote }}
+  # ====================================================================
+  # COLLECTIONS (Gestão de Cobrança, its own database)
+  # ====================================================================
+  {{- /* The module ships off: with neither MULTI_TENANT_COLLECTIONS_POSTGRES_MODULE
+     nor COLLECTIONS_POSTGRES_HOST set, the app reads none of these. No chart
+     defaults: each key renders only when set, so the app defaults and bounds
+     apply. The password, PCR client credentials and cursor HMAC key live in the
+     Secret. */}}
+  {{- if hasKey $cm "COLLECTIONS_POSTGRES_HOST" }}
+  COLLECTIONS_POSTGRES_HOST: {{ index $cm "COLLECTIONS_POSTGRES_HOST" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_POSTGRES_PORT" }}
+  COLLECTIONS_POSTGRES_PORT: {{ index $cm "COLLECTIONS_POSTGRES_PORT" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_POSTGRES_USER" }}
+  COLLECTIONS_POSTGRES_USER: {{ index $cm "COLLECTIONS_POSTGRES_USER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_POSTGRES_DB" }}
+  COLLECTIONS_POSTGRES_DB: {{ index $cm "COLLECTIONS_POSTGRES_DB" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_POSTGRES_SSLMODE" }}
+  COLLECTIONS_POSTGRES_SSLMODE: {{ index $cm "COLLECTIONS_POSTGRES_SSLMODE" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_POSTGRES_MAX_OPEN_CONNS" }}
+  COLLECTIONS_POSTGRES_MAX_OPEN_CONNS: {{ index $cm "COLLECTIONS_POSTGRES_MAX_OPEN_CONNS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_POSTGRES_MAX_IDLE_CONNS" }}
+  COLLECTIONS_POSTGRES_MAX_IDLE_CONNS: {{ index $cm "COLLECTIONS_POSTGRES_MAX_IDLE_CONNS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_COMMAND_RESEND_INTERVAL_SEC" }}
+  COLLECTIONS_COMMAND_RESEND_INTERVAL_SEC: {{ index $cm "COLLECTIONS_COMMAND_RESEND_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_COMMAND_PROCESSING_TIMEOUT_SEC" }}
+  COLLECTIONS_COMMAND_PROCESSING_TIMEOUT_SEC: {{ index $cm "COLLECTIONS_COMMAND_PROCESSING_TIMEOUT_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_COMMAND_DISPATCH_CONCURRENCY" }}
+  COLLECTIONS_COMMAND_DISPATCH_CONCURRENCY: {{ index $cm "COLLECTIONS_COMMAND_DISPATCH_CONCURRENCY" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_SUBSCRIPTION_CHECK_INTERVAL_SEC" }}
+  COLLECTIONS_SUBSCRIPTION_CHECK_INTERVAL_SEC: {{ index $cm "COLLECTIONS_SUBSCRIPTION_CHECK_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_NOTICE_APPLY_INTERVAL_SEC" }}
+  COLLECTIONS_NOTICE_APPLY_INTERVAL_SEC: {{ index $cm "COLLECTIONS_NOTICE_APPLY_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_BENEFICIARY_POLL_INTERVAL_SEC" }}
+  COLLECTIONS_BENEFICIARY_POLL_INTERVAL_SEC: {{ index $cm "COLLECTIONS_BENEFICIARY_POLL_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_AGREEMENT_BRANCH_SWEEP_INTERVAL_SEC" }}
+  COLLECTIONS_AGREEMENT_BRANCH_SWEEP_INTERVAL_SEC: {{ index $cm "COLLECTIONS_AGREEMENT_BRANCH_SWEEP_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_INVENTORY_INTERVAL_SEC" }}
+  COLLECTIONS_INVENTORY_INTERVAL_SEC: {{ index $cm "COLLECTIONS_INVENTORY_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_ENABLEMENT_ITEM_INTERVAL_SEC" }}
+  COLLECTIONS_ENABLEMENT_ITEM_INTERVAL_SEC: {{ index $cm "COLLECTIONS_ENABLEMENT_ITEM_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC" }}
+  COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC" }}
+  COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC: {{ index $cm "COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC" }}
+  COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC: {{ index $cm "COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC" }}
+  COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC: {{ index $cm "COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC" }}
+  COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC: {{ index $cm "COLLECTIONS_NOTICE_ASSOCIATION_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC" }}
+  COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC: {{ index $cm "COLLECTIONS_SETTLEMENT_FOLLOW_UP_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC" }}
+  COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_CREDIT_RELEASE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC" }}
+  COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_CREDIT_CONVERGENCE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC" }}
+  COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC: {{ index $cm "COLLECTIONS_ACCOUNT_SWEEP_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC" }}
+  COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC" }}
+  COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC" }}
+  COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC" }}
+  COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_SILOC_BASE_URL" }}
+  COLLECTIONS_SILOC_BASE_URL: {{ index $cm "COLLECTIONS_SILOC_BASE_URL" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_DISABLED" }}
+  COLLECTIONS_DISABLED: {{ index $cm "COLLECTIONS_DISABLED" | quote }}
+  {{- end }}
   # ====================================================================
   # OUTBOX
   # ====================================================================
@@ -214,6 +326,15 @@ data:
   {{- if hasKey $cm "BTG_BULK_MAX_BODY_BYTES" }}
   BTG_BULK_MAX_BODY_BYTES: {{ index $cm "BTG_BULK_MAX_BODY_BYTES" | quote }}
   {{- end }}
+  {{- /* Sandbox simulation (non-production only): the app refuses to boot with
+  the flag on in production, and requires the admin URL to share the BTG
+  URLs' origin. */}}
+  {{- if hasKey $cm "SANDBOX_SIMULATION_ENABLED" }}
+  SANDBOX_SIMULATION_ENABLED: {{ index $cm "SANDBOX_SIMULATION_ENABLED" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "SANDBOX_FAKEBTG_ADMIN_URL" }}
+  SANDBOX_FAKEBTG_ADMIN_URL: {{ index $cm "SANDBOX_FAKEBTG_ADMIN_URL" | quote }}
+  {{- end }}
   # ====================================================================
   # BOLETO BATCH
   # ====================================================================
@@ -228,6 +349,48 @@ data:
   {{- end }}
   {{- if hasKey $cm "BOLETO_BATCH_CANCEL_CONCURRENCY" }}
   BOLETO_BATCH_CANCEL_CONCURRENCY: {{ index $cm "BOLETO_BATCH_CANCEL_CONCURRENCY" | quote }}
+  {{- end }}
+  {{- /* BOLETO MAINTENANCE (cancellation and amendment conference): keys read from app 1.7.0, each rendered only when set, so the
+     default render is unchanged (no checksum/config roll). */}}
+  {{- if hasKey $cm "BOLETO_CANCELLATION_PENDING_CHECK_AFTER" }}
+  BOLETO_CANCELLATION_PENDING_CHECK_AFTER: {{ index $cm "BOLETO_CANCELLATION_PENDING_CHECK_AFTER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER" }}
+  BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER: {{ index $cm "BOLETO_CANCELLATION_ACCEPTED_CHECK_AFTER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_AMENDMENT_PENDING_CHECK_AFTER" }}
+  BOLETO_AMENDMENT_PENDING_CHECK_AFTER: {{ index $cm "BOLETO_AMENDMENT_PENDING_CHECK_AFTER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF" }}
+  BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF: {{ index $cm "BOLETO_MAINTENANCE_CHECK_MAX_BACKOFF" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_MAINTENANCE_CHECK_ERROR_AFTER" }}
+  BOLETO_MAINTENANCE_CHECK_ERROR_AFTER: {{ index $cm "BOLETO_MAINTENANCE_CHECK_ERROR_AFTER" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "BOLETO_MAINTENANCE_PENDING_ALERT_AFTER" }}
+  BOLETO_MAINTENANCE_PENDING_ALERT_AFTER: {{ index $cm "BOLETO_MAINTENANCE_PENDING_ALERT_AFTER" | quote }}
+  {{- end }}
+  {{- /* CNAB (file sealing keys live in app.secrets): keys read from app 1.7.0, each rendered only when set, so the
+     default render is unchanged (no checksum/config roll). */}}
+  {{- if hasKey $cm "CNAB_FILE_ENCRYPTION_KEY_ID" }}
+  CNAB_FILE_ENCRYPTION_KEY_ID: {{ index $cm "CNAB_FILE_ENCRYPTION_KEY_ID" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "CNAB_AMENDMENTS_ENABLED" }}
+  CNAB_AMENDMENTS_ENABLED: {{ index $cm "CNAB_AMENDMENTS_ENABLED" | quote }}
+  {{- end }}
+  {{- /* ANTIFRAUD (approved partner destinations, set by the deploy): keys read from app 1.7.0, each rendered only when set, so the
+     default render is unchanged (no checksum/config roll). */}}
+  {{- if hasKey $cm "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS" }}
+  ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: {{ index $cm "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "ANTIFRAUD_PARTNER_HOSTS" }}
+  ANTIFRAUD_PARTNER_HOSTS: {{ index $cm "ANTIFRAUD_PARTNER_HOSTS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "ANTIFRAUD_PARTNER_TOKEN_URLS" }}
+  ANTIFRAUD_PARTNER_TOKEN_URLS: {{ index $cm "ANTIFRAUD_PARTNER_TOKEN_URLS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "ANTIFRAUD_SECRETS_BACKEND" }}
+  ANTIFRAUD_SECRETS_BACKEND: {{ index $cm "ANTIFRAUD_SECRETS_BACKEND" | quote }}
   {{- end }}
   # ====================================================================
   # MIDAZ
@@ -264,6 +427,12 @@ data:
   {{- end }}
   {{- if hasKey $cm "ACCOUNTING_ROUTES_FETCH_TIMEOUT_SEC" }}
   ACCOUNTING_ROUTES_FETCH_TIMEOUT_SEC: {{ index $cm "ACCOUNTING_ROUTES_FETCH_TIMEOUT_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "ACCOUNTING_ROUTES_SOURCE" }}
+  ACCOUNTING_ROUTES_SOURCE: {{ index $cm "ACCOUNTING_ROUTES_SOURCE" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "SYSTEMPLANE_ENABLED" }}
+  SYSTEMPLANE_ENABLED: {{ index $cm "SYSTEMPLANE_ENABLED" | quote }}
   {{- end }}
   # ====================================================================
   # RECONCILIATION
@@ -331,11 +500,17 @@ data:
   {{- if hasKey $cm "RECONCILIATION_INSTALLMENT_RECOVERY_ESCALATION_AGE" }}
   RECONCILIATION_INSTALLMENT_RECOVERY_ESCALATION_AGE: {{ index $cm "RECONCILIATION_INSTALLMENT_RECOVERY_ESCALATION_AGE" | quote }}
   {{- end }}
+  {{- if hasKey $cm "RECONCILIATION_OUTCOME_SOURCE_MIN_AGE" }}
+  RECONCILIATION_OUTCOME_SOURCE_MIN_AGE: {{ index $cm "RECONCILIATION_OUTCOME_SOURCE_MIN_AGE" | quote }}
+  {{- end }}
   # ====================================================================
   # WEBHOOKS
   # ====================================================================
   {{- if hasKey $cm "WEBHOOK_PUBLIC_BASE_URL" }}
   WEBHOOK_PUBLIC_BASE_URL: {{ index $cm "WEBHOOK_PUBLIC_BASE_URL" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "WEBHOOK_PUBLIC_ALLOW_INSECURE_HTTP" }}
+  WEBHOOK_PUBLIC_ALLOW_INSECURE_HTTP: {{ index $cm "WEBHOOK_PUBLIC_ALLOW_INSECURE_HTTP" | quote }}
   {{- end }}
   {{- if hasKey $cm "WEBHOOK_SKIP_URL_VALIDATION" }}
   WEBHOOK_SKIP_URL_VALIDATION: {{ index $cm "WEBHOOK_SKIP_URL_VALIDATION" | quote }}

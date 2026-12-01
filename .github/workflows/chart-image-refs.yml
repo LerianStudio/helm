@@ -39,27 +39,26 @@ jobs:
       charts: ${{ steps.scope.outputs.charts }}
       has-charts: ${{ steps.scope.outputs.has-charts }}
     steps:
-      # Shallow: the scope no longer walks history, it asks the API.
+      # Shallow: the scope asks the API for the file list, and reads the working
+      # tree only to find library charts and their file:// consumers.
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      # The changed-file list comes from the API, not from a local diff. Deriving it
-      # from `pull_request.base.sha` is what produced the wrong scope twice: that SHA
-      # is the base branch's current head rather than the merge base, and `github.sha`
-      # is the merge commit, so both two-dot and three-dot diffs drift as main moves.
-      # This endpoint returns exactly what the Files changed tab shows.
+      # The scope comes from the pull request's own file list, not a local diff:
+      # pull_request.base.sha is the base branch's current head rather than the
+      # merge base, so a diff against it drifts as main moves. A changed library
+      # is replaced by its file:// consumers.
       - name: Determine chart scope
         id: scope
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          SELF_PATH: .github/workflows/chart-image-refs.yml
-        run: |
-          set -euo pipefail
-          gh api "repos/${REPO}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' > /tmp/changed.txt
-          echo "Files changed by this pull request:"; sed 's/^/  /' /tmp/changed.txt
-          python3 .github/scripts/changed-charts.py
+        uses: LerianStudio/shared-workflows-public/src/config/changed-charts@tier-1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          values-dirs: |
+            .github/configs/helm-render-values
+            .github/configs/helm-install-values
+          self-path: .github/workflows/chart-image-refs.yml
 
   # ----------------- Verify -----------------
   verify:

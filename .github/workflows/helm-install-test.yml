@@ -71,11 +71,12 @@ jobs:
       - name: Fetch base branch
         run: git fetch --no-tags --depth=1 origin main
 
-      # The changed-file list comes from the API rather than a local diff.
-      # `pull_request.base.sha` is the base branch's current head, not the merge base,
-      # so a diff against it also reports whatever landed on main after this branch
-      # was cut — charts this pull request never touched, installed into kind for
-      # nothing. This endpoint returns exactly what the Files changed tab shows.
+      # The scope comes from the pull request's own file list (the API, not a local
+      # diff against base.sha, which also reports what landed on main after the
+      # branch was cut). A changed library is replaced by its file:// consumers.
+      # An explicit dispatch scope wins: that is how a chart is rerun without
+      # pushing a commit that touches it. Outside a pull request with no list, the
+      # composite fails rather than test nothing.
       #
       # A pull request is tested against the charts it changed. There is deliberately
       # no "infra changed, so test everything" path: this workflow installs charts
@@ -83,41 +84,13 @@ jobs:
       # costs an hour to prove something nobody asked about.
       - name: Determine chart scope
         id: scope
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          EVENT_NAME: ${{ github.event_name }}
-          REQUESTED: ${{ inputs.charts }}
-        run: |
-          set -euo pipefail
-
-          # An explicit dispatch scope wins: this is how a chart gets rerun without
-          # pushing a commit that touches it.
-          if [[ -n "${REQUESTED// }" ]]; then
-            for c in $REQUESTED; do
-              [[ -d "charts/$c" ]] || { echo "::error::No such chart: charts/$c"; exit 1; }
-            done
-            # Both shapes, and `charts` as JSON — same contract changed-charts.py
-            # emits. Writing only one of them is a silent pass: the install step
-            # reads charts-list, finds it empty, and reports nothing to test.
-            {
-              printf 'charts=%s\n' "$(printf '%s\n' $REQUESTED | jq -Rsc 'split("\n") | map(select(length > 0))')"
-              echo "charts-list=$REQUESTED"
-              echo "has-charts=true"
-            } >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [[ "$EVENT_NAME" != "pull_request" ]]; then
-            echo "::error::Dispatch this workflow with an explicit chart list."
-            exit 1
-          fi
-
-          gh api "repos/${REPO}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' > /tmp/changed.txt
-          echo "Files changed by this pull request:"; sed 's/^/  /' /tmp/changed.txt
-          python3 .github/scripts/changed-charts.py
+        uses: LerianStudio/shared-workflows-public/src/config/changed-charts@tier-1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          charts: ${{ inputs.charts }}
+          values-dirs: |
+            .github/configs/helm-render-values
+            .github/configs/helm-install-values
 
       - name: Setup Helm
         if: steps.scope.outputs.has-charts == 'true' || steps.scope.outputs.fixtures != ''

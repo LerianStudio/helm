@@ -38,7 +38,7 @@ KEYS = [
 # the configmap side so the test can tell which one rendered.
 VALUES = {
     "CRM_URL": ("https://from-configmap", "https://from-extra"),
-    "OBJECT_STORAGE_CCS_SSE_ALGORITHM": ("aws:kms", "AES256"),
+    "OBJECT_STORAGE_CCS_SSE_ALGORITHM": ("none", "AES256"),
 }
 
 

@@ -68,7 +68,7 @@ brCcs:
     REPORTER_TEMPLATE_NAME_CCS0004: "CHANGE_ME"
     REPORTER_TEMPLATE_NAME_ACCS005: "CHANGE_ME"
     CRM_URL: "CHANGE_ME"                  # Midaz CRM, https outside development
-    OBJECT_STORAGE_STA_SSE_ALGORITHM: "AES256"   # AES256 | aws:kms (+ _SSE_KMS_KEY_ID) | none (development only)
+    OBJECT_STORAGE_STA_SSE_ALGORITHM: "AES256"   # AES256 | none (development only)
     OBJECT_STORAGE_CCS_SSE_ALGORITHM: "AES256"
     # OBJECT_STORAGE_CCS_ENDPOINT: "http://seaweedfs:8333"   # then set the *_ACCESS_KEY/*_SECRET_KEY secrets
   secrets:

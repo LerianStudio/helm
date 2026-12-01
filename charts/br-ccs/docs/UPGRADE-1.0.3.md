@@ -201,7 +201,7 @@ brCcs:
 **Error message:**
 
 ```
-br-ccs: brCcs.configmap.OBJECT_STORAGE_STA_SSE_ALGORITHM is required (bucket "sta-files" is bound). Accepted values: AES256 (recommended), aws:kms (with OBJECT_STORAGE_STA_SSE_KMS_KEY_ID), none (development only).
+br-ccs: brCcs.configmap.OBJECT_STORAGE_STA_SSE_ALGORITHM is required (bucket "sta-files" is bound). Accepted values: AES256 (recommended), none (development only).
 ```
 
 **Fix:**
@@ -213,17 +213,6 @@ brCcs:
   configmap:
     OBJECT_STORAGE_STA_SSE_ALGORITHM: "AES256"
     OBJECT_STORAGE_CCS_SSE_ALGORITHM: "AES256"
-```
-
-For AWS KMS:
-
-```yaml
-brCcs:
-  configmap:
-    OBJECT_STORAGE_STA_SSE_ALGORITHM: "aws:kms"
-    OBJECT_STORAGE_STA_SSE_KMS_KEY_ID: "arn:aws:kms:region:account:key/key-id"
-    OBJECT_STORAGE_CCS_SSE_ALGORITHM: "aws:kms"
-    OBJECT_STORAGE_CCS_SSE_KMS_KEY_ID: "arn:aws:kms:region:account:key/key-id"
 ```
 
 #### Failure: Missing license key

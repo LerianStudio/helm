@@ -227,22 +227,13 @@ tests:
       - failedTemplate:
           errorPattern: "OBJECT_STORAGE_CCS_SSE_ALGORITHM=none is only accepted"
 
-  - it: requires the KMS key id with aws:kms
+  - it: refuses aws:kms, which the image does not support
     template: templates/boot-contract.yaml
     set:
       brCcs.configmap.OBJECT_STORAGE_CCS_SSE_ALGORITHM: aws:kms
     asserts:
       - failedTemplate:
-          errorPattern: "OBJECT_STORAGE_CCS_SSE_KMS_KEY_ID is required"
-
-  - it: accepts aws:kms with the KMS key id
-    template: templates/boot-contract.yaml
-    set:
-      brCcs.configmap.OBJECT_STORAGE_CCS_SSE_ALGORITHM: aws:kms
-      brCcs.configmap.OBJECT_STORAGE_CCS_SSE_KMS_KEY_ID: arn:aws:kms:sa-east-1:000000000000:key/placeholder
-    asserts:
-      - hasDocuments:
-          count: 0
+          errorPattern: "the image does not support aws:kms"
 
   - it: refuses an unknown SSE algorithm
     template: templates/boot-contract.yaml
@@ -250,7 +241,7 @@ tests:
       brCcs.configmap.OBJECT_STORAGE_STA_SSE_ALGORITHM: aes-256
     asserts:
       - failedTemplate:
-          errorPattern: "is not accepted. Accepted values: AES256, aws:kms, none"
+          errorPattern: "is not accepted. Accepted values: AES256, none"
 
   # --- 4. License and 5. crypto master key ----------------------------------
   - it: requires LICENSE_KEY in every environment

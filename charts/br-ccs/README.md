@@ -110,7 +110,7 @@ render, because `extraEnvVars` is rendered into the ConfigMap in plaintext. Put 
 | `PLUGIN_AUTH_ENABLED` | Default `"true"`. `"false"` only in single-tenant mode with a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`). |
 | `PLUGIN_AUTH_HOST` (or `global.auth.host`) | Required with auth on. |
 | `REPORTER_CLIENT_ID/SECRET`, `STA_CLIENT_ID/SECRET` | Required with auth on in single-tenant mode, even with `STA_ENABLED=false`. |
-| `OBJECT_STORAGE_{STA,CCS}_SSE_ALGORITHM` | Required: both buckets are always bound. `AES256` (recommended), `aws:kms` with `*_SSE_KMS_KEY_ID`, or `none` in development only. |
+| `OBJECT_STORAGE_{STA,CCS}_SSE_ALGORITHM` | Required: both buckets are always bound. `AES256` (recommended) or `none` in development only; `aws:kms` is refused. |
 | `LICENSE_KEY` | Required in every environment. The chart mounts no license file, so `LICENSE_FILE_PATH` does not count. |
 | `CCS_CRYPTO_MASTER_KEY` | Required, 64 hex chars. An argocd-vault-plugin placeholder (`<path:...>`) passes the shape check; the plugin replaces it after the render. |
 | `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS` | Required with `ENV_NAME=production`; no `0.0.0.0/0` or `*`. |

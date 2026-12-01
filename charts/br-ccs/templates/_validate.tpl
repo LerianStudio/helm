@@ -153,16 +153,13 @@ secret values are skipped and the app stays the last gate for them.
 {{- $algVar := printf "%s_SSE_ALGORITHM" $b.prefix -}}
 {{- $alg := lower (include "br-ccs.envValue" (dict "context" $ctx "key" $algVar)) -}}
 {{- if not $alg -}}
-{{- fail (printf "br-ccs: brCcs.configmap.%s is required (bucket %q is bound). Accepted values: AES256 (recommended), aws:kms (with %s_SSE_KMS_KEY_ID), none (development only)." $algVar $bucket $b.prefix) -}}
+{{- fail (printf "br-ccs: brCcs.configmap.%s is required (bucket %q is bound). Accepted values: AES256 (recommended), none (development only)." $algVar $bucket) -}}
 {{- end -}}
-{{- if not (has $alg (list "aes256" "aws:kms" "none")) -}}
-{{- fail (printf "br-ccs: %s=%q is not accepted. Accepted values: AES256, aws:kms, none." $algVar $alg) -}}
+{{- if not (has $alg (list "aes256" "none")) -}}
+{{- fail (printf "br-ccs: %s=%q is not accepted. Accepted values: AES256, none (the image does not support aws:kms)." $algVar $alg) -}}
 {{- end -}}
 {{- if and (eq $alg "none") (not $isDev) -}}
-{{- fail (printf "br-ccs: %s=none is only accepted with a development ENV_NAME; got ENV_NAME=%q. Use AES256 or aws:kms." $algVar $envName) -}}
-{{- end -}}
-{{- if and (eq $alg "aws:kms") (not (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_SSE_KMS_KEY_ID" $b.prefix)))) -}}
-{{- fail (printf "br-ccs: %s_SSE_KMS_KEY_ID is required when %s=aws:kms." $b.prefix $algVar) -}}
+{{- fail (printf "br-ccs: %s=none is only accepted with a development ENV_NAME; got ENV_NAME=%q. Use AES256." $algVar $envName) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

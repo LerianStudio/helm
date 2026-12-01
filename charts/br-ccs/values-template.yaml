@@ -132,12 +132,10 @@ brCcs:
     # =================================================================
     OBJECT_STORAGE_STA_ENDPOINT: ""
     OBJECT_STORAGE_STA_BUCKET: ""
-    OBJECT_STORAGE_STA_SSE_ALGORITHM: ""  # REQUIRED - AES256 (recommended) | aws:kms (+ _SSE_KMS_KEY_ID) | none (development only)
-    # OBJECT_STORAGE_STA_SSE_KMS_KEY_ID: ""
+    OBJECT_STORAGE_STA_SSE_ALGORITHM: ""  # REQUIRED - AES256 (recommended) | none (development only)
     OBJECT_STORAGE_CCS_ENDPOINT: ""
     OBJECT_STORAGE_CCS_BUCKET: ""
-    OBJECT_STORAGE_CCS_SSE_ALGORITHM: ""  # REQUIRED - AES256 (recommended) | aws:kms (+ _SSE_KMS_KEY_ID) | none (development only)
-    # OBJECT_STORAGE_CCS_SSE_KMS_KEY_ID: ""
+    OBJECT_STORAGE_CCS_SSE_ALGORITHM: ""  # REQUIRED - AES256 (recommended) | none (development only)
 
     # =================================================================
     # Optional app knobs — rendered ONLY when set (unset = app default).

@@ -52,7 +52,7 @@ In this repository the type also sets the chart release (see `.github/configs/.r
 `<br /><br />`
 A scope may be provided to a commit's type, to provide additional contextual information and is contained within parenthesis, e.g., `feat(parser): add ability to parse arrays`.
 
-The pull request title must follow this format and carry a scope from the list in `.github/workflows/pr-title.yml`, which CI checks. Pull requests merge with a merge commit that takes the pull request title.
+The pull request title must follow this format and carry a scope from the `pr_title_scopes` list in `.github/workflows/pr-validation.yml`, which CI checks. Pull requests merge with a merge commit that takes the pull request title.
 
 ## How to Submit a Pull Request
 

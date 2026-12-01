@@ -14,7 +14,9 @@ permissions:
 
 concurrency:
   group: pr-validation-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # Not for the push bot's pull requests: chart-bump-merge counts a cancelled check as
+  # failed, so an edit or reopen at the same head would turn a routine bump into a ticket.
+  cancel-in-progress: ${{ github.event.pull_request.user.login != 'lerian-studio-midaz-push-bot[bot]' }}
 
 jobs:
   validate:

@@ -165,6 +165,31 @@ jobs:
             helm unittest "$d"
           done
 
+      # helm/kind-action downloads kind with `curl -sSL` and no -f (kind.sh), so
+      # an error page from GitHub's release download only shows up as
+      # "no properly formatted checksum lines found". It skips the download when
+      # kind is already in its tool-cache path, so put it there first: fail on
+      # HTTP errors, retry, and check a pinned checksum. Keep KIND_VERSION equal
+      # to the action's default (v0.26.0 in v1.10.0) when bumping either.
+      - name: Install kind
+        if: steps.scope.outputs.has-charts == 'true'
+        shell: bash
+        env:
+          KIND_VERSION: v0.26.0
+          KIND_SHA256: d445b44c28297bc23fd67e51cc24bb294ae7b977712be2d4d312883d0835829b
+        run: |
+          set -euo pipefail
+          url="https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          dir="${RUNNER_TOOL_CACHE}/kind/${KIND_VERSION}/amd64/kind/bin"
+          mkdir -p "$dir"
+          if ! curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$dir/kind" "$url"; then
+            echo "::error::kind download failed; response headers follow"
+            curl -sSIL "$url" | grep -iE '^(HTTP|location|retry-after|x-ratelimit|server)' || true
+            exit 1
+          fi
+          echo "${KIND_SHA256}  $dir/kind" | sha256sum -c
+          chmod +x "$dir/kind"
+
       - name: Create kind cluster
         if: steps.scope.outputs.has-charts == 'true'
         uses: helm/kind-action@a1b0e391336a6ee6713a0583f8c6240d70863de3 # v1.10.0

@@ -82,12 +82,9 @@ jobs:
       # no "infra changed, so test everything" path: this workflow installs charts
       # into a cluster one at a time, and a repository-wide sweep on a script edit
       # costs an hour to prove something nobody asked about.
-      #
-      # TEMPORARY: pinned to the shared-workflows-public PR branch while
-      # LerianStudio/shared-workflows-public#73 is tested; moves to @tier-1 before merge.
       - name: Determine chart scope
         id: scope
-        uses: LerianStudio/shared-workflows-public/src/config/changed-charts@feature/changed-charts
+        uses: LerianStudio/shared-workflows-public/src/config/changed-charts@tier-1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           charts: ${{ inputs.charts }}

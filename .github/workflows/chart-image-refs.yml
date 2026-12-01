@@ -50,12 +50,9 @@ jobs:
       # pull_request.base.sha is the base branch's current head rather than the
       # merge base, so a diff against it drifts as main moves. A changed library
       # is replaced by its file:// consumers.
-      #
-      # TEMPORARY: pinned to the shared-workflows-public PR branch while
-      # LerianStudio/shared-workflows-public#73 is tested; moves to @tier-1 before merge.
       - name: Determine chart scope
         id: scope
-        uses: LerianStudio/shared-workflows-public/src/config/changed-charts@feature/changed-charts
+        uses: LerianStudio/shared-workflows-public/src/config/changed-charts@tier-1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           values-dirs: |

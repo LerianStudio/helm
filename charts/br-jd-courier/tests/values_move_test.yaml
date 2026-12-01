@@ -1,0 +1,169 @@
+# Port of TestCourierValuesMoveWhatTheyName (validate-helm-charts/br_jd_courier_test.go).
+# Each value moves exactly what it names: the release bump key moves every role's
+# image, ports.* move the listeners, telemetry.otlpEndpoint moves OTLP (and only
+# the default endpoint keeps the production-gate exemption), secrets.existingSecret
+# names the LICENSE_KEY Secret, scheduling reaches every pod, and config overrides
+# the derived ConfigMap keys.
+#
+# A documentSelector that matches nothing passes vacuously; default_render_test.yaml
+# pins that all four role Deployments render with these same base values.
+suite: br-jd-courier values move what they name
+release:
+  name: t
+values:
+  - values/ci.yaml
+tests:
+  - it: moves every role's image with the release bump key jd-courier.image.tag
+    set:
+      jd-courier.image.tag: 9.9.9
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ':9\.9\.9$'
+
+  - it: moves the listener addresses and the container port with ports.*
+    set:
+      ports.http: 9090
+      ports.soap: 9091
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVER_ADDRESS
+            value: ":9090"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOAP_SERVER_ADDRESS
+            value: ":9091"
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 9090
+
+  # Only the default node-local endpoint is exempted from the production gate.
+  - it: moves OTLP to an https endpoint, with no insecure exemption
+    set:
+      telemetry.otlpEndpoint: https://otel.example:4317
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: https://otel.example:4317
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOW_INSECURE_OTEL
+          any: true
+
+  - it: moves OTLP to another node-local port, with no insecure exemption
+    set:
+      telemetry.otlpEndpoint: $(NODE_IP):4318
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: $(NODE_IP):4318
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOW_INSECURE_OTEL
+          any: true
+
+  - it: names the LICENSE_KEY Secret with secrets.existingSecret
+    set:
+      secrets.existingSecret: courier-secrets
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LICENSE_KEY
+            valueFrom:
+              secretKeyRef:
+                name: courier-secrets
+                key: LICENSE_KEY
+
+  # The migration hook schedules where the roles do, or a tainted-only cluster never runs it.
+  - it: brings nodeSelector, tolerations and affinity to every role
+    set:
+      nodeSelector.pool: courier
+      tolerations:
+        - key: dedicated
+      affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: courier
+      - exists:
+          path: spec.template.spec.tolerations
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+
+  - it: brings nodeSelector, tolerations and affinity to the migration Job
+    template: templates/common/migrations-job.yaml
+    set:
+      nodeSelector.pool: courier
+      tolerations:
+        - key: dedicated
+      affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: courier
+      - exists:
+          path: spec.template.spec.tolerations
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+
+  - it: lets config override the derived OTEL environment and DEPLOYMENT_MODE
+    set:
+      config.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT: prod-eu
+      config.DEPLOYMENT_MODE: saas
+    documentSelector:
+      path: kind
+      value: ConfigMap
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT
+          value: prod-eu
+      - equal:
+          path: data.DEPLOYMENT_MODE
+          value: saas
+      - template: templates/common/configmap.yaml
+        hasDocuments:
+          count: 1

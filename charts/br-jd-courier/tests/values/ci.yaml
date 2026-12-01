@@ -1,0 +1,2 @@
+config:
+  ENVIRONMENT_NAME: "ci"

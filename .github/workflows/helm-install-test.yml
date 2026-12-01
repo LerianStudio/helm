@@ -170,7 +170,7 @@ jobs:
       # "no properly formatted checksum lines found". It skips the download when
       # kind is already in its tool-cache path, so put it there first: fail on
       # HTTP errors, retry, and check a pinned checksum. Keep KIND_VERSION equal
-      # to the action's default (v0.26.0 in v1.10.0) when bumping either.
+      # to the action's default (v0.26.0 in v1.12.0) when bumping either.
       - name: Install kind
         if: steps.scope.outputs.has-charts == 'true'
         shell: bash
@@ -192,7 +192,7 @@ jobs:
 
       - name: Create kind cluster
         if: steps.scope.outputs.has-charts == 'true'
-        uses: helm/kind-action@a1b0e391336a6ee6713a0583f8c6240d70863de3 # v1.10.0
+        uses: helm/kind-action@a1b0e391336a6ee6713a0583f8c6240d70863de3 # v1.12.0
         with:
           cluster_name: chart-install-test
 

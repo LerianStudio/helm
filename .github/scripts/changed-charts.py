@@ -10,7 +10,7 @@ The rule is deliberately narrow: a pull request is verified against the charts i
 changed, never against the repository. Two things put a chart in scope:
 
   charts/<name>/**                                     that chart
-  helm-render-values/<name>[.<mode>].yaml and
+  helm-render-values/<name>.yaml and
   helm-install-values/<name>[.<mode>].yaml             that chart: its values, or a mode variant's
 
 A chart's README, CHANGELOG and docs/ are left out: they never reach a rendered

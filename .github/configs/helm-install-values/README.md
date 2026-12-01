@@ -57,7 +57,8 @@ the declaration; there is no other switch.
 - A mode file is layered on top of `../helm-render-values/<chart>.yaml` in place of
   `<chart>.yaml`; `<chart>.yaml` is not part of a mode install. So the mode file
   holds everything the mode needs beyond the render values, and repeats what it uses
-  from `<chart>.yaml`: the license placeholder, the namespace pin.
+  from `<chart>.yaml`: the license placeholder, and the namespace pin aimed at its
+  own namespace (`it-<chart>-<mode>`).
 - The `origin/main` to PR upgrade runs for a mode only when that mode's file already
   exists on `origin/main`. A mode that is new in the PR has no baseline.
 - A change to a mode file puts its chart in scope, like a change to `<chart>.yaml`.

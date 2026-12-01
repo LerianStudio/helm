@@ -1,0 +1,181 @@
+suite: product-console prints a namespace-split remedy that works for every split
+# Three installs land the console and its bundled MongoDB in different namespaces,
+# and a Secret cannot be read across namespaces, so the chart leaves MONGODB_PASS
+# unwired and NOTES.txt tells the operator how to repair it. A remedy that works in
+# only some of those installs is worse than none: the operator follows it, the
+# split survives, and every MongoDB-backed page still fails on an auth error. Each
+# shape is rendered here; the notes must carry the full remedy and only the
+# sentence true for that shape, and the remedy applied must wire the password.
+#
+# Ported from TestProductConsoleNamespaceSplitRemedy (validate-helm-charts). The Go
+# test collapsed whitespace before matching a phrase; here each phrase is a regex
+# with \s+ between its words, so it matches however NOTES.txt wraps it.
+# values.yaml pins namespaceOverride, so the console always lands in
+# product-console.
+tests:
+
+  # --- release namespace differs from the console's ---
+  # The notes flag the split, name both namespaces, print the remedy as a full
+  # command that carries the operator's values back in, warn about the volume the
+  # move re-creates, and explain this shape only.
+  - it: "notes carry the whole remedy when release namespace differs from the console's"
+    template: templates/NOTES.txt
+    release:
+      name: product-console
+      namespace: other-ns
+    asserts:
+      - matchRegexRaw:
+          pattern: 'ACTION\s+REQUIRED'
+      - matchRegexRaw:
+          pattern: 'in\s+namespace\s+''other\-ns'''
+      - matchRegexRaw:
+          pattern: 'while\s+these\s+pods\s+run\s+in\s+''product\-console'''
+      - matchRegexRaw:
+          pattern: '\-\-set\s+global\.namespaceOverride=product\-console'
+      - matchRegexRaw:
+          pattern: '\-f\s+<your\-values\.yaml>'
+      - matchRegexRaw:
+          pattern: 'repeat\s+every\s+other\s+flag\s+from\s+that\s+install'
+      - matchRegexRaw:
+          pattern: 'with\s+an\s+EMPTY\s+volume'
+      - matchRegexRaw:
+          pattern: 'Back\s+up\s+whatever\s+that\s+database\s+holds'
+      - matchRegexRaw:
+          pattern: 'the\s+old\s+volume\s+stays\s+behind\s+in\s+''other\-ns'''
+      - matchRegexRaw:
+          pattern: 'so\s+a\s+fresh\s+install\s+with\s+\-n\s+''product\-console''\s+lands\s+it\s+beside\s+the\s+console'
+      # The other shape's sentence is false for this split.
+      - notMatchRegexRaw:
+          pattern: 'reads\s+that\s+value\s+INSTEAD\s+of\s+\-n,\s+so\s+changing\s+\-n\s+alone\s+does\s+not\s+move\s+it'
+
+  # The whole point of the remedy: with it applied, the console reads the
+  # subchart's generated password instead of the empty one in its own Secret.
+  - it: "the printed remedy wires MONGODB_PASS when release namespace differs from the console's"
+    template: templates/deployment.yaml
+    release:
+      name: product-console
+      namespace: other-ns
+    set:
+      global.namespaceOverride: product-console
+    asserts:
+      - notFailedTemplate: {}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MONGODB_PASS
+            valueFrom:
+              secretKeyRef:
+                name: product-console-mongodb
+                key: mongodb-root-password
+
+  # --- global.namespaceOverride set ---
+  # The notes flag the split, name both namespaces, print the remedy as a full
+  # command that carries the operator's values back in, warn about the volume the
+  # move re-creates, and explain this shape only.
+  - it: "notes carry the whole remedy when global.namespaceOverride is set"
+    template: templates/NOTES.txt
+    release:
+      name: product-console
+      namespace: product-console
+    set:
+      global.namespaceOverride: data
+    asserts:
+      - matchRegexRaw:
+          pattern: 'ACTION\s+REQUIRED'
+      - matchRegexRaw:
+          pattern: 'in\s+namespace\s+''data'''
+      - matchRegexRaw:
+          pattern: 'while\s+these\s+pods\s+run\s+in\s+''product\-console'''
+      - matchRegexRaw:
+          pattern: '\-\-set\s+global\.namespaceOverride=product\-console'
+      - matchRegexRaw:
+          pattern: '\-f\s+<your\-values\.yaml>'
+      - matchRegexRaw:
+          pattern: 'repeat\s+every\s+other\s+flag\s+from\s+that\s+install'
+      - matchRegexRaw:
+          pattern: 'with\s+an\s+EMPTY\s+volume'
+      - matchRegexRaw:
+          pattern: 'Back\s+up\s+whatever\s+that\s+database\s+holds'
+      - matchRegexRaw:
+          pattern: 'the\s+old\s+volume\s+stays\s+behind\s+in\s+''data'''
+      - matchRegexRaw:
+          pattern: 'reads\s+that\s+value\s+INSTEAD\s+of\s+\-n,\s+so\s+changing\s+\-n\s+alone\s+does\s+not\s+move\s+it'
+      # The other shape's sentence is false for this split.
+      - notMatchRegexRaw:
+          pattern: 'so\s+a\s+fresh\s+install\s+with\s+\-n\s+''product\-console''\s+lands\s+it\s+beside\s+the\s+console'
+
+  # The whole point of the remedy: with it applied, the console reads the
+  # subchart's generated password instead of the empty one in its own Secret.
+  - it: "the printed remedy wires MONGODB_PASS when global.namespaceOverride is set"
+    template: templates/deployment.yaml
+    release:
+      name: product-console
+      namespace: product-console
+    set:
+      global.namespaceOverride: product-console
+    asserts:
+      - notFailedTemplate: {}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MONGODB_PASS
+            valueFrom:
+              secretKeyRef:
+                name: product-console-mongodb
+                key: mongodb-root-password
+
+  # --- both at once ---
+  # The notes flag the split, name both namespaces, print the remedy as a full
+  # command that carries the operator's values back in, warn about the volume the
+  # move re-creates, and explain this shape only.
+  - it: "notes carry the whole remedy when both are split at once"
+    template: templates/NOTES.txt
+    release:
+      name: product-console
+      namespace: other-ns
+    set:
+      global.namespaceOverride: data
+    asserts:
+      - matchRegexRaw:
+          pattern: 'ACTION\s+REQUIRED'
+      - matchRegexRaw:
+          pattern: 'in\s+namespace\s+''data'''
+      - matchRegexRaw:
+          pattern: 'while\s+these\s+pods\s+run\s+in\s+''product\-console'''
+      - matchRegexRaw:
+          pattern: '\-\-set\s+global\.namespaceOverride=product\-console'
+      - matchRegexRaw:
+          pattern: '\-f\s+<your\-values\.yaml>'
+      - matchRegexRaw:
+          pattern: 'repeat\s+every\s+other\s+flag\s+from\s+that\s+install'
+      - matchRegexRaw:
+          pattern: 'with\s+an\s+EMPTY\s+volume'
+      - matchRegexRaw:
+          pattern: 'Back\s+up\s+whatever\s+that\s+database\s+holds'
+      - matchRegexRaw:
+          pattern: 'the\s+old\s+volume\s+stays\s+behind\s+in\s+''data'''
+      - matchRegexRaw:
+          pattern: 'reads\s+that\s+value\s+INSTEAD\s+of\s+\-n,\s+so\s+changing\s+\-n\s+alone\s+does\s+not\s+move\s+it'
+      # The other shape's sentence is false for this split.
+      - notMatchRegexRaw:
+          pattern: 'so\s+a\s+fresh\s+install\s+with\s+\-n\s+''product\-console''\s+lands\s+it\s+beside\s+the\s+console'
+
+  # The whole point of the remedy: with it applied, the console reads the
+  # subchart's generated password instead of the empty one in its own Secret.
+  - it: "the printed remedy wires MONGODB_PASS when both are split at once"
+    template: templates/deployment.yaml
+    release:
+      name: product-console
+      namespace: other-ns
+    set:
+      global.namespaceOverride: product-console
+    asserts:
+      - notFailedTemplate: {}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MONGODB_PASS
+            valueFrom:
+              secretKeyRef:
+                name: product-console-mongodb
+                key: mongodb-root-password

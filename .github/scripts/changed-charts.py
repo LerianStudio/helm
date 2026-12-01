@@ -7,12 +7,11 @@ array) and `has-charts` to $GITHUB_OUTPUT. A library's fixture charts
 (charts/<lib>/tests/*/Chart.yaml) are emitted as `fixtures`.
 
 The rule is deliberately narrow: a pull request is verified against the charts it
-changed, never against the repository. Three things put a chart in scope:
+changed, never against the repository. Two things put a chart in scope:
 
-  charts/<name>/**                     that chart
-  helm-render-values/<name>.yaml       that chart — it is what the chart renders with
-  helm-install-values/<name>.yaml      likewise
-  helm-*-values/<name>.<mode>.yaml     likewise: a mode variant belongs to its chart
+  charts/<name>/**                                     that chart
+  helm-render-values/<name>[.<mode>].yaml and
+  helm-install-values/<name>[.<mode>].yaml             that chart: its values, or a mode variant's
 
 A chart's README, CHANGELOG and docs/ are left out: they never reach a rendered
 manifest, and release.yml ignores the same paths.

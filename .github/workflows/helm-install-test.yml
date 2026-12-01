@@ -222,10 +222,7 @@ jobs:
           # allow-failure file) are reported but don't fail the gate — same baseline
           # pattern the chart-standard check uses. A PR that touches such a chart should
           # remove it from the file once fixed. New/changed clean charts must still pass.
-          # Each entry is `<chart> [class]` or `<chart>.<mode> [class]` (one variant): `any`
-          # (the default) absorbs every failure, `readiness` only the script's exit 2 —
-          # manifests applied, workload never Ready — so a render or admission regression
-          # still fails here. A line without a mode covers the default install only.
+          # Entry format (chart, chart.mode, class): see the header of that file.
           ALLOW="$(grep -vE '^\s*(#|$)' .github/configs/helm-install-test-allow-failure.txt 2>/dev/null \
                    | awk '{cls = ($2 == "" || $2 ~ /^#/) ? "any" : $2; print $1, cls}' || true)"
           echo "Charts in scope: $CHARTS"

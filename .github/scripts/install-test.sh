@@ -49,12 +49,13 @@ VARGS=()
 if [[ -n "${2:-}" ]]; then
   VARGS=(-f "$2"); echo "  values (explicit): $2"
 else
-  for candidate in ".github/configs/helm-render-values/${CHART}.yaml" \
-                   ".github/configs/helm-install-values/${INSTALL_NAME}.yaml"; do
+  install_file=".github/configs/helm-install-values/${INSTALL_NAME}.yaml"
+  if [[ -n "$VARIANT" && ! -f "$install_file" ]]; then
+    echo "::error::[$INSTALL_NAME] variant values file $install_file does not exist"; exit 1
+  fi
+  for candidate in ".github/configs/helm-render-values/${CHART}.yaml" "$install_file"; do
     if [[ -f "$candidate" ]]; then
       VARGS+=(-f "$(with_license "$candidate")"); echo "  values: $candidate"
-    elif [[ -n "$VARIANT" && "$candidate" == *"/helm-install-values/"* ]]; then
-      echo "::error::[$INSTALL_NAME] variant values file $candidate does not exist"; exit 1
     else
       echo "  values: $candidate (absent)"
     fi
@@ -295,9 +296,9 @@ elif git cat-file -e "origin/main:charts/${CHART}/Chart.yaml" 2>/dev/null; then
   # is how the chart was rendered on main.
   BASE_VALUES_DIR="$(mktemp -d)"
   BASE_VARGS=()
-  for cand in "helm-render-values" "helm-install-values"; do
-    src=".github/configs/${cand}/${CHART}.yaml"
-    [[ "$cand" == helm-install-values ]] && src=".github/configs/${cand}/${INSTALL_NAME}.yaml"
+  for src in ".github/configs/helm-render-values/${CHART}.yaml" \
+             ".github/configs/helm-install-values/${INSTALL_NAME}.yaml"; do
+    cand="$(basename "$(dirname "$src")")"
     if git cat-file -e "origin/main:${src}" 2>/dev/null; then
       git show "origin/main:${src}" > "${BASE_VALUES_DIR}/${cand}.yaml"
       BASE_VARGS+=(-f "$(with_license "${BASE_VALUES_DIR}/${cand}.yaml")")

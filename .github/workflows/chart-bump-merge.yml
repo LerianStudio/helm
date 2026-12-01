@@ -68,7 +68,9 @@ jobs:
       docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
       docs_required_checks: |-
         Socket Security: Pull Request Alerts
-      docs_non_blocking_pending: '["Socket Security: Project Report"]'
+      # Label bot PR (pr-validation.yml) completes on its own schedule; a PR Validation
+      # completion starts no merge run on an upgrade-doc branch, so it is not waited on.
+      docs_non_blocking_pending: '["Socket Security: Project Report","Label bot PR"]'
       bot_login: lerian-studio-midaz-push-bot[bot]
       ci_committer: lerian-studio
       required_checks: |-

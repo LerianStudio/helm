@@ -237,7 +237,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `1.2.0` | 1.2.0-beta.6 |
+| `1.2.1` | 1.2.0 |
 -----------------
 
 ### BR SISBAJUD

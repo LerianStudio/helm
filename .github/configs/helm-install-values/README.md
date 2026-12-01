@@ -51,9 +51,13 @@ the declaration; there is no other switch.
 - The gate installs the chart once with `<chart>.yaml` (the default install), then
   once more per mode file, each with its own release and namespace. It runs the same
   sequence each time: install, Ready, PR-to-PR upgrade.
+- The release is `<chart>-<mode>` and the namespace is `it-<chart>-<mode>`. A mode
+  file that pins the namespace points `namespaceOverride` at that name. The mode name
+  is a DNS label: lowercase letters, digits and `-`.
 - A mode file is layered on top of `../helm-render-values/<chart>.yaml` in place of
-  `<chart>.yaml`, so it holds everything the mode needs beyond the render values and
-  repeats nothing from `<chart>.yaml`.
+  `<chart>.yaml`; `<chart>.yaml` is not part of a mode install. So the mode file
+  holds everything the mode needs beyond the render values, and repeats what it uses
+  from `<chart>.yaml`: the license placeholder, the namespace pin.
 - The `origin/main` to PR upgrade runs for a mode only when that mode's file already
   exists on `origin/main`. A mode that is new in the PR has no baseline.
 - A change to a mode file puts its chart in scope, like a change to `<chart>.yaml`.

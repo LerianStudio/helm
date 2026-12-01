@@ -1,5 +1,17 @@
 # Agent Changelog
 
+## [1.2.0](https://github.com/LerianStudio/helm/releases/tag/agent-v1.2.0)
+
+✨ Features:
+- The agent now exposes the `AGENT_AUTH_PREFER` setting for configuring agent authentication, and agent authentication is now documented. (#3132, @bedatty)
+
+🧰 Maintenance:
+- Added a Helm upgrade guide to the documentation for agent `v1.1.1`. (#3365, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/agent-v1.1.1...agent-v1.2.0)
+
+---
+
 ## [1.1.1](https://github.com/LerianStudio/helm/releases/tag/agent-v1.1.1)
 
 🧰 Maintenance:

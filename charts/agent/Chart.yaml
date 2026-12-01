@@ -7,7 +7,7 @@ description: >-
 type: application
 annotations:
   lerian.studio/chart-type: single-service
-version: 1.1.1
+version: 1.2.0
 appVersion: "3.36.0"
 # The floor is the oldest Kubernetes the fleet actually boots and installs
 # this chart on, not the oldest one its API versions would tolerate

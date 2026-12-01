@@ -104,6 +104,8 @@ Use your real name (sorry, no pseudonyms or anonymous contributions.)
 
 If you set your user.name and user.email git configs, you can sign your commit automatically with git commit -s.
 
+Commits must also carry a signature GitHub shows as **Verified** (GPG, SSH or S/MIME; see [signing commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits)). PR Validation's Blocking Checks job lists any commit that is unsigned or unverified.
+
 By following these guidelines, you help keep this repository welcoming, efficient, and valuable for everyone. Thank you for your contributions and for being a part of our community!
 
 Before sending us a pull request, please ensure that,

@@ -21,8 +21,10 @@ jobs:
     name: Validate PR
     # The push bot's chart bumps and upgrade guides (`docs: add Helm upgrade guide ...`)
     # carry no scope and are merged by chart-bump-merge, which treats any failed check
-    # as blocking. They were never title-checked; this keeps it that way.
-    if: github.actor != 'lerian-studio-midaz-push-bot[bot]'
+    # as blocking. They were never title-checked; this keeps it that way. Matched on the
+    # pull request's author, not the event's actor, so a maintainer editing or reopening
+    # a bot pull request does not run the full validation against it either.
+    if: github.event.pull_request.user.login != 'lerian-studio-midaz-push-bot[bot]'
     permissions:
       contents: read
       issues: write
@@ -88,3 +90,19 @@ jobs:
     secrets:
       MANAGE_TOKEN: ${{ secrets.MANAGE_TOKEN }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # Bot pull requests skip the job above, Advisory Checks included, so their chart
+  # labels come from here: the same shared labeler and config the job above uses.
+  bot-labels:
+    name: Label bot PR
+    if: github.event.pull_request.user.login == 'lerian-studio-midaz-push-bot[bot]'
+    runs-on: ${{ (github.event.repository.visibility == 'public' && vars.PUBLIC_RUNNERS) || vars.GENERAL_RUNNERS || vars.FALLBACK_RUNNERS }}
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Auto-label PR
+        uses: LerianStudio/shared-workflows-public/src/validate/pr-labels@tier-1
+        with:
+          github-token: ${{ secrets.MANAGE_TOKEN || github.token }}
+          config-path: .github/configs/labeler.yaml

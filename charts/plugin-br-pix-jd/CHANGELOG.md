@@ -1,5 +1,14 @@
 # Plugin-br-pix-jd Changelog
 
+## [0.9.2](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.2)
+
+🧰 Maintenance:
+- Added a test that pins the payment signing contract in the Helm chart's unit tests, and published a Helm upgrade guide for `v0.9.1`. (#3382, @bedatty; #3353, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.9.1...plugin-br-pix-jd-v0.9.2)
+
+---
+
 ## [0.9.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.1)
 
 🛠️ Fixes:

@@ -83,8 +83,9 @@ See [KEDA Autoscaling](https://github.com/LerianStudio/shared-workflows-public/b
 
   ```sh
   HELM="$PWD"   # run from this repository's root
-  git clone --depth 1 https://github.com/LerianStudio/shared-workflows-public /tmp/swp
-  cd /tmp/swp/src/lint/helm-chart-standard
+  SWP="$(mktemp -d)"   # a fresh checkout every run, never a stale one
+  git clone --depth 1 https://github.com/LerianStudio/shared-workflows-public "$SWP"
+  cd "$SWP/src/lint/helm-chart-standard"
   go run ./validate-helm-charts --root "$HELM" --strict \
     --baseline "$HELM/.github/configs/helm-chart-standard-baseline.yaml" --config "$HELM/.github/configs/helm-chart-standard.yml"
   go run ./validate-helm-charts --root "$HELM" --render-gate --charts <chart> \

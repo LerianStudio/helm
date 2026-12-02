@@ -74,11 +74,11 @@ jobs:
       bot_login: lerian-studio-midaz-push-bot[bot]
       ci_committer: lerian-studio
       # A called workflow's check is named "<caller job> / <job>"; required_checks
-      # matches names exactly, so the chart standard's check carries its prefix.
+      # matches names exactly, so every check from a shared workflow carries its prefix.
       required_checks: |-
-        Install + upgrade (kind)
+        install-test / Install + upgrade (kind)
         standard / Validate Helm chart standard
-        Chart Image Refs
+        image-refs / Chart Image Refs
         Markdown Liquid Guard
       merge_method: merge
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
@@ -104,9 +104,9 @@ jobs:
       ci_committer: lerian-studio
       # Required input; the sweep does not read it.
       required_checks: |-
-        Install + upgrade (kind)
+        install-test / Install + upgrade (kind)
         standard / Validate Helm chart standard
-        Chart Image Refs
+        image-refs / Chart Image Refs
         Markdown Liquid Guard
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
     secrets:

@@ -70,12 +70,15 @@ the declaration; there is no other switch.
 
 A product that refuses to boot without a Lerian license gets the placeholder
 `"IT_LICENSE_KEY"` (quoted, as a value) where its chart takes the license key, plus
-`ORGANIZATION_IDS: "global"` where the app needs one. The workflow reads the
+`ORGANIZATION_IDS: "global"` where the app needs one. Each key comes from the
 repository secret `HELM_CI_LICENSE_KEY_<CHART>` (chart name upper-cased, `-` as `_`;
-one key per app, production gateway), listed in the install step's env of
-`helm-install-test.yml`, and `install-test.sh` writes it over the placeholder. Without that secret, as on a fork pull request, the placeholder itself
-reaches the gateway and is refused, so the chart keeps its allow-list line until a
-run with its key reaches Ready.
+one key per app, production gateway). A new license-gated chart needs both the
+secret and its `"<chart dir>": toJSON(secrets.HELM_CI_LICENSE_KEY_<CHART>)` entry in
+the `CHART_LICENSE_KEYS` map that `helm-install-test.yml` passes to the shared
+workflow, whose `install-test.sh` writes it over the placeholder. Without the key,
+the placeholder itself reaches the gateway and is refused, so the chart keeps its
+allow-list line until a run with its key reaches Ready. A fork pull request does
+not run the install test at all: the job is skipped.
 
 A chart that bundles a second licensed product takes a second placeholder, e.g.
 `"IT_LICENSE_KEY_CARADHRAS"` in `plugin-access-manager`, filled from the repository

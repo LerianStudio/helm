@@ -1,5 +1,14 @@
 # Br-jd-courier Changelog
 
+## [2.2.3](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.2.3)
+
+🧰 Maintenance:
+- The chart standard check in the CI pipeline now runs through the shared `helm-chart-standard` workflow. (#3385, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-jd-courier-v2.2.2...br-jd-courier-v2.2.3)
+
+---
+
 ## [2.2.2](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.2.2)
 
 🧰 Maintenance:

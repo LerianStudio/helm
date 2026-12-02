@@ -1,0 +1,55 @@
+# Chart-specific exceptions to the Helm chart standard, read by the
+# LerianStudio/shared-workflows-public src/lint/helm-chart-standard composite.
+# Every entry carries its reason. Keep each list minimal.
+# Schema: https://github.com/LerianStudio/shared-workflows-public/blob/main/src/lint/helm-chart-standard/README.md#config-file
+
+# "<chart>:<dotted values path>" — a non-empty credential default kept in published values on purpose.
+# The two reporter entries the in-code list carried (secrets.RABBITMQ_DEFAULT_PASS,
+# rabbitmq.loadDefinition.passwordHash) were not ported: reporter's values.yaml now
+# defaults that password to "" and no longer has a passwordHash, so they waived nothing.
+credential_default_waivers: []
+
+# "<chart>:<ConfigMap data key>" — a key whose name reads as a credential but whose value is not one.
+configmap_key_waivers:
+  # Selects the secret manager the antifraud credentials are read from ("aws" or "vault");
+  # the credentials themselves never pass through the chart or env.
+  - plugin-br-bank-transfer:ANTIFRAUD_SECRETS_BACKEND
+  - plugin-br-payments:ANTIFRAUD_SECRETS_BACKEND
+  - plugin-br-pix-lerian:ANTIFRAUD_SECRETS_BACKEND
+  - plugin-br-pix-indirect-btg:ANTIFRAUD_SECRETS_BACKEND
+  - plugin-br-ted-lerian:ANTIFRAUD_SECRETS_BACKEND
+
+# "<Secret name>" — a Secret a render may reference without rendering it (provisioned out of band).
+external_secrets:
+  # otel-collector-lerian references an operator-provisioned API-key Secret; its README
+  # instructs `kubectl create secret generic otel-api-key` before install, so the chart
+  # intentionally never renders it.
+  - otel-api-key
+  # alloy-lerian references a Secret the client creates before install, from values we hand
+  # over: one Secret, one key per credential (telemetry and, when remote management is
+  # enabled, fleet). The chart only reads it via secretKeyRef and never renders it. That
+  # single command is the only manual step in the client installation.
+  - alloy-lerian
+  # reporter bundles the KEDA subchart, whose operator self-manages this TLS cert Secret at
+  # runtime via --enable-cert-rotation/--cert-secret-name. KEDA creates it; no Helm chart
+  # renders it.
+  - kedaorg-certs
+  # br-jd-courier renders no Secret by contract: every role and its migration Job read one
+  # operator-provisioned Secret, named by secrets.existingSecret or the release fullname,
+  # which the render gate's release name makes br-jd-courier.
+  - br-jd-courier
+  # lerian-consul bundles the hashicorp/consul 2.x subchart, whose feature-gate-set Job
+  # mounts the bootstrap ACL token that the server-acl-init Job creates at runtime. No Helm
+  # chart renders it.
+  - lerian-consul-consul-bootstrap-acl-token
+
+# "<chart>:<ConfigMap data key or container env name>" — a known collapse-host defect.
+# A queue of work, not an exemption: fix the chart and delete the entry.
+dangling_host_waivers:
+  # plugin-br-bank-transfer builds both hosts with printf "%s-<subchart>-primary" .Release.Name
+  # (templates/configmap.yaml, templates/migrations.yaml), so a release named after the
+  # datastore renders postgresql-postgresql-primary / valkey-valkey-primary while the subchart
+  # creates postgresql-primary / valkey-primary. Real defects, fixed in that chart's own
+  # change by resolving the name through lerian-common.dependency.fullname.
+  - plugin-br-bank-transfer:POSTGRES_HOST
+  - plugin-br-bank-transfer:REDIS_HOST

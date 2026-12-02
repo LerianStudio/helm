@@ -628,7 +628,7 @@ caradhras:
     # -- to override.
     repository: ghcr.io/lerianstudio/caradhras
     pullPolicy: Always
-    tag: "2.1.0"
+    tag: "2.6.0"
   resources:
     # -- CPU and memory limits for pods
     limits:

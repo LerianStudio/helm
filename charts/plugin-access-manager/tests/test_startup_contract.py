@@ -110,7 +110,7 @@ class StartupContract(unittest.TestCase):
                         if c['name'] == 'migrate')['image'].rsplit(':', 1)[1]
         digest = '@sha256:' + 'a' * 64
         no_key = {'secrets': {'LICENSE_KEY': ''}}
-        self.assertEqual(migrate_image({}), '2.1.0')
+        self.assertEqual(migrate_image({}), '2.6.0')
         self.assertEqual(migrate_image({**no_key, 'image': {'tag': '1.8.6'}}), '1.8.6')
         self.assertEqual(migrate_image({'image': {'tag': '2.1.0' + digest}}), '2.1.0')
         self.assertEqual(migrate_image({**no_key, **PRE_LICENSE,

@@ -27,6 +27,30 @@ This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/p
 
 ---
 
+## Caradhras 2.6.0
+
+The chart deploys Caradhras `2.6.0` by default; earlier chart versions deployed
+`2.1.0`. Caradhras `2.1.0` refuses a permission declaration that carries
+`scope.reach`, answering `422`. The product then boots, but its new permissions
+never reach the Access Manager. Products that publish `scope.reach`: PIX JD 1.8.0+,
+Bank Transfer 3.7.0+, Midaz 4.5.0+, Reporter 4.11.0+, Flowker 1.7.0+ and
+Lender 4.1.0+. Caradhras `2.2.0` and later accept it.
+
+Moving from `2.1.0` or older to `2.6.0`:
+
+1. Upgrade the Console to `3.8.0` or later first.
+2. Back up the Caradhras database. Its migrations cannot be rolled back.
+3. Run the pre-upgrade checks in the Migration column of Caradhras
+   `docs/breaking-changes.md`.
+4. Users of the `built-in` organization sign in only through an identity
+   provider: password, LDAP, email code and passkey are refused. Link a provider
+   to them before the upgrade. Machine callers on API keys or
+   `client_credentials` are unchanged.
+5. After the upgrade, restart every product that publishes its permissions. A
+   product publishes them only at boot, and a `422` is not retried.
+
+---
+
 ## Startup validation
 
 - **JWKS over HTTPS.** Outside `development`, `staging` or `local`, auth and
@@ -565,14 +589,14 @@ probe `timeoutSeconds` (see `docs/UPGRADE-8.6-to-9.2.md`).
 | `caradhras.replicaCount` | Number of replicas | `1` |
 | `caradhras.name` | Name of the caradhras component | `<release>-caradhras` |
 | `caradhras.image.repository` | Repository for the caradhras container image | `ghcr.io/lerianstudio/caradhras` |
-| `caradhras.image.tag` | Image tag used for deployment | `2.1.0` |
+| `caradhras.image.tag` | Image tag used for deployment | `2.6.0` |
 | `caradhras.service.port` | Service port | `8000` |
 | `caradhras.ingress.enabled` | Expose Caradhras itself (API and admin panel, port 8000) through an Ingress; `className`/`annotations`/`hosts`/`tls` take the same shape as `auth.ingress`. The way to reach it over https in production — see below | `false` |
 | `caradhras.autoscaling` | Autoscaling configuration | See `values.yaml` |
 | `caradhras.spread` | Per-component override of `global.scheduling.spread` (fields: enabled, hostname, zone, maxSkew). `nodeSelector` / `affinity` / `tolerations` for caradhras still come from `auth.*` | `{}` |
 | `caradhras.topologySpreadConstraints` | Raw topologySpreadConstraints; non-empty replaces the spread preset | `[]` |
 | `caradhras.migrations.image.repository` | Repository for the caradhras-migrations container image | `ghcr.io/lerianstudio/caradhras-migrations` |
-| `caradhras.migrations.image.tag` | Image tag; defaults to the server tag (`caradhras.image.tag`). `auth.initUser` needs both Caradhras tags >= 2.1.0 | `2.1.0` |
+| `caradhras.migrations.image.tag` | Image tag; defaults to the server tag (`caradhras.image.tag`). `auth.initUser` needs both Caradhras tags >= 2.1.0 | `2.6.0` |
 | `caradhras.migrations.skipRBACChain` | Render `MIGRATIONS_SKIP_RBAC_CHAIN=true` on the migrate init container and on the caradhras container: the migrate applies the schema chain and skips the `migrations-rbac` chain (Lerian product permissions/roles/groups under owner `lerian`), and the caradhras boot schema check skips the same chain. For installs whose permissions arrive only via RI manifests. Needs caradhras and caradhras-migrations images that understand the variable; `false` renders nothing | `false` |
 | `caradhras.migrations.extraEnvVars` | Extra `NAME: value` env vars for the migrate init container only, rendered as name/value pairs. Chart-owned names (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE`, `MIGRATIONS_SKIP_RBAC_CHAIN`) are refused; names must be valid env var names (`[-._a-zA-Z][-._a-zA-Z0-9]*`); not for secrets | `{}` |
 | `caradhras.ui.enabled` | Enable the Caradhras UI (SPA console) sub-resource | `false` |

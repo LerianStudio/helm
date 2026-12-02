@@ -8,7 +8,7 @@
 ## Chart Maintenance
 
 - Chart contract: [the Helm chart standard](https://github.com/LerianStudio/shared-workflows-public/blob/main/docs/helm-chart-standard.md), validated by the shared `helm-chart-standard` workflow ([`.github/workflows/helm-chart-standard.yml`](.github/workflows/helm-chart-standard.yml)); this repository's exceptions live in [`.github/configs/helm-chart-standard.yml`](.github/configs/helm-chart-standard.yml)
-- Running it locally: see the composite's [README](https://github.com/LerianStudio/shared-workflows-public/tree/main/src/lint/helm-chart-standard#development)
+- Running it locally against this repository: see [`docs/helm-chart-standard.md`](docs/helm-chart-standard.md#this-repository)
 - A chart's own render contract: `helm unittest charts/<chart>` (suites under `charts/<chart>/tests/`)
 
 CI enforces the static contract and render gate. Required production secrets are represented by dummy sample values under `.github/configs/helm-render-values/` only so charts can render in CI without publishing credentials.

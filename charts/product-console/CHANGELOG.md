@@ -1,5 +1,14 @@
 # Product-console Changelog
 
+## [4.5.8](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.8)
+
+🧰 Maintenance:
+- Added tests that pin the existing secret and Mongo configuration contract in the Helm chart, and published a Helm upgrade guide for `v4.5.7`. (#3381, @bedatty; #3363, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.7...product-console-v4.5.8)
+
+---
+
 ## [4.5.7](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.7)
 
 🧰 Maintenance:

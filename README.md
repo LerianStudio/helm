@@ -95,7 +95,7 @@ component that changed, so their tags may legitimately differ.
 
 | Chart Version | API Version | Worker Version |
 | :---: | :---: | :---: |
-| `0.9.1` | 1.8.0 | 1.8.0 |
+| `0.9.2` | 1.8.0 | 1.8.0 |
 -----------------
 
 ### BR JD Courier
@@ -110,7 +110,7 @@ The release bumps `jd-courier.image.tag`, which is the column below.
 
 | Chart Version | Br-Jd-Courier Version |
 | :---: | :---: |
-| `2.2.1` | 1.2.1 |
+| `2.2.2` | 1.2.1 |
 -----------------
 
 ### Plugin BR Pix Lerian
@@ -237,7 +237,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `1.2.0` | 1.2.0-beta.6 |
+| `1.2.1` | 1.2.0 |
 -----------------
 
 ### BR SISBAJUD

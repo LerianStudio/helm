@@ -29,9 +29,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read # the render scope reads the pull request's file list
-    # TEMPORARY: pinned to the shared-workflows-public PR branch while it is tested;
-    # moves to @tier-1 before merge.
-    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-chart-standard.yml@feature/helm-chart-standard
+    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-chart-standard.yml@tier-1
     with:
       baseline: .github/configs/helm-chart-standard-baseline.yaml
       # A change to how every chart is judged renders every chart.

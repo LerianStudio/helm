@@ -25,8 +25,7 @@ jobs:
       contents: read
       pull-requests: write # the report comment
       packages: read # private GHCR images
-    # TEMPORARY: pinned to the shared-workflows-public PR branch while it is tested.
-    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-image-refs.yml@feature/helm-image-refs-workflow
+    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-image-refs.yml@tier-1
     with:
       self_path: .github/workflows/chart-image-refs.yml
     secrets:

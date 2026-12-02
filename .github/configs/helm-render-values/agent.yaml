@@ -6,4 +6,3 @@ agent:
     AGENT_ID: "00000000-0000-0000-0000-000000000000"
   managedNamespaces:
     - midaz
-# test: put agent in scope (dropped before merge)

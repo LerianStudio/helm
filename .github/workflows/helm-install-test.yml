@@ -33,8 +33,7 @@ jobs:
       contents: read
       packages: read # private GHCR images pulled into the kind cluster
       pull-requests: read # the pull request's file list
-    # TEMPORARY: pinned to the shared-workflows-public PR branch while it is tested.
-    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-install-test.yml@feature/helm-install-test-workflow
+    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-install-test.yml@tier-1
     with:
       charts: ${{ inputs.charts }}
     secrets:

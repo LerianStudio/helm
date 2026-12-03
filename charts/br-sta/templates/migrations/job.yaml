@@ -34,10 +34,12 @@ upgrade, under Helm and ArgoCD alike.
 {{- if not $pgHost -}}
 {{- fail "\n\nERROR: br-sta: the migrations Job needs a Postgres host.\n  set: global.datastores.postgres.host (or migrations.postgres.host), or disable it with migrations.enabled=false\n" -}}
 {{- end -}}
-{{- /* Image 1.5.0 needs migration 000034: refuse an explicit migrations tag below the app minimum. */ -}}
+{{- /* The schema never lags the app: refuse an explicit migrations tag below the manager's (the AppVersion when the manager tag is not SemVer). */ -}}
 {{- $mTag := toString (.Values.migrations.image.tag | default "") -}}
-{{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $mTag) (lt ((semver $mTag).Compare (semver (include "br-sta.minImage" .))) 0) -}}
-{{- fail (printf "\n\nERROR: br-sta: migrations.image.tag %s is below %s, the first image whose schema the app needs.\n  delete migrations.image.tag, or raise it to 1.5.0 or later\n" $mTag (include "br-sta.minImage" .)) -}}
+{{- $ref := include "br-sta.managerTag" . -}}
+{{- if not (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $ref) -}}{{- $ref = .Chart.AppVersion -}}{{- end -}}
+{{- if include "br-sta.tagBelow" (dict "tag" $mTag "min" $ref) -}}
+{{- fail (printf "\n\nERROR: br-sta: migrations.image.tag %s is below the app image %s: the schema must not lag the app.\n  delete migrations.image.tag, or raise it to %s or later\n" $mTag $ref $ref) -}}
 {{- end -}}
 {{- if and .Values.migrations.useExistingSecret (not .Values.migrations.existingSecretName) -}}
 {{- fail "\n\nERROR: br-sta: migrations.existingSecretName is required when migrations.useExistingSecret is true.\n" -}}

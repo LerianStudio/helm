@@ -448,6 +448,22 @@ the preset refuses a beta).
 {{- define "br-sta.minImage" -}}1.5.0-rc.6{{- end -}}
 
 {{/*
+br-sta.minMultiTenantImage — the first image that isolates tenants: rc.6 and rc.7
+do not read MULTI_TENANT_ENABLED (they boot single-tenant), rc.8 and rc.9 refuse
+it outside development, rc.10 binds each client's database and streaming.
+*/}}
+{{- define "br-sta.minMultiTenantImage" -}}1.5.0-rc.10{{- end -}}
+
+{{/* br-sta.managerTag / br-sta.workerTag — the image tag each component runs (root context). */}}
+{{- define "br-sta.managerTag" -}}{{ .Values.manager.image.tag | default .Chart.AppVersion }}{{- end -}}
+{{- define "br-sta.workerTag" -}}{{ .Values.worker.image.tag | default .Values.manager.image.tag | default .Chart.AppVersion }}{{- end -}}
+
+{{/* br-sta.tagBelow — "true" when dict tag is SemVer and sorts below dict min; a non-SemVer tag never is. */}}
+{{- define "br-sta.tagBelow" -}}
+{{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" (toString .tag)) (lt ((semver (toString .tag)).Compare (semver .min)) 0) -}}true{{- end -}}
+{{- end -}}
+
+{{/*
 br-sta.health — the health preset (lerian-common.health) of one component, read
 with fromYaml: probes, HEALTH_PORT 8099, drain, grace, rollout strategy, HPA
 floor, PDB policy and the manager's `health` Service port. The preset refuses
@@ -685,6 +701,12 @@ STREAMING_TOPIC_AUTO_PROVISION: {{ include "lerian-common.globalValue" (dict "co
 {{- $strmOut := include "lerian-common.streaming.env" (dict "context" (dict "Values" (dict "global" (dict "streaming" (include "br-sta.streamingGlobal" . | fromYaml)))) "enabled" true "configmap" $strmCm) }}
 {{- if $userFromSecret }}{{- $strmOut = regexReplaceAll "(?m)^STREAMING_SASL_USERNAME: .*$" $strmOut "" }}{{- end }}
 {{ $strmOut }}
+{{- /* Multi-tenant without static brokers: lerian-common.streaming.env emits nothing, but the
+   tenant producer still reads these two from the pod env. */}}
+{{- if and $mtOn (not (contains "STREAMING_BROKERS:" $strmOut)) }}
+STREAMING_TLS_ENABLED: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "streaming" "field" "tlsEnabled" "nativeKey" "STREAMING_TLS_ENABLED" "default" "false") | quote }}
+STREAMING_SASL_ALLOW_PLAINTEXT: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "streaming" "field" "saslAllowPlaintext" "nativeKey" "STREAMING_SASL_ALLOW_PLAINTEXT" "default" "false") | quote }}
+{{- end }}
 # --- Inbound auth (plugin-access-manager); the app refuses a blank switch --------
 PLUGIN_AUTH_ENABLED: {{ include "br-sta.authEnabled" . | quote }}
 PLUGIN_AUTH_HOST: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "auth" "field" "host" "nativeKey" "PLUGIN_AUTH_HOST" "default" "") | quote }}
@@ -939,6 +961,15 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- fail "\n\nERROR: br-sta: SERVER_TLS_CERT_FILE and SERVER_TLS_KEY_FILE must be set together.\n  set: common.server.tlsCertFile + common.server.tlsKeyFile\n" -}}
 {{- end -}}
 {{- /* Valkey: the installation's, required in both modes; the image dials TLS unless ALLOW_INSECURE_REDIS. */ -}}
+{{- /* A 1.0.x values file that sets a retired plaintext-Valkey key (REDIS_TLS) is ignored by the image, which dials TLS. */ -}}
+{{- if ne (include "br-sta.allowInsecureRedis" .) "true" -}}
+{{- range $p := list (list "global.datastores.redis.tls" (dig "datastores" "redis" "tls" "" (.Values.global | default dict))) (list "common.datastores.redis.tls" (dig "datastores" "redis" "tls" "" (.Values.common | default dict))) (list "common.configmap.REDIS_TLS" (dig "REDIS_TLS" "" ($c.configmap | default dict))) -}}
+{{- $v := toString (index $p 1) -}}
+{{- if and $v (ne (include $isTrue $v) "true") -}}
+{{- fail (printf "\n\nERROR: br-sta: %s=%s is retired and ignored: the image dials TLS to Valkey unless ALLOW_INSECURE_REDIS is true, so a plaintext Valkey would stay unreachable while the pods report Ready.\n  set: common.security.allowInsecureRedis=true for a plaintext Valkey, or delete the key and use a TLS Valkey\n" (index $p 0) $v) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- include $req (dict "context" $ "key" "REDIS_HOST" "value" (index $data "REDIS_HOST") "why" "in both tenancy modes (the installation's Valkey; or enable the bundled valkey subchart)" "set" "global.datastores.redis.host (host:port)") -}}
 {{- $vkAuth := (.Values.valkey | default dict).auth | default dict -}}
 {{- if not (or (eq (include "br-sta.valkeyInternal" .) "true") $vkAuth.existingSecret) -}}
@@ -1034,6 +1065,11 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- /* Multi-tenant: the Tenant Manager client, and TLS on every leg outside development
    (tls_enforcement.go ValidateMultiTenantTLS). */ -}}
 {{- if $mtOn -}}
+{{- range $p := list (list "manager" (include "br-sta.managerTag" $)) (list "worker" (include "br-sta.workerTag" $)) -}}
+{{- if and (or (eq (index $p 0) "manager") $.Values.worker.enabled) (include "br-sta.tagBelow" (dict "tag" (index $p 1) "min" (include "br-sta.minMultiTenantImage" $))) -}}
+{{- fail (printf "\n\nERROR: br-sta: the %s image %s does not isolate tenants: multi-tenant mode needs %s or later.\n  set: %s.image.tag, or global.multiTenant.enabled=false\n" (index $p 0) (index $p 1) (include "br-sta.minMultiTenantImage" $) (index $p 0)) -}}
+{{- end -}}
+{{- end -}}
 {{- if not (has (lower $envName) (list "development" "staging" "production")) -}}
 {{- fail (printf "\n\nERROR: br-sta: ENV_NAME must be development, staging or production when MULTI_TENANT_ENABLED=true (got %q).\n  set: global.env.name\n" $envName) -}}
 {{- end -}}

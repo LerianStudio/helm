@@ -379,7 +379,94 @@ tests:
           tag: 1.4.2
     asserts:
       - failedTemplate:
-          errorPattern: "migrations.image.tag 1.4.2 is below 1.5.0-rc.6"
+          errorPattern: "migrations.image.tag 1.4.2 is below the app image 1.5.0"
+  - it: refuses a migrations image below the manager image
+    set:
+      manager:
+        image:
+          tag: 1.5.0
+      migrations:
+        image:
+          tag: 1.5.0-rc.8
+    asserts:
+      - failedTemplate:
+          errorPattern: "migrations.image.tag 1.5.0-rc.8 is below the app image 1.5.0"
+  - it: renders a migrations image equal to the manager image
+    set:
+      manager:
+        image:
+          tag: 1.5.0
+      migrations:
+        image:
+          tag: 1.5.0
+    template: templates/migrations/job.yaml
+    asserts:
+      - isKind:
+          of: Job
+  - it: refuses a manager image that does not isolate tenants in multi-tenant mode
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: https://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+      manager:
+        image:
+          tag: 1.5.0-rc.8
+    asserts:
+      - failedTemplate:
+          errorPattern: "manager image 1.5.0-rc.8 does not isolate tenants"
+  - it: refuses a worker image that does not isolate tenants in multi-tenant mode
+    set:
+      global:
+        multiTenant:
+          enabled: true
+          url: https://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+      worker:
+        image:
+          tag: 1.5.0-rc.7
+    asserts:
+      - failedTemplate:
+          errorPattern: "worker image 1.5.0-rc.7 does not isolate tenants"
+  - it: carries the streaming TLS switch in multi-tenant mode without static brokers
+    set:
+      global:
+        streaming:
+          brokers: null
+        multiTenant:
+          enabled: true
+          url: https://tenant-manager.example.invalid:4026
+          redisHost: valkey.example.invalid
+          redisTls: "true"
+      common:
+        secrets:
+          MULTI_TENANT_SERVICE_API_KEY: service-api-key-placeholder
+    template: templates/common/configmap.yaml
+    asserts:
+      - equal:
+          path: data.STREAMING_TLS_ENABLED
+          value: "true"
+      - equal:
+          path: data.STREAMING_SASL_ALLOW_PLAINTEXT
+          value: "false"
+  - it: refuses a retired plaintext Valkey key while the image dials TLS
+    set:
+      global:
+        datastores:
+          redis:
+            tls: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "global.datastores.redis.tls=false is retired"
   - it: refuses a beta, which compares below the first release candidate
     set:
       worker:

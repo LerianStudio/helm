@@ -1,5 +1,5 @@
 # Same render fixture as otel_allow_insecure_test.yaml, without telemetry.
-suite: brSisbajud.serveHealthPort
+suite: brSisbajud health port
 set:
   global:
     env:
@@ -36,8 +36,6 @@ set:
         generate: true
     secrets:
       LICENSE_KEY: IT_LICENSE_KEY
-    license:
-      organizationIds: global
   postgresql:
     enabled: true
     external: false
@@ -51,44 +49,11 @@ set:
   redpandaBundle:
     enabled: true
 tests:
-- it: switch off keeps the probes on http and the Service on http and execution
+- it: probes liveness and readiness on the health port
   template: templates/deployment.yaml
   documentSelector:
     path: kind
     value: Deployment
-  asserts:
-  - equal:
-      path: spec.template.spec.containers[0].livenessProbe.httpGet
-      value:
-        path: /health
-        port: http
-  - equal:
-      path: spec.template.spec.containers[0].readinessProbe.httpGet
-      value:
-        path: /readyz
-        port: http
-  - lengthEqual:
-      path: spec.template.spec.containers[0].ports
-      count: 2
-  - notContains:
-      path: spec.template.spec.containers[0].env
-      content:
-        name: HEALTH_PORT
-        value: "8099"
-- it: switch off lists http and execution on the Service
-  template: templates/service.yaml
-  asserts:
-  - lengthEqual:
-      path: spec.ports
-      count: 2
-- it: switch on probes the health port with the paths unchanged
-  template: templates/deployment.yaml
-  documentSelector:
-    path: kind
-    value: Deployment
-  set:
-    brSisbajud:
-      serveHealthPort: true
   asserts:
   - equal:
       path: spec.template.spec.containers[0].livenessProbe.httpGet
@@ -111,11 +76,8 @@ tests:
       value:
         name: HEALTH_PORT
         value: "8099"
-- it: switch on adds health to a ClusterIP Service
+- it: lists health on a ClusterIP Service
   template: templates/service.yaml
-  set:
-    brSisbajud:
-      serveHealthPort: true
   asserts:
   - contains:
       path: spec.ports
@@ -124,14 +86,84 @@ tests:
         targetPort: health
         protocol: TCP
         name: health
-- it: switch on never publishes health on a LoadBalancer Service
+- it: never publishes health on a LoadBalancer Service
   template: templates/service.yaml
   set:
     brSisbajud:
-      serveHealthPort: true
       service:
         type: LoadBalancer
   asserts:
   - lengthEqual:
       path: spec.ports
       count: 2
+- it: never points an Ingress at the health port
+  template: templates/ingress.yaml
+  set:
+    brSisbajud:
+      ingress:
+        enabled: true
+        hosts:
+        - host: sisbajud.example.test
+          paths:
+          - path: /
+  asserts:
+  - equal:
+      path: spec.rules[0].http.paths[0].backend.service.port.number
+      value: 4031
+- it: refuses an image below the first one that serves the health port
+  template: templates/deployment.yaml
+  set:
+    brSisbajud:
+      image:
+        tag: "1.4.0"
+  asserts:
+  - failedTemplate:
+      errorPattern: "image.tag 1.4.0 is below 1.5.0-beta.1.*Roll back the chart"
+- it: refuses an old image tag
+  template: templates/deployment.yaml
+  set:
+    brSisbajud:
+      image:
+        tag: "1.2.0"
+  asserts:
+  - failedTemplate:
+      errorPattern: "image.tag 1.2.0 is below 1.5.0-beta.1"
+- it: renders an image that serves the health port
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  set:
+    brSisbajud:
+      image:
+        tag: "1.5.0-rc.1"
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: ":1.5.0-rc.1$"
+- it: renders an rc.3 image
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  set:
+    brSisbajud:
+      image:
+        tag: "1.5.0-rc.3"
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: ":1.5.0-rc.3$"
+- it: renders the stable image
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  set:
+    brSisbajud:
+      image:
+        tag: "1.5.0"
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: ":1.5.0$"

@@ -47,10 +47,6 @@
       "type": "object",
       "additionalProperties": true
     },
-    "topics": {
-      "type": "object",
-      "additionalProperties": true
-    },
     "lerian-common-helm": {
       "type": "object",
       "additionalProperties": true

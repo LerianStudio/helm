@@ -4,7 +4,7 @@
 > com o br-sta, standalone, produção). Para quem opera a instalação do chart.
 
 > **Desatualizado: este runbook descreve o monólito br-sisbajud (app 1.2.x).** O chart
-> agora implanta a Sisbajud Mensageria (br-sfn `services/sisbajud`, app 1.1.0):
+> agora implanta a Sisbajud Mensageria (a imagem br-sisbajud, app 1.5.0):
 > API principal na 4031, API de execução num listener TLS na 4032, streaming
 > obrigatório, verificação de JWT obrigatória (`brSisbajud.auth`), licença em
 > todo ambiente e o consumer do br-sta no próprio cluster `sta.stream`. O
@@ -17,9 +17,9 @@
 
 | Campo | Valor |
 |---|---|
-| Produto / Chart | `br-sisbajud-helm` **1.4.3** / app **1.1.0** |
-| Componentes | um binário Go (API HTTP principal `:4031`, API de execução `:4032` e workers de background), Job de migrations, Job de tópicos (desligado por default) |
-| Imagens | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations`, `br-sisbajud-topics` (todas públicas no GHCR) |
+| Produto / Chart | `br-sisbajud-helm` **1.6.0** / app **1.5.0** |
+| Componentes | um binário Go (API HTTP principal `:4031`, API de execução `:4032` e workers de background), Job de migrations |
+| Imagens | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations` (ambas públicas no GHCR) |
 | Guia de upgrade | vindo do chart 1.1.x: [`UPGRADE-1.2.md`](UPGRADE-1.2.md) |
 | Última revisão deste runbook | 2026-10-05, contra chart 1.2.0 / app 1.2.0 |
 | Contato de escalação | `@LerianStudio/G_Github_Devops` (ver `.github/CODEOWNERS`) |
@@ -34,7 +34,7 @@
 |---|---|---|---|
 | **Dev bundle (quickstart)** | `values-dev.yaml` | a app, mais PostgreSQL, Valkey, SeaweedFS (S3), OpenBao (Vault Transit, modo dev) e Redpanda embutidos; `ENVIRONMENT_NAME=development`; auth de entrada, consumer/cliente de transfers do br-sta e multi-tenancy desligados | Avaliação, desenvolvimento local, teste do chart |
 | **br-sisbajud + br-sta juntos** | `values-dev.yaml` + `values-dev-with-br-sta.yaml` | a app com PostgreSQL, Valkey e OpenBao próprios, reaproveitando o SeaweedFS e o Redpanda de um dev bundle do br-sta no mesmo namespace; cliente de transfers do br-sta ligado; o consumer do br-sta fica desligado (exige SASL, que o Redpanda do dev bundle do br-sta não oferece) | Dev integrado do fluxo STA (arquivos de retorno) |
-| **Produção / infra externa** | seu arquivo, a partir do `values-template.yaml` | a app + Job de migrations (o Job de tópicos é desligado por default); toda dependência externa | Tiers reais. Ambiente default `production` (fail-closed) |
+| **Produção / infra externa** | seu arquivo, a partir do `values-template.yaml` | a app + Job de migrations; toda dependência externa | Tiers reais. Ambiente default `production` (fail-closed) |
 
 Só com os defaults o chart não renderiza: o ambiente default é `production`, então o
 chart falha de propósito até as conexões externas e os secrets estarem setados (seção 5).
@@ -45,14 +45,14 @@ chart falha de propósito até as conexões externas e os secrets estarem setado
 
 | Dependência | Quando é necessária | Como o chart recebe |
 |---|---|---|
-| PostgreSQL | Sempre (single-tenant: o host é obrigatório) | `global.datastores.postgres` + `brSisbajud.secrets.POSTGRES_PASSWORD` |
+| PostgreSQL | Sempre (o host é obrigatório, também com multi-tenancy) | `global.datastores.postgres` + `brSisbajud.secrets.POSTGRES_PASSWORD` |
 | Valkey / Redis | Sempre (rate limit, idempotência, locks de processamento) | `global.datastores.redis` (`host:porta`) + `brSisbajud.secrets.REDIS_PASSWORD` |
 | Kafka / Redpanda | Sempre (streaming obrigatório: o producer lib-streaming): brokers obrigatórios; TLS em produção | `global.streaming` + `brSisbajud.secrets.STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT` |
-| HashiCorp Vault Transit **ou** AWS KMS | Sempre (criptografia envelope dos dados de bloqueio judicial) | `global.kms` + `brSisbajud.secrets.VAULT_APPROLE_SECRET_ID` (ou `VAULT_TOKEN`); com AWS KMS: `awsRegion` + `awsKeyMode` (`managed`\|`provided`) e, em `provided`, `awsKeyArn` (em `brSisbajud.kms` ou `global.kms`) |
+| HashiCorp Vault Transit **ou** AWS KMS | Sempre (criptografia envelope dos dados de bloqueio judicial) | `global.kms` + `brSisbajud.secrets.VAULT_APPROLE_SECRET_ID` (ou `VAULT_TOKEN`); com AWS KMS: `awsRegion` + `awsKeyMode` (`managed`\|`provided`), em `managed` `awsKeyRoleArn` e, em `provided`, `awsKeyArn` (em `brSisbajud.kms` ou `global.kms`) |
 | Object storage S3 | Sempre (artefatos criptografados + o bucket de transfer do br-sta) | `global.objectStorage.sisbajud` / `.sta` + `SEAWEEDFS_ACCESS_KEY` / `SEAWEEDFS_SECRET_KEY` |
 | br-sta | Entrada de remessas (fatos em `lerian.streaming.br-sta`) e envio de arquivos de retorno (`POST /v1/transfers`) | `brSisbajud.sta.*`, `global.objectStorage.sta` (o mesmo bloco que o br-sta lê) |
 | plugin-access-manager | Validação JWT de entrada, bearer m2m do STA, declaração de permissões | `global.auth`, `brSisbajud.identity` |
-| Gateway de licença Lerian | Sempre, em todo ambiente (`LICENSE_KEY`, app 1.1.0); o pod precisa de egress até ele | `brSisbajud.secrets.LICENSE_KEY`, `brSisbajud.license.organizationIds` (`global`) |
+| Gateway de licença Lerian | Sempre, em todo ambiente (`LICENSE_KEY`, app 1.5.0); o pod precisa de egress até ele | `brSisbajud.secrets.LICENSE_KEY` |
 | Tenant manager | Só com multi-tenancy | `global.multiTenant` + `MULTI_TENANT_SERVICE_API_KEY` |
 
 A Mensageria não chama o ledger Midaz: o plugin-br-sisbajud executa as ordens nele. Cadastre as instituições pela API admin (`POST /v1/institutions`) antes de as ordens poderem executar.
@@ -76,14 +76,14 @@ helm install br-sisbajud charts/br-sisbajud -n sisb-dev \
   --set-json 'brSisbajud.secretRefs={"LICENSE_KEY":{"name":"br-sisbajud-license","key":"LICENSE_KEY"}}'
 ```
 
-A licença é obrigatória aqui também. A app 1.1.0 exige a licença em todo ambiente,
+A licença é obrigatória aqui também. A app 1.5.0 exige a licença em todo ambiente,
 `development` incluído (sem bypass de dev). O `values-dev.yaml` não traz chave: sem o `secretRefs`
 acima, o render falha e diz qual chave falta.
 
 As imagens são públicas, então não é preciso pull secret (o `imagePullSecrets` de topo
 é só para um mirror/registry privado). Com as
 dependências embutidas, o pod da app roda initContainers idempotentes (migrations e
-mount do Transit; espera do broker e tópicos só com `topics.enabled`) antes de subir,
+mount do Transit) antes de subir,
 então nunca sobe sem schema ou Transit montado.
 
 Esperado com o release no ar:
@@ -127,8 +127,8 @@ Esperado: pods do br-sisbajud Ready sem restarts, e estes Jobs Complete:
 |---|---|
 | `br-sisbajud-*`, `br-sisbajud-postgresql-0`, `br-sisbajud-valkey-primary-0`, `br-sisbajud-openbao-0` | `br-sisbajud-migrations`, `br-sisbajud-openbao-transit` |
 
-Os tópicos `lerian.streaming.br-sisbajud` e `.dlq` são criados no Redpanda
-do br-sta, ao lado de `lerian.streaming.br-sta`.
+O próprio serviço cria os tópicos `lerian.streaming.br-sisbajud` e `.dlq` no
+broker, ao lado de `lerian.streaming.br-sta` quando compartilham o broker.
 
 Upgrades: um segundo `helm upgrade` com os mesmos values não muda a generation de nenhum
 Deployment/StatefulSet nem recria pods (as senhas dev estão fixas no `values-dev.yaml`,
@@ -150,10 +150,10 @@ O br-sisbajud roda sem o br-sta. As duas pernas do STA são toggles independente
 
 | Value | Chave de env | Default | O que faz quando `true` |
 |---|---|---|---|
-| `brSisbajud.sta.consumerEnabled` | `STA_CONSUMER_ENABLED` | `false` | Assina os fatos de negócio do br-sta (`lerian.streaming.br-sta`) e recebe as remessas que o br-sta anuncia (precisa dos brokers de `sta.stream`, de SASL (`saslMechanism`, `saslUsername` + `STA_STREAM_SASL_PASSWORD`), de TLS + `STA_STREAM_TLS_CA_CERT` ou do opt-in de texto claro fora de produção, e de `sta.expectedTenantSt`) |
+| `brSisbajud.sta.consumerEnabled` | `STA_CONSUMER_ENABLED` | `false` | Assina os fatos de negócio do br-sta (`lerian.streaming.br-sta`) e recebe as remessas que o br-sta anuncia (precisa dos brokers de `sta.stream`, de SASL (`saslMechanism`, `saslUsername` + `STA_STREAM_SASL_PASSWORD`), de TLS + `STA_STREAM_TLS_CA_CERT` ou do opt-in de texto claro fora de produção) |
 | `brSisbajud.sta.transfersEnabled` | `STA_TRANSFERS_ENABLED` | `false` | Submete os arquivos de retorno gerados ao br-sta (`POST /v1/transfers`), emitindo um bearer m2m a partir do `PLUGIN_AUTH_HOST` (precisa de `sta.transfersBaseUrl`, `sta.clientId` + `STA_CLIENT_SECRET`) |
 
-Com os dois desligados, a app não recebe remessas: a app 1.1.0 só as recebe pelos fatos
+Com os dois desligados, a app não recebe remessas: a app 1.5.0 só as recebe pelos fatos
 de negócio do br-sta (`sta.consumerEnabled`).
 
 **Arquivos de retorno sem br-sta.** Os crons de retorno (`workers.returnFile`,
@@ -171,14 +171,13 @@ boot quando os transfers estão ligados mas o caminho de submissão não pôde s
 externa):
 
 - O pod da app fica `1/1 Running` sem restarts.
-- O log de boot traz `Organization global has a valid license` e
-  `license validation enabled`.
+- O log de boot traz `license accepted`.
 - O `/readyz` fica `healthy`, com `kms`, `postgres`, `redis`, `seaweedfs` e `streaming`
   `up`.
-- Os tópicos `lerian.streaming.br-sisbajud` e `.dlq` existem no broker.
+- Os tópicos `lerian.streaming.br-sisbajud` e `.dlq` existem no broker (o serviço os cria no boot).
 - As conexões efetivas são as com TLS: PostgreSQL `sslmode=require`, Valkey e Kafka com
   TLS (SASL quando configurado), Vault Transit ou AWS KMS como KMS, origem CORS
-  explícita, `ORGANIZATION_IDS=global`.
+  explícita.
 - Com o br-sta ligado: `sta_bucket_parity` e `sta_consumer` `up`, e o consumer group
   `br-sisbajud-sta-intake-v1` fica `Stable` em `lerian.streaming.br-sta`.
 - Limitação conhecida: enviar transfers br-sisbajud -> br-sta exige o
@@ -190,7 +189,7 @@ externa):
    ou preencha `brSisbajud.secrets` com placeholders `<path:...>`.
 3. Pull secret: opcional. As imagens são públicas no GHCR e o default do chart é
    `imagePullSecrets: []`. Só para um mirror/registry privado, crie o Secret e defina a
-   lista raiz, usada pelos pods da app, de migrations, tópicos e buckets:
+   lista raiz, usada pelos pods da app, de migrations e buckets:
 
    ```bash
    kubectl -n <namespace> create secret docker-registry <seu-secret> \
@@ -208,7 +207,7 @@ externa):
    ```
 
    Instale uma versão publicada do registry, nunca um checkout de branch. Contra infra
-   externa os Jobs de migrations e tópicos são hooks Helm `pre-install/pre-upgrade` +
+   externa o Job de migrations é um hook Helm `pre-install/pre-upgrade` +
    PreSync do ArgoCD, então a app nunca sobe sem schema.
 5. Cadastre as instituições pela API admin (`POST /v1/institutions`).
 
@@ -241,8 +240,7 @@ global:
 | `global.streaming` | `STREAMING_*` | Só o producer lib-streaming; os fatos do br-sta chegam por `brSisbajud.sta.stream` |
 | `global.auth` | `PLUGIN_AUTH_ENABLED`, `PLUGIN_AUTH_HOST` | O cliente de transfers do STA emite o bearer m2m a partir deste host mesmo com auth desligado |
 
-Ligação com o br-sta (valores agrupados em `brSisbajud.sta`): `consumerEnabled`,
-`expectedTenantSt` (= `DEFAULT_TENANT_ID` do br-sta em single-tenant), `transfersEnabled`,
+Ligação com o br-sta (valores agrupados em `brSisbajud.sta`): `consumerEnabled`, `transfersEnabled`,
 `transfersBaseUrl` (URL do manager do br-sta), `clientId` (+ `STA_CLIENT_SECRET` no Secret).
 
 ---
@@ -251,27 +249,26 @@ Ligação com o br-sta (valores agrupados em `brSisbajud.sta`): `consumerEnabled
 
 | Tema | O que saber | Antes de habilitar / como confirmar |
 |---|---|---|
-| Render fail-fast | Espelha a validação de boot da app: `STA_INBOUND_BUCKET` sempre; host de Postgres/Redis em single-tenant; provider do KMS + credenciais; brokers/SASL/TLS do streaming; `LICENSE_KEY` em todo ambiente; senha do Postgres em ambiente tipo produção; credenciais do cliente de transfers do STA / auth de entrada / publisher de declaração; URL/Redis/API key do multi-tenant; `ORGANIZATION_IDS` obrigatório e `global` | Leia o erro do render: ele diz exatamente o valor |
+| Render fail-fast | Espelha a validação de boot da app: `STA_INBOUND_BUCKET` sempre; host de Postgres/Redis; provider do KMS + credenciais; brokers/SASL/TLS do streaming; `LICENSE_KEY` em todo ambiente; senha do Postgres em ambiente tipo produção; credenciais do cliente de transfers do STA / auth de entrada / publisher de declaração; URL/Redis/API key do multi-tenant | Leia o erro do render: ele diz exatamente o valor |
 | Guarda dos bundles dev-only | `openbao` (modo dev, chaves em memória) e `redpandaBundle` são recusados fora de `local`/`development`/`develop`/`dev`/`test`/`e2e` (staging também é recusado). Independe dos relaxamentos da própria app, que `staging` continua tendo | `helm template ... --set global.env.name=production` com o dev bundle falha citando os dois |
 | OpenBao modo dev | Reiniciar o pod do OpenBao perde todas as chaves Transit: linhas criptografadas antes ficam ilegíveis | Só dev/avaliação; resete o banco junto |
 | Cliente de transfers do STA | Precisa de um plugin-access-manager acessível para emitir o bearer m2m | Sem ele, o envio de arquivo de retorno ao br-sta falha |
 | Fatos do br-sta de transfers desconhecidos | Comportamento conhecido da app: um fato em `lerian.streaming.br-sta` de um transfer que o br-sisbajud não criou é reprocessado (segurando a partição) até esgotar o orçamento de tentativas e depois estacionado na DLQ (`transfer_not_found_after_retry`) | Acompanhe `sta_consumer` no `/readyz` (`consumer_not_polling`) |
-| Trava de imagem com AWS KMS | Imagens anteriores a `1.1.0-beta.13` ignoram `KMS_AWS_KEY_MODE`/`KMS_AWS_KEY_ARN` e criam a própria chave KMS; com `KMS_PROVIDER=aws` o render recusa essas tags. Só a forma canônica `vX.Y.Z[-(alpha\|beta\|rc).N]` (sem zeros à esquerda, sem `@`) é comparada com o mínimo | Qualquer outra tag (digest `@`, sufixo de arquitetura, `+build`, não-SemVer) exige `brSisbajud.kms.allowUnverifiableImageTag: true` (não é lido de `global.kms`); com a flag, uma tag não canônica passa sem checagem de versão. Uma tag canônica abaixo de `1.1.0-beta.13` falha mesmo com a flag |
-| Imagens | Imagens da app, migrations e tópicos são públicas no GHCR | Pull secret (`imagePullSecrets`) só para um mirror/registry privado |
+| Imagens | Imagens da app e de migrations são públicas no GHCR | Pull secret (`imagePullSecrets`) só para um mirror/registry privado |
 
 ### Licença
 
-| Tema | Comportamento (app `1.1.0`) |
+| Tema | Comportamento (app `1.5.0`) |
 |---|---|
-| Todo ambiente | Na app 1.1.0 a licença é obrigatória em todo `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` incluídos: sem bypass de dev, sem modo sem licença. O boot falha fechado quando `LICENSE_KEY` está vazio ou `ORGANIZATION_IDS` está vazio ou diferente de `global`. Só um build local com `-tags licensetest` roda sem licença; a imagem publicada nunca |
-| No startup | Uma licença válida sobe, e uma licença em carência também, incluindo a carência de indisponibilidade quando o gateway não consegue responder. Uma recusa 4xx do gateway aborta o boot |
-| Uma chave por produto | Uma chave licencia um único produto. Chave emitida para outro produto é recusada com `Exiting: LCS-0012: refused by the gateway (LCS-1005)`; chave desconhecida ou adulterada, com `(LCS-1002)` |
+| Todo ambiente | Na app 1.5.0 a licença é obrigatória em todo `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` incluídos: sem bypass de dev, sem modo sem licença. O boot é recusado quando nem `LICENSE_KEY` nem `LICENSE_FILE_PATH` está setado. Só um build local com `-tags licensetest` roda sem licença; a imagem publicada nunca |
+| No startup | A app só serve com um arquivo de licença assinado pelo gateway, mantido em memória. Enquanto o gateway não responde (erro de rede, 5xx ou 429) o processo fica vivo e não pronto e tenta de novo, esperando até 60 s entre tentativas. Uma recusa real do gateway (4xx) encerra o processo |
+| Uma chave por produto | Uma chave licencia um único produto. Chave emitida para outro produto, desconhecida ou adulterada é recusada pelo gateway e o processo sai |
 | Na recusa | O processo sai e o pod entra em `CrashLoopBackOff`. Num rolling update o pod que já está rodando continua servindo: o rollout trava, mas nada cai |
-| Gateway | `https://license.lerian.io`, `POST /licenses/validate`. O egress até ele é obrigatório e a URL não é configurável. Chaves emitidas para staging foram validadas neste gateway de produção. O SDK de licença da app 1.1.0 ainda troca para um gateway de desenvolvimento quando o env do pod traz `IS_DEVELOPMENT=true` fora de produção; desde o chart 1.4.3 o chart descarta essa chave do ConfigMap e do Secret que ele gera (`brSisbajud.configmap`, `brSisbajud.secrets`), mas ela ainda chega ao pod por `brSisbajud.extraEnvVars`, por `brSisbajud.secretRefs.IS_DEVELOPMENT` ou pelo Secret do operador em `useExistingSecret`, que o `envFrom` carrega sem filtro |
-| Refresh e carência | A chave é revalidada a cada 6 h. Quando o gateway não responde (erro de rede ou 5xx) depois de ter confirmado a chave uma vez, o processo segue servindo em janelas de carência decrescentes (2 d, 1 d, 12 h, 6 h, no máximo 3 d 18 h) e depois sai. Um processo que nunca foi confirmado ganha só 6 h. Uma recusa 4xx encerra a carência na hora. As janelas vivem em memória: um pod reiniciado durante uma queda começa sem confirmação |
-| Offline | Não há modo de licença offline nesta versão da app |
-| Gate de render | Todo ambiente falha o render sem `LICENSE_KEY` (valor no Secret, `secretRefs`, `extraEnvVars` ou `useExistingSecret`). `ORGANIZATION_IDS` precisa ser `global` |
-| Como confirmar | Não há check de licença no `/readyz`: procure no log de boot as linhas `Organization global has a valid license` e `license validation enabled` |
+| Gateway | `https://license.lerian.io`, `POST /licenses/validate`. O egress até ele é obrigatório com `LICENSE_KEY` e a URL não é configurável. Chaves emitidas para staging foram validadas neste gateway de produção |
+| Refresh e carência | O arquivo é renovado a cada 6 h (cerca de 1 h após uma tentativa que falhou). Uma renovação que falha mantém o arquivo em mãos e o processo segue servindo até a expiração desse arquivo (no máximo 30 dias), e depois sai. Um processo que nunca teve um arquivo nunca serve. Só uma revogação assinada (licença suspensa ou banida) o para antes. O arquivo vive em memória: um pod reiniciado durante uma queda espera, não pronto, até o gateway responder |
+| Offline | `LICENSE_FILE_PATH` aponta para um arquivo de licença assinado que a Lerian emite; a app o verifica localmente, sem chamar o gateway, e ele vale mais que `LICENSE_KEY`. Monte o Secret como diretório, sem `subPath`. O chart modela só `LICENSE_KEY` (o gate de render a exige), então um arquivo offline pede seu próprio mount e `extraEnvVars` |
+| Gate de render | Todo ambiente falha o render sem `LICENSE_KEY` (valor no Secret, `secretRefs`, `extraEnvVars` ou `useExistingSecret`). |
+| Como confirmar | Não há check de licença no `/readyz`: procure no log de boot a linha `license accepted`, que traz o modo (`connected` ou `license_file`) e `license_file_stops_at` |
 
 ---
 
@@ -280,16 +277,17 @@ Ligação com o br-sta (valores agrupados em `brSisbajud.sta`): `consumerEnabled
 ```bash
 kubectl -n <ns> get pods
 kubectl -n <ns> get jobs
-kubectl -n <ns> port-forward svc/br-sisbajud 14029:4031
-curl -s localhost:14029/readyz     # path do readiness probe
-curl -s localhost:14029/health     # path do liveness probe
+kubectl -n <ns> port-forward svc/br-sisbajud 14029:4031 18099:8099
+curl -s localhost:18099/readyz     # path do readiness probe (porta de saúde)
+curl -s localhost:18099/health     # path do liveness probe (porta de saúde)
+curl -s localhost:14029/health     # porta principal
 ```
 
 | Checagem | Comando/URL | Esperado | Se não bater, verifique primeiro |
 |---|---|---|---|
 | Pods | `kubectl get pods` | app `1/1 Running`, 0 restarts | `CrashLoopBackOff`: o log diz a dependência que falta |
-| Jobs | `kubectl get jobs` | Dev bundle: `migrations`, `openbao-transit`, `seaweedfs-buckets` `Complete` (até o TTL de 600 s). Infra externa: Helm e ArgoCD apagam os Jobs de hook de migrations/tópicos quando terminam com sucesso, então nenhum Job restante significa sucesso | Um Job `Failed` (mantido para os logs): host/senha do Postgres; acesso ao broker para os tópicos |
-| Readiness | `GET /readyz` | `healthy`; `postgres`, `redis`, `kms`, `seaweedfs`, `streaming` `up`; com o br-sta ligado: `sta_bucket_parity` `up` e `sta_consumer` `up` | `sta_bucket_parity` continua `up` com um motivo (`unreachable`, `endpoint_mismatch`, `bucket_mismatch`): o store sta está inacessível ou o bucket/endpoint difere dos do br-sta |
+| Jobs | `kubectl get jobs` | Dev bundle: `migrations`, `openbao-transit`, `seaweedfs-buckets` `Complete` (até o TTL de 600 s). Infra externa: Helm e ArgoCD apagam o Job de hook de migrations quando termina com sucesso, então nenhum Job restante significa sucesso | Um Job `Failed` (mantido para os logs): host/senha do Postgres |
+| Readiness | `GET /readyz` na porta de saúde (`8099`) | `healthy`; `postgres`, `redis`, `kms`, `seaweedfs`, `streaming` `up`; com o br-sta ligado: `sta_bucket_parity` `up` e `sta_consumer` `up` | `sta_bucket_parity` continua `up` com um motivo (`unreachable`, `endpoint_mismatch`, `bucket_mismatch`): o store sta está inacessível ou o bucket/endpoint difere dos do br-sta |
 | Integração com br-sta | crie um transfer no br-sta (ver o runbook do br-sta): o mock STA leva a `Accepted` e o br-sta publica um fato em `lerian.streaming.br-sta` | O fato chega ao consumer STA do br-sisbajud (grupo `br-sisbajud-sta-intake-v1`) | Um fato de transfer que o br-sisbajud não criou é reprocessado (seção 5) |
 | Limitação conhecida | br-sisbajud → br-sta `POST /v1/transfers` exige o plugin-access-manager (o bearer m2m) e instituições/ordens cadastradas; sem ele o envio de transfers falha | — | Aponte `global.auth.host` para um plugin-access-manager real |
 
@@ -302,9 +300,8 @@ curl -s localhost:14029/health     # path do liveness probe
 | Valkey e a app reiniciam a cada `helm upgrade` | O subchart do Valkey regenera uma senha deixada vazia | O `values-dev.yaml` fixa senhas dev públicas para PostgreSQL e Valkey; fixe as suas em outros arquivos de dev |
 | Postgres `password authentication failed` depois de mudar as senhas dev | O volume de dados guarda a senha com que foi inicializado | `helm uninstall`, apague os PVCs, reinstale |
 | `sta_consumer` `consumer_not_polling`, log `STA inbound event requeued: transfer_not_found` e depois `partition halted (head-of-line blocked)` | Comportamento conhecido da app: um fato do br-sta que referencia um transfer desconhecido pelo br-sisbajud é reprocessado (segurando a partição) até esgotar o orçamento de tentativas e depois estacionado na DLQ (`transfer_not_found_after_retry`) | Monitore `sta_consumer`; em dev, não crie transfers no br-sta por fora do br-sisbajud num tópico compartilhado |
-| Job de tópicos falha com TLS ligado | A imagem de tópicos precisa da CA do broker como arquivo quando `STREAMING_TLS_ENABLED=true`, mesmo para broker com CA pública | Sete `brSisbajud.secrets.STREAMING_TLS_CA_CERT`, ou provisione os tópicos por fora e use `topics.enabled=false` |
 | Render falha citando `STA_INBOUND_BUCKET` | Sem default por política | `global.objectStorage.sta.bucket` = bucket de transfer do br-sta |
-| Boot recusado (qualquer ambiente), erros de licença | `LICENSE_KEY` ausente, chave de outro produto (`LCS-1005`) ou chave desconhecida (`LCS-1002`), ou sem egress até o gateway de licença (não há modo de licença offline nesta versão da app) | Sete a chave deste produto e libere o egress (seção 5, Licença) |
+| Boot recusado (qualquer ambiente), erros de licença | Nem `LICENSE_KEY` nem `LICENSE_FILE_PATH` setado, chave de outro produto ou desconhecida (o gateway a recusa), ou sem egress até o gateway de licença (sem resposta do gateway o pod fica não pronto) | Sete a chave deste produto e libere o egress (seção 5, Licença) |
 | Chamadas do browser bloqueadas mesmo com origens CORS setadas | O middleware de CORS do lib-commons lê `ACCESS_CONTROL_ALLOW_ORIGIN` | Use `brSisbajud.cors.allowedOrigins` (o chart mapeia); wildcard exige o opt-in explícito |
 
 ---

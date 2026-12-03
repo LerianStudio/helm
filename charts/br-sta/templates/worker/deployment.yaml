@@ -1,9 +1,10 @@
 {{- if .Values.worker.enabled -}}
 {{- $w := .Values.worker -}}
+{{- $h := include "br-sta.health" (dict "root" . "component" "worker") | fromYaml -}}
 {{- $fullname := include "br-sta.componentFullname" (dict "root" . "component" "worker") -}}
 {{- $shared := include "br-sta.fullname" . -}}
 {{- $pullSecrets := $w.imagePullSecrets | default .Values.imagePullSecrets -}}
-{{- $tag := $w.image.tag | default .Values.manager.image.tag | default .Chart.AppVersion -}}
+{{- $tag := include "br-sta.workerTag" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -17,11 +18,11 @@ metadata:
   {{- end }}
 spec:
   revisionHistoryLimit: {{ $w.revisionHistoryLimit | default 10 }}
-  # Background jobs without leader election for every loop: exactly ONE replica,
-  # and Recreate so an upgrade never runs two workers side by side.
-  replicas: 1
+  # A singleton (health.singleton): one replica and Recreate, so an upgrade never
+  # runs two workers side by side.
+  replicas: {{ $h.replicas }}
   strategy:
-    type: Recreate
+    {{- toYaml $h.strategy | nindent 4 }}
   selector:
     matchLabels:
       {{- include "br-sta.selectorLabels" (dict "root" . "component" "worker") | nindent 6 }}
@@ -47,8 +48,8 @@ spec:
       {{- end }}
       serviceAccountName: {{ include "br-sta.serviceAccountName" . }}
       automountServiceAccountToken: false
-      # SIGTERM drains the outbox publisher and the consumers (the regulatory-trail guarantee).
-      terminationGracePeriodSeconds: {{ $w.terminationGracePeriodSeconds | default 60 }}
+      # SIGTERM drains the scheduler and the transfer loops; the preset sizes the grace.
+      terminationGracePeriodSeconds: {{ $h.terminationGracePeriodSeconds }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       initContainers:
@@ -82,46 +83,34 @@ spec:
           {{- $skip := list }}
           {{- range ($env | fromYamlArray) }}{{- if .name }}{{- $skip = append $skip .name }}{{- end }}{{- end }}
           {{- $podEnv := include "br-sta.podEnvList" (dict "root" . "component" "worker" "skip" $skip) | fromYamlArray }}
-          {{- if or $env $podEnv }}
           env:
+            {{- toYaml $h.env | nindent 12 }}
             {{- with $env }}
             {{- . | nindent 12 }}
             {{- end }}
             {{- with $podEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- end }}
           ports:
             - name: http
               containerPort: {{ $w.port | default 4029 }}
               protocol: TCP
+            {{- toYaml $h.ports | nindent 12 }}
+          startupProbe:
+            {{- toYaml $h.startupProbe | nindent 12 }}
           livenessProbe:
-            httpGet:
-              path: {{ $w.livenessProbe.path | default "/health" }}
-              port: http
-            initialDelaySeconds: {{ $w.livenessProbe.initialDelaySeconds | default 30 }}
-            periodSeconds: {{ $w.livenessProbe.periodSeconds | default 20 }}
-            timeoutSeconds: {{ $w.livenessProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ $w.livenessProbe.successThreshold | default 1 }}
-            failureThreshold: {{ $w.livenessProbe.failureThreshold | default 3 }}
+            {{- toYaml $h.livenessProbe | nindent 12 }}
           readinessProbe:
-            httpGet:
-              path: {{ $w.readinessProbe.path | default "/readyz" }}
-              port: http
-            initialDelaySeconds: {{ $w.readinessProbe.initialDelaySeconds | default 5 }}
-            periodSeconds: {{ $w.readinessProbe.periodSeconds | default 10 }}
-            timeoutSeconds: {{ $w.readinessProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ $w.readinessProbe.successThreshold | default 1 }}
-            failureThreshold: {{ $w.readinessProbe.failureThreshold | default 3 }}
-          {{- with $w.extraVolumeMounts }}
+            {{- toYaml $h.readinessProbe | nindent 12 }}
+          {{- with include "br-sta.podVolumeMounts" (dict "root" . "component" "worker") }}
           volumeMounts:
-            {{- toYaml . | nindent 12 }}
+            {{- . | nindent 12 }}
           {{- end }}
           resources:
             {{- toYaml $w.resources | nindent 12 }}
-      {{- with $w.extraVolumes }}
+      {{- with include "br-sta.podVolumes" (dict "root" . "component" "worker") }}
       volumes:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       {{- if or $w.nodeSelector $w.affinity $w.tolerations }}
       {{- include "lerian-common.scheduling" $w | nindent 6 }}

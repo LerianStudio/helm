@@ -1,8 +1,7 @@
-# The image refuses to boot in every environment without a license the Lerian
-# gateway accepts, so the render values' sample key and organization ID give way
-# to the CI license placeholder (README) and the single-tenant "global".
+# Single-tenant install of charts/br-sta. The image refuses to boot in every
+# environment without a license the Lerian gateway accepts, so the render values'
+# sample key gives way to the CI license placeholder (README).
+# The multi-tenant variant is br-sta.multi-tenant.yaml.
 common:
   secrets:
     LICENSE_KEY: "IT_LICENSE_KEY"
-  license:
-    organizationIds: "global"

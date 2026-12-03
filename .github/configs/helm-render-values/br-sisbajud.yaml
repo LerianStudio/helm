@@ -4,8 +4,8 @@
 # OpenBao (dev mode) and Redpanda. The render gate then checks every secretKeyRef
 # the chart points at the subchart Secrets, the release-name collapse, the derived
 # endpoints (POSTGRES_HOST, REDIS_HOST, SEAWEEDFS_S3_ENDPOINT, VAULT_ADDR,
-# STREAMING_BROKERS) and the bootstrap Jobs (buckets, Transit, migrations and
-# topics as bundle-aware hooks). OpenBao/Redpanda are refused in a production-like
+# STREAMING_BROKERS) and the bootstrap Jobs (buckets, Transit and migrations as
+# bundle-aware hooks). OpenBao/Redpanda are refused in a production-like
 # environment, so this fixture runs in development. The OpenBao dev root token is
 # generated at render (no reusable credential in this file).
 global:
@@ -44,8 +44,6 @@ brSisbajud:
   # secret yet, so the placeholder only satisfies the render.
   secrets:
     LICENSE_KEY: "IT_LICENSE_KEY"
-  license:
-    organizationIds: "global"
 
 postgresql:
   enabled: true

@@ -26,7 +26,7 @@ spec:
       protocol: TCP
       name: execution
     {{- end }}
-    {{- if and .Values.brSisbajud.serveHealthPort (eq (.Values.brSisbajud.service.type | default "ClusterIP") "ClusterIP") }}
+    {{- if eq (.Values.brSisbajud.service.type | default "ClusterIP") "ClusterIP" }}
     - port: 8099
       targetPort: health
       protocol: TCP

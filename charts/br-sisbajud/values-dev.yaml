@@ -76,9 +76,6 @@ brSisbajud:
   execution:
     tls:
       generate: true
-  # GLOBAL license mode: the only value the app accepts.
-  license:
-    organizationIds: "global"
   # No LICENSE_KEY here: the app requires one in every environment. Create a
   # Secret from a file and point brSisbajud.secretRefs.LICENSE_KEY at it
   # (or set brSisbajud.secrets.LICENSE_KEY at install time). Never commit a real key.
@@ -107,6 +104,3 @@ openbao:
   # upgrades); nothing reusable is committed here.
 redpandaBundle:
   enabled: true
-
-topics:
-  replicationFactor: 1

@@ -6,6 +6,19 @@ Expand the name of the chart.
 {{- end }}
 
 {{/*
+br-sisbajud.imageGuard — fails the render when the app image is below 1.5.0-beta.1, the first image
+that serves HEALTH_PORT (commons/health), which the probes always target. The minimum is fixed there
+and never moves with appVersion. Non-semver tags (digests, branch builds) pass.
+*/}}
+{{- define "br-sisbajud.imageGuard" -}}
+{{- $tag := toString (.Values.brSisbajud.image.tag | default .Chart.AppVersion) -}}
+{{- $min := "1.5.0-beta.1" -}}
+{{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (lt ((semver $tag).Compare (semver $min)) 0) -}}
+{{- fail (printf "br-sisbajud: image.tag %s is below %s, the first image that serves the health port the probes use. Roll back the chart, not only the image." $tag $min) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Create a default fully qualified app name.
 Truncated at 63 chars because some Kubernetes name fields are limited by the DNS spec.
 */}}
@@ -72,24 +85,6 @@ app.kubernetes.io/name: {{ include "br-sisbajud-migrations.fullname" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/component: migrations
-{{- end }}
-
-{{/*
-Topics fullname, e.g. br-sisbajud-topics — the PreSync topics Job and Secret reference this.
-*/}}
-{{- define "br-sisbajud-topics.fullname" -}}
-{{- printf "%s-topics" (include "br-sisbajud.fullname" . | trunc 56 | trimSuffix "-") | trunc 63 | trimSuffix "-" -}}
-{{- end }}
-
-{{/*
-Topics labels.
-*/}}
-{{- define "br-sisbajud-topics.labels" -}}
-helm.sh/chart: {{ include "br-sisbajud.chart" . }}
-app.kubernetes.io/name: {{ include "br-sisbajud-topics.fullname" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
-app.kubernetes.io/component: topics
 {{- end }}
 
 {{/*
@@ -249,9 +244,9 @@ NOTES.txt warns in a production-like environment.
 {{- end -}}
 
 {{/*
-br-sisbajud.presyncJobAnnotations — hook annotations for the migrations/topics
-Jobs. Against EXTERNAL infra they are ArgoCD PreSync hooks (the dependency
-already exists, so the app never boots unmigrated / without topics). When the
+br-sisbajud.presyncJobAnnotations — hook annotations for the migrations
+Job. Against EXTERNAL infra they are ArgoCD PreSync hooks (the dependency
+already exists, so the app never boots unmigrated). When the
 dependency is BUNDLED it is created in the same sync, so a PreSync hook would
 wait forever: the Job then runs as a Helm post-install/post-upgrade hook /
 ArgoCD Sync hook next to the subchart and waits for it in its initContainer.
@@ -276,8 +271,8 @@ argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
 {{- end -}}
 
 {{/*
-br-sisbajud.presyncSecretAnnotations — the dedicated migrations/topics hook
-Secrets (they carry credentials): created one weight BEFORE their Job.
+br-sisbajud.presyncSecretAnnotations — the dedicated migrations hook
+Secret (they carry credentials): created one weight BEFORE their Job.
   Helm: hook-succeeded removes them once the WHOLE hook phase has succeeded
         (Helm deletes succeeded hooks after the last hook of the phase, so the
         Job has already read the Secret). Nothing credential-bearing is left
@@ -310,7 +305,7 @@ envFrom, as a YAML list: one secretKeyRef entry per brSisbajud.secretRefs.<KEY>
 ({name, key[, optional]}), sorted by KEY, followed by brSisbajud.extraEnvVars
 verbatim. extraEnvVars wins on a name clash (the secretRefs entry is dropped, so
 server-side apply never sees a duplicate). Every consumer that inspects "what
-reaches the pod explicitly" (fail-fast gates, migrations/topics credential
+reaches the pod explicitly" (fail-fast gates, migrations credential
 resolution, CORS mirroring) reads this list.
 */}}
 {{- define "br-sisbajud.podEnvList" -}}
@@ -334,73 +329,10 @@ resolution, CORS mirroring) reads this list.
 {{- end -}}
 
 {{/*
-br-sisbajud.effectiveEnvEntry — the env entry the app container actually gets for
-one key, as JSON: the explicit pod env entry (secretRefs / extraEnvVars, verbatim
-incl. valueFrom) when present, else {name, value} from the rendered ConfigMap
-(or `default`). Init containers that probe or reuse an app connection key read
-this, so they can never target a different endpoint than the app.
-Input: dict "context" . "name" KEY ["default" VALUE].
-*/}}
-{{- define "br-sisbajud.effectiveEnvEntry" -}}
-{{- $ctx := .context -}}
-{{- $entry := dict -}}
-{{- range (include "br-sisbajud.podEnvList" $ctx | fromYamlArray) -}}{{- if eq (toString .name) $.name -}}{{- $entry = . -}}{{- end -}}{{- end -}}
-{{- if not $entry -}}
-{{- $data := include "br-sisbajud.configmapData" $ctx | fromYaml -}}
-{{- $entry = dict "name" .name "value" (index $data .name | default .default | default "" | toString) -}}
-{{- end -}}
-{{- toJson $entry -}}
-{{- end -}}
-
-{{/*
-br-sisbajud.appEnvEntries — the app container's effective source for each key in
-`names`, for init containers in the app pod: the explicit pod env entry
-(secretRefs / extraEnvVars) when present; else, when the selected app Secret can
-carry the key (brSisbajud.useExistingSecret, or brSisbajud.secrets sets it), an
-optional secretKeyRef to it, with the ConfigMap as fallback through envFrom (the
-same order the app's envFrom gives: Secret over ConfigMap); else the ConfigMap
-value as a literal. Returns JSON {entries: [...], configMapFallback: bool}; a
-caller adds `envFrom: [configMapRef]` when configMapFallback is true.
-Input: dict "context" . "names" (list) ["defaults" (dict)].
-*/}}
-{{- define "br-sisbajud.appEnvEntries" -}}
-{{- $ctx := .context -}}
-{{- $b := $ctx.Values.brSisbajud -}}
-{{- $chartSecrets := $b.secrets | default dict -}}
-{{- $secretName := ternary $b.existingSecretName (include "br-sisbajud.fullname" $ctx) (and $b.useExistingSecret true) -}}
-{{- $explicit := dict -}}
-{{- range (include "br-sisbajud.podEnvList" $ctx | fromYamlArray) -}}{{- if .name -}}{{- $_ := set $explicit (toString .name) . -}}{{- end -}}{{- end -}}
-{{- $out := list -}}
-{{- $fallback := false -}}
-{{- range $k := .names -}}
-{{- if hasKey $explicit $k -}}
-{{- $out = append $out (index $explicit $k) -}}
-{{- else if or $b.useExistingSecret (index $chartSecrets $k) -}}
-{{- $out = append $out (dict "name" $k "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" $k "optional" true))) -}}
-{{- $fallback = true -}}
-{{- else -}}
-{{- $out = append $out (include "br-sisbajud.effectiveEnvEntry" (dict "context" $ctx "name" $k "default" (index ($.defaults | default dict) $k | default "")) | fromJson) -}}
-{{- end -}}
-{{- end -}}
-{{- toJson (dict "entries" $out "configMapFallback" $fallback) -}}
-{{- end -}}
-
-{{/*
-br-sisbajud.waitBrokerScript — waits for the first endpoint of $STREAMING_BROKERS,
-read at runtime so a valueFrom entry works too.
-*/}}
-{{- define "br-sisbajud.waitBrokerScript" -}}
-HP="${STREAMING_BROKERS%%,*}"; HP="$(echo "$HP" | tr -d ' ')"; H="${HP%:*}"; P="${HP##*:}";
-echo "waiting for broker $H:$P...";
-until nc -z "$H" "$P"; do echo "broker $H:$P not ready, waiting..."; sleep 5; done;
-echo "broker is ready"
-{{- end -}}
-
-{{/*
 br-sisbajud.extraEnv — brSisbajud.extraEnvVars as a YAML map {NAME: value},
 with "__valueFrom__" for entries sourced via valueFrom. Lets the fail-fast gates
-and the topics Job see values an operator supplies as explicit pod env (the
-1.1.x way of wiring Vault/SASL/STA credentials), so those installs keep passing.
+see values an operator supplies as explicit pod env (the 1.1.x way of wiring
+Vault/SASL/STA credentials), so those installs keep passing.
 */}}
 {{- define "br-sisbajud.extraEnv" -}}
 {{- $out := dict -}}
@@ -538,21 +470,6 @@ Inputs (dict): cm, p (params map), f (field), k (env key), d (default), opt.
 {{- end -}}
 
 {{/*
-br-sisbajud.removedKeys — env keys the Mensageria does not read. They are
-dropped from the ConfigMap/Secret escape hatch (NOTES.txt lists any that are
-still set). The Midaz/CRM connector routing and credentials moved to the
-per-institution institution_config.connector_metadata row (app 1.x); the
-executor-side workers (execution, reconciliation, permanent-block expiry,
-rehash backfill, information request, monitoring expiry) and the Midaz balance
-consumers moved to plugin-br-sisbajud with the Mensageria split.
-*/}}
-{{- define "br-sisbajud.removedKeys" -}}
-{{- /* Monolith (app 1.x) keys + the executor-side keys that moved to
-   plugin-br-sisbajud when the Mensageria was split out of the monolith. */ -}}
-{{- list "BALANCE_CONSUMER_DLQ_SUFFIX" "BALANCE_CONSUMER_GROUP" "BALANCE_CONSUMER_RETRY_BUDGET" "BALANCE_DEDUP_TTL" "CONNECTOR_CREDS_USE_SECRET_STORE" "CRM_CLIENT_ID" "CRM_CLIENT_SECRET" "EXECUTION_ENABLED" "INFORMATION_REQUEST_BATCH_SIZE" "INFORMATION_REQUEST_ENABLED" "INFORMATION_REQUEST_LOCK_TTL" "INFORMATION_REQUEST_SCAN_INTERVAL" "IS_DEVELOPMENT" "LEDGER_BALANCE_TOPIC" "MIDAZ_AUTH_ADDRESS" "MIDAZ_AUTH_ENABLED" "MIDAZ_BALANCE_CONSUMER_GROUP" "MIDAZ_BALANCE_DEFAULT_ACCOUNT_TYPE" "MIDAZ_BALANCE_TOPIC" "MIDAZ_BASE_URL" "MIDAZ_CLIENT_ID" "MIDAZ_CLIENT_SECRET" "MIDAZ_CRM_MODE" "MIDAZ_MANIFEST_CHECK_INTERVAL" "MONITORING_EXPIRY_BATCH_SIZE" "MONITORING_EXPIRY_ENABLED" "MONITORING_EXPIRY_SCAN_INTERVAL" "ORCHESTRATOR_LOCK_TTL" "ORCHESTRATOR_RENEW_INTERVAL" "OTEL_RESOURCE_SERVICE_VERSION" "PERMANENT_BLOCK_EXPIRY_BATCH_SIZE" "PERMANENT_BLOCK_EXPIRY_ENABLED" "PERMANENT_BLOCK_EXPIRY_SCAN_INTERVAL" "RECONCILIATION_BATCH_SIZE" "RECONCILIATION_ENABLED" "RECONCILIATION_INTENSIFIED_ENABLED" "RECONCILIATION_INTENSIFIED_SCAN_INTERVAL" "RECONCILIATION_NEAR_DEADLINE_PERCENT" "RECONCILIATION_SCAN_INTERVAL" "REHASH_BACKFILL_BATCH_SIZE" "REHASH_BACKFILL_DROP_PREVIOUS_KEY_ENABLED" "REHASH_BACKFILL_ENABLED" "REHASH_BACKFILL_SCAN_INTERVAL" "SECRET_STORE_PROVIDER" "STA_CONSUMER_GROUP" "STA_INSTITUTION_CODE" "STA_INSTITUTION_ID" "UNBLOCK_EXECUTION_BATCH_SIZE" "UNBLOCK_EXECUTION_SCAN_INTERVAL" "VAULT_KV_MOUNT" "VERSION" | toJson -}}
-{{- end -}}
-
-{{/*
 br-sisbajud.kmsProvider — KMS_PROVIDER from the lerian-common KMS mask.
 configmap.KMS_PROVIDER wins verbatim; otherwise kms.vendor (dedicated
 brSisbajud.kms > global.kms > "hashicorp-vault") is mapped to the app's
@@ -574,8 +491,7 @@ br-sisbajud.configmapData — every app env key the chart models, as ConfigMap
 `data` lines (one per line; blank lines are dropped by the caller). Dependency
 connections go through the lerian-common masks/env helpers; every other key
 goes through lerian-common.cfgValue (via br-sisbajud.kv). Contract source:
-LerianStudio/br-sfn services/sisbajud config/.env.example +
-internal/bootstrap/config*.go / execution_tls.go.
+the br-sisbajud image's .env.example and boot configuration.
 */}}
 {{- define "br-sisbajud.configmapData" -}}
 {{- $ := . -}}
@@ -608,12 +524,8 @@ internal/bootstrap/config*.go / execution_tls.go.
 ENVIRONMENT_NAME: {{ $envName | quote }}
 ENV_NAME: {{ (hasKey $cm "ENV_NAME" | ternary (index $cm "ENV_NAME") $envName) | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.app "f" "logLevel" "k" "LOG_LEVEL" "d" "info") }}
-{{ include $kv (dict "cm" $cm "p" $b.app "f" "deploymentMode" "k" "DEPLOYMENT_MODE" "d" "byoc") }}
-{{ include $kv (dict "cm" $cm "p" $b.app "f" "defaultTenantId" "k" "DEFAULT_TENANT_ID" "d" "11111111-1111-1111-1111-111111111111") }}
 {{ include $kv (dict "cm" $cm "p" $b.app "f" "systemplaneEnabled" "k" "SYSTEMPLANE_ENABLED" "d" "false") }}
 {{ include $kv (dict "cm" $cm "p" $b.app "f" "infraConnectTimeoutSec" "k" "INFRA_CONNECT_TIMEOUT_SEC" "d" "30") }}
-{{ include $kv (dict "cm" $cm "p" $b.app "f" "dbMetricsIntervalSec" "k" "DB_METRICS_INTERVAL_SEC" "d" "15") }}
-{{ include $kv (dict "cm" $cm "p" $b.app "f" "idempotencyRetryWindowSec" "k" "IDEMPOTENCY_RETRY_WINDOW_SEC" "d" "300") }}
 {{ include $kv (dict "cm" $cm "p" $b.app "f" "circuitBreakerEnabled" "k" "CIRCUIT_BREAKER_ENABLED" "d" "false") }}
 {{- /* Go runtime knobs (optional). */}}
 {{ include $kv (dict "cm" $cm "p" $b.runtime "f" "godebug" "k" "GODEBUG" "opt" true) }}
@@ -669,8 +581,6 @@ ALLOW_INSECURE_TLS: {{ include "br-sisbajud.allowInsecureTLS" . | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.security "f" "allowCorsWildcard" "k" "ALLOW_CORS_WILDCARD" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.security "f" "allowInsecureOtel" "k" "ALLOW_INSECURE_OTEL" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.security "f" "allowWebhookPrivateNetwork" "k" "ALLOW_WEBHOOK_PRIVATE_NETWORK" "opt" true) }}
-# --- License (lib-license-go, GLOBAL mode); LICENSE_KEY lives in the Secret ------
-{{ include $kv (dict "cm" $cm "p" $b.license "f" "organizationIds" "k" "ORGANIZATION_IDS" "d" "global") }}
 # --- Multi-tenant (lerian-common.multiTenant.env; secrets via multiTenant.secret) --
 MULTI_TENANT_ENABLED: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "multiTenant" "field" "enabled" "nativeKey" "MULTI_TENANT_ENABLED" "default" "false") | quote }}
 {{ include "lerian-common.multiTenant.env" (dict "context" $ "configmap" $cm "enabled" $mtOn "requiredUrl" true "requiredRedisHost" true "emitRedis" true "emitPool" true "emitCache" true "emitAllowInsecure" true) }}
@@ -731,7 +641,7 @@ VAULT_TRANSIT_MOUNT_PATH: {{ include "lerian-common.kms.value" (dict "context" $
 {{- if $awsRegion }}
 AWS_REGION: {{ $awsRegion | quote }}
 {{- end }}
-{{- /* aws key-mode keys (br-sfn#1156): rendered only when the effective provider is aws */}}
+{{- /* aws key-mode keys (AWS key mode): rendered only when the effective provider is aws */}}
 {{- if eq $kmsProvider "aws" }}
 {{- $awsKeyMode := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyMode" "nativeKey" "KMS_AWS_KEY_MODE" "default" "") | trim }}
 {{- if $awsKeyMode }}
@@ -741,12 +651,15 @@ KMS_AWS_KEY_MODE: {{ $awsKeyMode | quote }}
 {{- if $awsKeyArn }}
 KMS_AWS_KEY_ARN: {{ $awsKeyArn | quote }}
 {{- end }}
+{{- $awsKeyRoleArn := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyRoleArn" "nativeKey" "KMS_AWS_KEY_ROLE_ARN" "default" "") | trim }}
+{{- if $awsKeyRoleArn }}
+KMS_AWS_KEY_ROLE_ARN: {{ $awsKeyRoleArn | quote }}
+{{- end }}
 {{ include $kv (dict "cm" $cm "p" $b.vault "f" "awsKmsTimeoutSec" "k" "KMS_AWS_TIMEOUT_SEC" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.vault "f" "awsKmsRotationCheckIntervalSec" "k" "KMS_AWS_ROTATION_CHECK_INTERVAL_SEC" "opt" true) }}
 {{- end }}
 # --- Envelope encryption + blind index ---------------------------------------
 {{ include $kv (dict "cm" $cm "p" $b.crypto "f" "dekCacheTtl" "k" "SISBAJUD_DEK_CACHE_TTL" "d" "5m") }}
-{{ include $kv (dict "cm" $cm "p" $b.crypto "f" "dekCacheMaxEntries" "k" "SISBAJUD_DEK_CACHE_MAX_ENTRIES" "d" "50000") }}
 {{ include $kv (dict "cm" $cm "p" $b.crypto "f" "hmacCoexistenceWindow" "k" "SISBAJUD_HMAC_COEXISTENCE_WINDOW" "d" "720h") }}
 # --- Object storage (lerian-common.objectStorage.value); keys in the Secret -----
 SEAWEEDFS_S3_ENDPOINT: {{ $seaweedEndpoint | quote }}
@@ -764,8 +677,6 @@ STA_OBJECT_STORAGE_ENDPOINT: {{ include $osv (dict "context" $ "dedicated" $osDe
 {{ include $kv (dict "cm" $cm "p" $b.sta "f" "consumerRetryBudget" "k" "STA_CONSUMER_RETRY_BUDGET" "d" "3") }}
 {{ include $kv (dict "cm" $cm "p" $b.sta "f" "sourceProduct" "k" "STA_SOURCE_PRODUCT" "d" "br-sisbajud") }}
 {{ include $kv (dict "cm" $cm "p" $b.sta "f" "bacenSystemCode" "k" "STA_BACEN_SYSTEM_CODE" "d" "JUD") }}
-{{- /* Presence-validated by the app when the consumer is on: always emitted (empty is legitimate). */}}
-{{ include $kv (dict "cm" $cm "p" $b.sta "f" "expectedTenantSt" "k" "STA_EXPECTED_TENANT_ST" "d" "") }}
 {{ include $kv (dict "cm" $cm "p" $b.sta "f" "maxInboundSizeBytes" "k" "STA_MAX_INBOUND_SIZE_BYTES" "d" "52428800") }}
 {{ include $kv (dict "cm" $cm "p" $b.sta "f" "transfersEnabled" "k" "STA_TRANSFERS_ENABLED" "d" "false") }}
 {{ include $kv (dict "cm" $cm "p" $b.sta "f" "transfersBaseUrl" "k" "STA_TRANSFERS_BASE_URL" "d" "") }}
@@ -806,12 +717,8 @@ STA_OBJECT_STORAGE_ENDPOINT: {{ include $osv (dict "context" $ "dedicated" $osDe
 {{ include $kv (dict "cm" $cm "p" $b.outbox "f" "publishMaxAttempts" "k" "OUTBOX_PUBLISH_MAX_ATTEMPTS" "d" "3") }}
 {{ include $kv (dict "cm" $cm "p" $b.outbox "f" "publishBackoffMs" "k" "OUTBOX_PUBLISH_BACKOFF_MS" "d" "200") }}
 {{ include $kv (dict "cm" $cm "p" $b.outbox "f" "retryWindowSec" "k" "OUTBOX_RETRY_WINDOW_SEC" "d" "300") }}
-{{ include $kv (dict "cm" $cm "p" $b.outbox "f" "maxDispatchAttempts" "k" "OUTBOX_MAX_DISPATCH_ATTEMPTS" "d" "864") }}
 {{ include $kv (dict "cm" $cm "p" $b.outbox "f" "processingTimeoutSec" "k" "OUTBOX_PROCESSING_TIMEOUT_SEC" "d" "600") }}
 {{ include $kv (dict "cm" $cm "p" $b.outbox "f" "maxFailedPerBatch" "k" "OUTBOX_MAX_FAILED_PER_BATCH" "d" "25") }}
-{{ include $kv (dict "cm" $cm "p" $b.outbox "f" "includeTenantMetrics" "k" "OUTBOX_INCLUDE_TENANT_METRICS" "d" "false") }}
-{{ include $kv (dict "cm" $cm "p" $b.outbox "f" "priorityEventTypes" "k" "OUTBOX_PRIORITY_EVENT_TYPES" "opt" true) }}
-{{ include $kv (dict "cm" $cm "p" $b.outbox "f" "allowEmptyTenant" "k" "OUTBOX_ALLOW_EMPTY_TENANT" "d" "true") }}
 # --- Streaming (lerian-common.streaming.env; SASL password/CA via streaming.secret) --
 STREAMING_ENABLED: {{ $streamingRaw | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.streaming "f" "cloudeventsSource" "k" "STREAMING_CLOUDEVENTS_SOURCE" "d" "br-sisbajud") }}
@@ -820,7 +727,7 @@ STREAMING_ENABLED: {{ $streamingRaw | quote }}
 {{- /* lib-streaming knobs outside lerian-common.streaming.env. closeTimeoutS must stay
    below the 30s shutdown budget (SHUTDOWN_TIMEOUT), which runs inside the pod's
    terminationGracePeriodSeconds, or SIGKILL cuts the producer drain/flush short.
-   The default image (app 1.1.0) does not read SHUTDOWN_DRAIN_DELAY. */}}
+   SHUTDOWN_DRAIN_DELAY is the ServerManager's drain before the budget starts. */}}
 {{ include $kv (dict "cm" $cm "p" (dict) "f" "shutdownDrainDelay" "k" "SHUTDOWN_DRAIN_DELAY" "d" "15s") }}
 {{ include $kv (dict "cm" $cm "p" $b.streaming "f" "topicAutoProvision" "k" "STREAMING_TOPIC_AUTO_PROVISION" "d" "true") }}
 {{ include $kv (dict "cm" $cm "p" $b.streaming "f" "closeTimeoutS" "k" "STREAMING_CLOSE_TIMEOUT_S" "d" "20") }}
@@ -840,9 +747,6 @@ STREAMING_ENABLED: {{ $streamingRaw | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.identity "f" "declarationEnabled" "k" "IDP_DECLARATION_ENABLED" "d" "false") }}
 {{ include $kv (dict "cm" $cm "p" $b.identity "f" "host" "k" "IDP_HOST" "d" "") }}
 {{ include $kv (dict "cm" $cm "p" $b.identity "f" "m2mClientId" "k" "IDP_M2M_CLIENT_ID" "d" "") }}
-# --- M2M credential provider (multi-tenant) -----------------------------------
-{{ include $kv (dict "cm" $cm "p" $b.m2m "f" "targetService" "k" "M2M_TARGET_SERVICE" "opt" true) }}
-{{ include $kv (dict "cm" $cm "p" $b.m2m "f" "credentialCacheTtlSec" "k" "M2M_CREDENTIAL_CACHE_TTL_SEC" "d" "300") }}
 # --- OpenTelemetry (lerian-common.otel.env) ------------------------------------
 {{ include "lerian-common.otel.env" (dict "context" $ "configmap" $cm "enabledDefault" $telemetryDefault "endpointDefault" "localhost:4317" "deploymentEnvironmentDefault" $envName) }}
 {{ include $kv (dict "cm" $cm "p" $b.observability "f" "serviceName" "k" "OTEL_RESOURCE_SERVICE_NAME" "d" "br-sisbajud") }}
@@ -853,15 +757,10 @@ STREAMING_ENABLED: {{ $streamingRaw | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.swagger "f" "enabled" "k" "SWAGGER_ENABLED" "d" "false") }}
 {{ include $kv (dict "cm" $cm "p" $b.swagger "f" "title" "k" "SWAGGER_TITLE" "d" "br-sisbajud") }}
 {{ include $kv (dict "cm" $cm "p" $b.swagger "f" "version" "k" "SWAGGER_VERSION" "d" $imageTag) }}
-{{ include $kv (dict "cm" $cm "p" $b.swagger "f" "basePath" "k" "SWAGGER_BASE_PATH" "d" "/") }}
-{{ include $kv (dict "cm" $cm "p" $b.swagger "f" "leftDelim" "k" "SWAGGER_LEFT_DELIM" "d" "{{") }}
-{{ include $kv (dict "cm" $cm "p" $b.swagger "f" "rightDelim" "k" "SWAGGER_RIGHT_DELIM" "d" "}}") }}
 {{ include $kv (dict "cm" $cm "p" $b.swagger "f" "description" "k" "SWAGGER_DESCRIPTION" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.swagger "f" "host" "k" "SWAGGER_HOST" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.swagger "f" "schemes" "k" "SWAGGER_SCHEMES" "opt" true) }}
-# --- Pagination + admin read API -----------------------------------------------
-{{ include $kv (dict "cm" $cm "p" $b.pagination "f" "maxLimit" "k" "MAX_PAGINATION_LIMIT" "d" "100") }}
-{{ include $kv (dict "cm" $cm "p" $b.pagination "f" "maxMonthDateRange" "k" "MAX_PAGINATION_MONTH_DATE_RANGE" "d" "3") }}
+# --- Admin read API ------------------------------------------------------------
 {{ include $kv (dict "cm" $cm "p" $b.admin "f" "maxFileContentBytes" "k" "ADMIN_MAX_FILE_CONTENT_BYTES" "d" "104857600") }}
 {{ include $kv (dict "cm" $cm "p" $b.admin "f" "maxAuditVerifyWindow" "k" "ADMIN_MAX_AUDIT_VERIFY_WINDOW" "opt" true) }}
 {{- end -}}
@@ -956,15 +855,13 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- $mtOn := eq (include "br-sisbajud.multiTenantEnabled" .) "true" -}}
 {{- /* STA inbound bucket: validated unconditionally by the app (no default by policy). */ -}}
 {{- include $req (dict "context" $ "key" "STA_INBOUND_BUCKET" "value" (index $data "STA_INBOUND_BUCKET") "why" "(the app refuses to boot without it; it must match br-sta's transfer bucket for the tier)" "set" "global.objectStorage.sta.bucket (or brSisbajud.objectStorage.sta.bucket)") -}}
-{{- /* Single-tenant datastores. */ -}}
-{{- if not $mtOn -}}
-{{- include $req (dict "context" $ "key" "POSTGRES_HOST" "value" (index $data "POSTGRES_HOST") "why" "when multi-tenancy is off (or enable the bundled postgresql subchart)" "set" "global.datastores.postgres.host") -}}
-{{- include $req (dict "context" $ "key" "REDIS_HOST" "value" (index $data "REDIS_HOST") "why" "when multi-tenancy is off (or enable the bundled valkey subchart)" "set" "global.datastores.redis.host (host:port)") -}}
+{{- /* The installation's own Postgres and Redis, in both modes (systemplane, the health KEK, pub/sub). */ -}}
+{{- include $req (dict "context" $ "key" "POSTGRES_HOST" "value" (index $data "POSTGRES_HOST") "why" "(or enable the bundled postgresql subchart)" "set" "global.datastores.postgres.host") -}}
+{{- include $req (dict "context" $ "key" "REDIS_HOST" "value" (index $data "REDIS_HOST") "why" "(or enable the bundled valkey subchart)" "set" "global.datastores.redis.host (host:port)") -}}
 {{- $pg := .Values.postgresql | default dict -}}
 {{- $pgAuth := $pg.auth | default dict -}}
 {{- if and $prodLike (ne (include "br-sisbajud.postgresInternal" .) "true") (not $pgAuth.existingSecret) -}}
 {{- include $req (dict "context" $ "key" "POSTGRES_PASSWORD" "secret" true "why" (printf "in a production-like environment (ENVIRONMENT_NAME=%q) with external Postgres" $envName) "set" "brSisbajud.secrets.POSTGRES_PASSWORD") -}}
-{{- end -}}
 {{- end -}}
 {{- /* License (validateLicenseConfig): required in every environment, no unlicensed mode. */ -}}
 {{- include $req (dict "context" $ "key" "LICENSE_KEY" "secret" true "why" (printf "(the app refuses to boot unlicensed in every environment; ENVIRONMENT_NAME=%q)" $envName) "set" "brSisbajud.secrets.LICENSE_KEY") -}}
@@ -998,10 +895,15 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- fail (printf "\n\nERROR: br-sisbajud: KMS_PROVIDER=aws now requires KMS_AWS_KEY_MODE (managed | provided), got %q (the app refuses to boot without it).\n  set: brSisbajud.kms.awsKeyMode (or global.kms.awsKeyMode, or brSisbajud.configmap.KMS_AWS_KEY_MODE)\n" $mode) -}}
 {{- end -}}
 {{- $keyArn := toString (index $data "KMS_AWS_KEY_ARN" | default "") | trim -}}
+{{- if and (eq $mode "provided") $mtOn -}}
+{{- fail "\n\nERROR: br-sisbajud: KMS_AWS_KEY_MODE=provided is refused with MULTI_TENANT_ENABLED=true (one provided key would serve every client, so no client could rotate its own; the app refuses to boot).\n  set: brSisbajud.kms.awsKeyMode=managed, or global.kms.vendor=hashicorp-vault\n" -}}
+{{- end -}}
 {{- if eq $mode "provided" -}}
 {{- include $req (dict "context" $ "key" "KMS_AWS_KEY_ARN" "value" $keyArn "why" "when KMS_AWS_KEY_MODE=provided" "set" "brSisbajud.kms.awsKeyArn (or global.kms.awsKeyArn)") -}}
 {{- else if $keyArn -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: KMS_AWS_KEY_ARN must be empty when KMS_AWS_KEY_MODE=managed (got %q; the app creates and owns the key).\n  set: unset brSisbajud.kms.awsKeyArn, global.kms.awsKeyArn and brSisbajud.configmap.KMS_AWS_KEY_ARN, or brSisbajud.kms.awsKeyMode=provided\n" $keyArn) -}}
+{{- else -}}
+{{- include $req (dict "context" $ "key" "KMS_AWS_KEY_ROLE_ARN" "value" (toString (index $data "KMS_AWS_KEY_ROLE_ARN" | default "") | trim) "why" "when KMS_AWS_KEY_MODE=managed (the one IAM role the created keys' policy lets use the key; the app refuses to boot without it)" "set" "brSisbajud.kms.awsKeyRoleArn (or global.kms.awsKeyRoleArn)") -}}
 {{- end -}}
 {{- if hasKey $data "KMS_AWS_TIMEOUT_SEC" -}}
 {{- $kt := toString (index $data "KMS_AWS_TIMEOUT_SEC") | trim -}}
@@ -1016,30 +918,6 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- fail (printf "\n\nERROR: br-sisbajud: KMS_AWS_ROTATION_CHECK_INTERVAL_SEC must be a whole number of seconds between 1 and 86400 when KMS_AWS_KEY_MODE=provided (got %q).\n  set: brSisbajud.vault.awsKmsRotationCheckIntervalSec\n" $ri) -}}
 {{- end -}}
 {{- end -}}
-{{- /* Image-tag gate (CA-10): images before 1.1.0-beta.13 ignore KMS_AWS_KEY_MODE /
-   KMS_AWS_KEY_ARN and create their own KMS key, silently. Same effective tag as
-   configmapData/deployment.yaml (DR-04, rule B'):
-   - a tag is verifiable ONLY in the canonical form
-     ^v?MAJOR.MINOR.PATCH(-(alpha|beta|rc).N)?$ (no "@", no leading zeros: SemVer
-     2.0.0 forbids leading zeros, so it is unverifiable, not lower). Such a tag is compared with
-     $min (the acknowledgement is NOT consulted): below it fails even with the flag.
-   - everything else FAILS CLOSED (DR-03/DR-04) unless acknowledged, and with the
-     acknowledgement no version check is made: "@" (tag@digest or digest-only; the
-     kubelet pulls by digest, so the label may lie), other suffixes (-amd64, beta1,
-     -beta.13-amd64), build metadata (+x), non-SemVer (latest, mirror tags).
-   The acknowledgement is brSisbajud.kms.allowUnverifiableImageTag only:
-   global.kms.allowUnverifiableImageTag is intentionally ignored because the minimum
-   tag differs per chart. */ -}}
-{{- $rawTag := $b.image.tag | default .Chart.AppVersion | toString -}}
-{{- $min := "1.1.0-beta.13" -}}
-{{- $ackTag := eq (toString (($b.kms | default dict).allowUnverifiableImageTag)) "true" -}}
-{{- if regexMatch "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\\.(0|[1-9][0-9]*))?$" $rawTag -}}
-{{- if semverCompare (printf "<%s" $min) (trimPrefix "v" $rawTag) -}}
-{{- fail (printf "\n\nERROR: br-sisbajud: image tag %q with KMS_PROVIDER=aws ignores KMS_AWS_KEY_MODE/KMS_AWS_KEY_ARN and creates its own KMS key.\n  set: brSisbajud.image.tag >= %s\n" $rawTag $min) -}}
-{{- end -}}
-{{- else if not $ackTag -}}
-{{- fail (printf "\n\nERROR: br-sisbajud: image tag %q is not in the canonical form vX.Y.Z[-(alpha|beta|rc).N] (digest pins, arch suffixes, build metadata and non-SemVer tags are refused), so the chart cannot verify it is >= %s (older images with KMS_PROVIDER=aws ignore KMS_AWS_KEY_MODE/KMS_AWS_KEY_ARN and create their own KMS key).\n  set: a canonical brSisbajud.image.tag >= %s, or brSisbajud.kms.allowUnverifiableImageTag: true to acknowledge the image is >= %s\n" $rawTag $min $min $min) -}}
-{{- end -}}
 {{- end -}}
 {{- /* Streaming (mandatory, see validateMensageria): the app fails at boot without
    brokers, and without TLS in a production-like environment
@@ -1047,7 +925,10 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
    producer, for which an empty STREAMING_TLS_CA_CERT means the system trust pool,
    so the CA is optional (the STA consumer dials its own STA_STREAM_* cluster). */ -}}
 {{- if eq (include "br-sisbajud.isTrue" (index $data "STREAMING_ENABLED")) "true" -}}
-{{- include $req (dict "context" $ "key" "STREAMING_BROKERS" "value" (index $data "STREAMING_BROKERS") "why" "(the Mensageria refuses to boot without a broker)" "set" "global.streaming.brokers") -}}
+{{- /* Multi-tenant: each client brings its own brokers (streaming.LoadConfigTenantMode). */ -}}
+{{- if not $mtOn -}}
+{{- include $req (dict "context" $ "key" "STREAMING_BROKERS" "value" (index $data "STREAMING_BROKERS") "why" "when multi-tenancy is off (the Mensageria refuses to boot without a broker)" "set" "global.streaming.brokers") -}}
+{{- end -}}
 {{- /* TLS may also arrive as a brSisbajud.extraEnvVars entry (the 1.1.x wiring); a
    valueFrom is undecidable at render, so both TLS gates are skipped for it. */ -}}
 {{- $xs := include "br-sisbajud.extraEnv" . | fromYaml -}}
@@ -1055,7 +936,8 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- if hasKey $xs "STREAMING_TLS_ENABLED" -}}{{- $tlsRaw = index $xs "STREAMING_TLS_ENABLED" -}}{{- end -}}
 {{- $tlsKnown := ne (toString $tlsRaw) "__valueFrom__" -}}
 {{- $tlsOn := eq (include "br-sisbajud.isTrue" $tlsRaw) "true" -}}
-{{- if and $tlsKnown $prodLike (not $tlsOn) -}}
+{{- /* The app reads the production TLS rule off the static brokers only, so multi-tenant with none has nothing to check. */ -}}
+{{- if and $tlsKnown $prodLike (not $tlsOn) (or (not $mtOn) (index $data "STREAMING_BROKERS")) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: STREAMING_TLS_ENABLED=true is required when STREAMING_ENABLED=true in a production-like environment (ENVIRONMENT_NAME=%q; the app refuses to boot).\n  set: global.streaming.tlsEnabled=true (+ brSisbajud.secrets.STREAMING_TLS_CA_CERT for a private CA)\n" $envName) -}}
 {{- end -}}
 {{- $closeS := toString (index $data "STREAMING_CLOSE_TIMEOUT_S") -}}
@@ -1069,8 +951,13 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- /* STA transfers client (m2m to br-sta). */ -}}
 {{- if eq (include "br-sisbajud.isTrue" (index $data "STA_TRANSFERS_ENABLED")) "true" -}}
 {{- include $req (dict "context" $ "key" "STA_TRANSFERS_BASE_URL" "value" (index $data "STA_TRANSFERS_BASE_URL") "why" "when STA_TRANSFERS_ENABLED=true" "set" "brSisbajud.sta.transfersBaseUrl") -}}
+{{- if $mtOn -}}
+{{- /* Each client's m2m pair comes from its own secret; AWS_REGION names the secret store's region. */ -}}
+{{- include $req (dict "context" $ "key" "AWS_REGION" "value" (index $data "AWS_REGION") "why" "when STA_TRANSFERS_ENABLED=true and multi-tenancy is on (the clients' m2m secrets are read from AWS)" "set" "global.kms.awsRegion (or brSisbajud.kms.awsRegion)") -}}
+{{- else -}}
 {{- include $req (dict "context" $ "key" "STA_CLIENT_ID" "value" (index $data "STA_CLIENT_ID") "why" "when STA_TRANSFERS_ENABLED=true" "set" "brSisbajud.sta.clientId") -}}
 {{- include $req (dict "context" $ "key" "STA_CLIENT_SECRET" "secret" true "why" "when STA_TRANSFERS_ENABLED=true" "set" "brSisbajud.secrets.STA_CLIENT_SECRET") -}}
+{{- end -}}
 {{- include $req (dict "context" $ "key" "PLUGIN_AUTH_HOST" "value" (index $data "PLUGIN_AUTH_HOST") "why" "when STA_TRANSFERS_ENABLED=true (the m2m bearer is minted from it, even with PLUGIN_AUTH_ENABLED=false)" "set" "global.auth.host") -}}
 {{- end -}}
 {{- /* Inbound auth. */ -}}
@@ -1082,19 +969,6 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- include $req (dict "context" $ "key" "IDP_HOST" "value" (index $data "IDP_HOST") "why" "when IDP_DECLARATION_ENABLED=true" "set" "brSisbajud.identity.host") -}}
 {{- include $req (dict "context" $ "key" "IDP_M2M_CLIENT_ID" "value" (index $data "IDP_M2M_CLIENT_ID") "why" "when IDP_DECLARATION_ENABLED=true" "set" "brSisbajud.identity.m2mClientId") -}}
 {{- include $req (dict "context" $ "key" "IDP_M2M_CLIENT_SECRET" "secret" true "why" "when IDP_DECLARATION_ENABLED=true" "set" "brSisbajud.secrets.IDP_M2M_CLIENT_SECRET") -}}
-{{- end -}}
-{{- /* License mode: GLOBAL only; required in a production-like environment and, when
-   set, it must be "global" everywhere (validateLicenseConfig). A literal
-   brSisbajud.extraEnvVars entry wins over the ConfigMap; a valueFrom is
-   undecidable at render and only counts as provided. */ -}}
-{{- $orgX := include "br-sisbajud.extraEnv" . | fromYaml -}}
-{{- $org := trim (toString (index $data "ORGANIZATION_IDS")) -}}
-{{- if hasKey $orgX "ORGANIZATION_IDS" -}}{{- $org = trim (toString (index $orgX "ORGANIZATION_IDS")) -}}{{- end -}}
-{{- if $prodLike -}}
-{{- include $req (dict "context" $ "key" "ORGANIZATION_IDS" "value" $org "why" (printf "in a production-like environment (ENVIRONMENT_NAME=%q) and must be \"global\"" $envName) "set" "brSisbajud.license.organizationIds: \"global\" (the default)") -}}
-{{- end -}}
-{{- if and $org (ne $org "__valueFrom__") (ne (lower $org) "global") -}}
-{{- fail (printf "\n\nERROR: br-sisbajud: ORGANIZATION_IDS must be \"global\" (got %q): the app supports GLOBAL license mode only.\n" $org) -}}
 {{- end -}}
 {{- end -}}
 
@@ -1204,11 +1078,6 @@ idempotent and lock-protected). Used by the Job and, with a bundled Postgres, as
 an app initContainer so the app never boots on an unmigrated schema.
 */}}
 {{- define "br-sisbajud.migrationsContainer" -}}
-{{- /* The runner refuses MULTI_TENANT_ENABLED=true (tenant schemas are migrated by the
-       service per tenant); rendering it would migrate the global POSTGRES_HOST instead. */ -}}
-{{- if eq (include "br-sisbajud.multiTenantEnabled" .) "true" -}}
-{{- fail "\n\nERROR: br-sisbajud: the migrations runner does not support MULTI_TENANT_ENABLED=true (tenant schemas are migrated by the service).\n  set: migrations.enabled=false with multi-tenancy on\n" -}}
-{{- end -}}
 {{- $c := include "br-sisbajud.migrationsConn" . | fromYaml -}}
 {{- $pgHost := $c.host -}}{{- $pgPort := $c.port -}}{{- $pgUser := $c.user -}}{{- $pgDb := $c.db -}}{{- $pgSslMode := $c.ssl -}}
 {{- $pgConnectTimeout := $c.connectTimeout -}}{{- $allowInsecureTLS := $c.allowInsecureTLS -}}{{- $secretName := $c.secretName -}}
@@ -1256,23 +1125,18 @@ an app initContainer so the app never boots on an unmigrated schema.
 
 {{/*
 br-sisbajud.bundleInitContainers — boot ordering for the dev bundle. The bundled
-Postgres, Redpanda and OpenBao are created in the SAME install/sync as the app,
-and their bootstrap Jobs are post-install hooks that start only after the
-Deployment exists. Without these initContainers, the app boots:
+Postgres and OpenBao are created in the SAME install/sync as the app, and their
+bootstrap Jobs are post-install hooks that start only after the Deployment
+exists. Without these initContainers, the app boots:
   - before the schema exists (outbox queries fail),
-  - before its streaming topics exist (the balance consumer on `.commands` would
-    subscribe to a missing topic and fail silently),
   - before Transit is mounted (KEK provisioning fails the boot).
-Each step is idempotent: `migrate up` is lock-protected, the topics entrypoint
-lists then creates, and the Transit step only WAITS for the mount the
-openbao-transit Job creates. Nothing renders against external infra: there the
-migrations/topics Jobs are PreSync hooks and already run first.
+Each step is idempotent: `migrate up` is lock-protected, and the Transit step
+mounts the engine itself when it is absent. Nothing renders against external
+infra: there the migrations Job is a PreSync hook and already runs first.
 */}}
 {{- define "br-sisbajud.bundleInitContainers" -}}
 {{- $data := include "br-sisbajud.configmapData" . | fromYaml -}}
 {{- $sc := dict "runAsUser" 65532 "runAsGroup" 65532 "runAsNonRoot" true "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL")) -}}
-{{- $wait := .Values.brSisbajud.waitImage | default "busybox:1.36" -}}
-{{- $secretName := ternary .Values.brSisbajud.existingSecretName (include "br-sisbajud.fullname" .) .Values.brSisbajud.useExistingSecret -}}
 {{- if and .Values.migrations.enabled (eq (include "br-sisbajud.postgresInternal" .) "true") }}
 {{- /* The migrations hook Secret is a post-install hook here (created after the
    Deployment, deleted once the hooks succeed), so this initContainer can never
@@ -1281,52 +1145,6 @@ migrations/topics Jobs are PreSync hooks and already run first.
 {{- fail "\n\nERROR: br-sisbajud: migrations.postgres.password cannot be used with the bundled postgresql.\n  The app's migrations initContainer would read it from the migrations hook Secret, which only exists while the post-install hooks run.\n  unset: migrations.postgres.password (the bundled subchart Secret is used), or set migrations.useExistingSecret + migrations.existingSecretName\n" }}
 {{- end }}
 {{ include "br-sisbajud.migrationsContainer" . }}
-{{- end }}
-{{- $streamingOn := eq (include "br-sisbajud.isTrue" (index $data "STREAMING_ENABLED")) "true" }}
-{{- if and .Values.topics.enabled $streamingOn (eq (include "br-sisbajud.redpandaEnabled" .) "true") }}
-{{- $brk := include "br-sisbajud.appEnvEntries" (dict "context" . "names" (list "STREAMING_BROKERS")) | fromJson }}
-{{- $tls := include "br-sisbajud.appEnvEntries" (dict "context" . "names" (list "STREAMING_BROKERS" "STREAMING_TLS_ENABLED") "defaults" (dict "STREAMING_TLS_ENABLED" "false")) | fromJson }}
-- name: wait-for-broker
-  image: {{ $wait }}
-  {{- if $brk.configMapFallback }}
-  envFrom:
-    - configMapRef:
-        name: {{ include "br-sisbajud.fullname" . }}
-  {{- end }}
-  env:
-    {{- toYaml $brk.entries | nindent 4 }}
-  command:
-    - /bin/sh
-    - -c
-    - >
-      {{- include "br-sisbajud.waitBrokerScript" . | nindent 6 }}
-  securityContext:
-    {{- toYaml $sc | nindent 4 }}
-- name: topics
-  image: "{{ .Values.topics.image.repository }}:{{ .Values.topics.image.tag | default .Chart.AppVersion }}"
-  imagePullPolicy: {{ .Values.topics.image.pullPolicy | default "IfNotPresent" }}
-  {{- if $tls.configMapFallback }}
-  envFrom:
-    - configMapRef:
-        name: {{ include "br-sisbajud.fullname" . }}
-  {{- end }}
-  env:
-    - name: HOME
-      value: /tmp
-    - name: TOPICS
-      value: {{ join " " .Values.topics.list | quote }}
-    - name: TOPIC_PARTITIONS
-      value: {{ .Values.topics.partitions | default 1 | quote }}
-    - name: TOPIC_REPLICAS
-      value: {{ .Values.topics.replicationFactor | default 1 | quote }}
-    {{- toYaml $tls.entries | nindent 4 }}
-  securityContext:
-    {{- toYaml $sc | nindent 4 }}
-  volumeMounts:
-    - name: bundle-tmp
-      mountPath: /tmp
-  resources:
-    {{- toYaml .Values.topics.resources | nindent 4 }}
 {{- end }}
 {{- if eq (include "br-sisbajud.openbaoEnabled" .) "true" }}
 - name: transit
@@ -1421,7 +1239,7 @@ other key names works: postgresql.auth.secretKeys.userPasswordKey (default
 {{- end -}}
 
 {{/*
-Pod scheduling of the chart's Jobs (migrations, topics, SeaweedFS buckets, OpenBao
+Pod scheduling of the chart's Jobs (migrations, SeaweedFS buckets, OpenBao
 Transit): the app's brSisbajud.nodeSelector / affinity / tolerations, so a
 dedicated or spot-only node pool schedules them like the app. Input: root.
 */}}
@@ -1435,7 +1253,7 @@ dedicated or spot-only node pool schedules them like the app. Input: root.
 ==============================================================================
 Execution API listener (FC-3). The Mensageria serves /v1/sisbajud/execution/*
 for plugin-br-sisbajud on its own TLS listener (SISBAJUD_EXECUTION_ADDRESS,
-app default :4032), TLS terminated in the pod in EVERY DEPLOYMENT_MODE (no
+app default :4032), TLS terminated in the pod in EVERY mode (no
 plain-HTTP / upstream-TLS mode). The server cert+key paths are required at
 boot; the client CA only with SISBAJUD_EXECUTION_MTLS_ENABLED=true
 (internal/bootstrap/execution_tls.go validateExecutionTLSConfig).
@@ -1518,8 +1336,8 @@ in the ConfigMap point at exactly these files.
 {{- end -}}
 
 {{/*
-br-sisbajud.validateMensageria — boot gates added by the Mensageria (br-sfn
-services/sisbajud), mirroring config_validation.go / config_auth_switch.go /
+br-sisbajud.validateMensageria — boot gates added by the Mensageria,
+mirroring config_validation.go / config_auth_switch.go /
 execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 */}}
 {{- define "br-sisbajud.validateMensageria" -}}
@@ -1534,12 +1352,26 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- /* Effective value of KEY: a literal extraEnvVars entry wins over the ConfigMap;
    a valueFrom one is undecidable at render ("__valueFrom__"). */ -}}
 {{- $eff := dict -}}
-{{- range $k := list "PLUGIN_AUTH_ENABLED" "ENV_NAME" "DEPLOYMENT_MODE" "STREAMING_ENABLED" "OUTBOX_ENABLED" "SISBAJUD_EXECUTION_MTLS_ENABLED" "STA_CONSUMER_ENABLED" "STA_TRANSFERS_ENABLED" "STA_STREAM_SASL_ALLOW_PLAINTEXT" "STA_STREAM_TLS_ENABLED" "STA_STREAM_SASL_MECHANISM" -}}
+{{- range $k := list "PLUGIN_AUTH_ENABLED" "ENV_NAME" "STREAMING_ENABLED" "OUTBOX_ENABLED" "SISBAJUD_EXECUTION_MTLS_ENABLED" "STA_CONSUMER_ENABLED" "STA_TRANSFERS_ENABLED" "STA_STREAM_SASL_ALLOW_PLAINTEXT" "STA_STREAM_TLS_ENABLED" "STA_STREAM_SASL_MECHANISM" "ENVIRONMENT_NAME" "MULTI_TENANT_REDIS_TLS" -}}
 {{- $v := toString (index $data $k | default "") -}}
 {{- if hasKey $x $k -}}{{- $v = toString (index $x $k) -}}{{- end -}}
 {{- $_ := set $eff $k (trim $v) -}}
 {{- end -}}
 {{- $unknown := "__valueFrom__" -}}
+{{- /* Multi-tenant boot: the tenant event listener reads ENVIRONMENT_NAME, then
+   ENV_NAME, and accepts only development|staging|production; outside
+   development (the one development-class name left) the tenant Redis needs TLS. */ -}}
+{{- if $mtOn -}}
+{{- range $k := list "ENVIRONMENT_NAME" "ENV_NAME" -}}
+{{- $n := lower (get $eff $k) -}}
+{{- if and (ne (get $eff $k) $unknown) (ne $n "") (not (has $n (list "development" "staging" "production"))) -}}
+{{- fail (printf "\n\nERROR: br-sisbajud: MULTI_TENANT_ENABLED=true accepts only development, staging or production as %s, got %q (the tenant event listener refuses to start).\n  set: global.env.name\n" $k (get $eff $k)) -}}
+{{- end -}}
+{{- end -}}
+{{- if and (ne (lower $eff.ENV_NAME) "development") (ne $eff.ENV_NAME $unknown) (ne $eff.MULTI_TENANT_REDIS_TLS $unknown) (ne (include "br-sisbajud.isTrue" $eff.MULTI_TENANT_REDIS_TLS) "true") -}}
+{{- fail (printf "\n\nERROR: br-sisbajud: MULTI_TENANT_REDIS_TLS=true is required with multi-tenancy outside development (ENV_NAME=%q, got %q; the app refuses to boot).\n  set: global.multiTenant.redisTls=true\n" $eff.ENV_NAME $eff.MULTI_TENANT_REDIS_TLS) -}}
+{{- end -}}
+{{- end -}}
 {{- /* Streaming is mandatory (R-03) and needs the outbox. */ -}}
 {{- if and (ne $eff.STREAMING_ENABLED $unknown) (ne (include "br-sisbajud.isTrue" $eff.STREAMING_ENABLED) "true") -}}
 {{- fail "\n\nERROR: br-sisbajud: STREAMING_ENABLED=false refuses the Mensageria boot (R-03: the execution releaser needs a real emitter, or plugin-br-sisbajud never learns of a released order).\n  set: global.streaming.enabled=true + global.streaming.brokers\n" -}}
@@ -1547,30 +1379,29 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- if and (ne $eff.OUTBOX_ENABLED $unknown) (ne (include "br-sisbajud.isTrue" $eff.OUTBOX_ENABLED) "true") -}}
 {{- fail "\n\nERROR: br-sisbajud: STREAMING_ENABLED=true requires OUTBOX_ENABLED=true (the app refuses to boot).\n  set: brSisbajud.outbox.enabled: \"true\" (the default)\n" -}}
 {{- end -}}
-{{- /* Auth switch (shared/envclass.ResolveAuthSwitch): exactly true|false; false only
-   with a development-class raw ENV_NAME and DEPLOYMENT_MODE != saas. */ -}}
+{{- /* Auth switch (decideAuthSwitch): exactly true|false; false only with a
+   development-class raw ENV_NAME and multi-tenancy off. */ -}}
 {{- $auth := lower $eff.PLUGIN_AUTH_ENABLED -}}
 {{- $rawEnv := lower $eff.ENV_NAME -}}
-{{- $mode := lower $eff.DEPLOYMENT_MODE -}}
 {{- if ne $eff.PLUGIN_AUTH_ENABLED $unknown -}}
 {{- if not (has $auth (list "true" "false")) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED must be exactly \"true\" or \"false\" (got %q; a blank value refuses the boot).\n  set: global.auth.enabled\n" $eff.PLUGIN_AUTH_ENABLED) -}}
 {{- end -}}
-{{- if and (eq $auth "false") (ne $rawEnv $unknown) (not (has $rawEnv (list "development" "develop" "dev" "local" "test"))) -}}
+{{- if and (eq $auth "false") (ne $eff.ENV_NAME $unknown) (not (has $rawEnv (list "development" "develop" "dev" "local" "test"))) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED=false is accepted only with a development-class ENV_NAME (development|develop|dev|local|test), got ENV_NAME=%q.\n  set: global.auth.enabled=true + global.auth.host (plugin-access-manager)\n" $eff.ENV_NAME) -}}
 {{- end -}}
-{{- if and (eq $auth "false") (eq $mode "saas") -}}
-{{- fail "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED=false is never accepted with DEPLOYMENT_MODE=saas.\n  set: global.auth.enabled=true + global.auth.host\n" -}}
+{{- if and (eq $auth "false") $mtOn -}}
+{{- fail "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED=false is never accepted with MULTI_TENANT_ENABLED=true (the client comes from a claim only the Access Manager checks).\n  set: global.auth.enabled=true + global.auth.host\n" -}}
 {{- end -}}
 {{- end -}}
 {{- /* Local bearer verification (validateJWTVerification): a cert source + issuer,
-   in BOTH switch positions; exempt only with auth=true, DEPLOYMENT_MODE local
-   (blank included) and raw ENV_NAME=local. */ -}}
-{{- $exempt := and (eq $auth "true") (has $mode (list "" "local")) (eq $rawEnv "local") -}}
+   in BOTH switch positions; exempt only with auth=true, multi-tenancy off and
+   raw ENV_NAME=local. */ -}}
+{{- $exempt := and (eq $auth "true") (not $mtOn) (eq $rawEnv "local") -}}
 {{- if not $exempt -}}
 {{- $certSet := or (include "br-sisbajud.provided" (dict "context" $ "key" "AUTH_JWT_VERIFY_CERT" "value" (index $data "AUTH_JWT_VERIFY_CERT"))) (include "br-sisbajud.provided" (dict "context" $ "key" "AUTH_JWT_VERIFY_CERT_PATH" "value" (index $data "AUTH_JWT_VERIFY_CERT_PATH"))) -}}
 {{- if not $certSet -}}
-{{- fail "\n\nERROR: br-sisbajud: AUTH_JWT_VERIFY_CERT or AUTH_JWT_VERIFY_CERT_PATH is required (lib-auth verifies no bearer signature without one; the app refuses to boot, with the auth switch on OR off). Only PLUGIN_AUTH_ENABLED=true + DEPLOYMENT_MODE=local + ENV_NAME=local is exempt.\n  set: brSisbajud.auth.jwtVerifyCert (inline PEM of the Access Manager's RSA public key/cert) or brSisbajud.auth.jwtVerifyCertSecret {name, key}\n" -}}
+{{- fail "\n\nERROR: br-sisbajud: AUTH_JWT_VERIFY_CERT or AUTH_JWT_VERIFY_CERT_PATH is required (lib-auth verifies no bearer signature without one; the app refuses to boot, with the auth switch on OR off). Only PLUGIN_AUTH_ENABLED=true + multi-tenancy off + ENV_NAME=local is exempt.\n  set: brSisbajud.auth.jwtVerifyCert (inline PEM of the Access Manager's RSA public key/cert) or brSisbajud.auth.jwtVerifyCertSecret {name, key}\n" -}}
 {{- end -}}
 {{- include $req (dict "context" $ "key" "AUTH_JWT_ISSUER" "value" (index $data "AUTH_JWT_ISSUER") "why" "with AUTH_JWT_VERIFY_CERT/_PATH (an unpinned issuer accepts any token the key ever signed; the app refuses to boot)" "set" "brSisbajud.auth.jwtIssuer (the exact `iss` the Access Manager stamps)") -}}
 {{- end -}}
@@ -1586,7 +1417,7 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- end -}}
 {{- if $ex.tlsSecret | eq "" -}}{{- fail "br-sisbajud: internal: empty generated execution TLS Secret name" -}}{{- end -}}
 {{- else if not $ex.tlsSecret -}}
-{{- fail "\n\nERROR: br-sisbajud: the execution API listener needs its server certificate and key (SISBAJUD_EXECUTION_TLS_CERT_FILE/_KEY_FILE are required in every DEPLOYMENT_MODE; the listener never serves plain HTTP).\n  set: brSisbajud.execution.tls.existingSecret (a Secret with tls.crt/tls.key, e.g. from cert-manager; the cert SANs must include the name plugin-br-sisbajud dials, e.g. <fullname>.<namespace>.svc.cluster.local)\n  or (dev only): brSisbajud.execution.tls.generate: true\n" -}}
+{{- fail "\n\nERROR: br-sisbajud: the execution API listener needs its server certificate and key (SISBAJUD_EXECUTION_TLS_CERT_FILE/_KEY_FILE are required in every mode; the listener never serves plain HTTP).\n  set: brSisbajud.execution.tls.existingSecret (a Secret with tls.crt/tls.key, e.g. from cert-manager; the cert SANs must include the name plugin-br-sisbajud dials, e.g. <fullname>.<namespace>.svc.cluster.local)\n  or (dev only): brSisbajud.execution.tls.generate: true\n" -}}
 {{- end -}}
 {{- if and (eq $ex.mtls "true") (not $ex.caSecret) -}}
 {{- fail "\n\nERROR: br-sisbajud: brSisbajud.execution.mtlsEnabled=true needs the client CA (SISBAJUD_EXECUTION_CLIENT_CA_FILE is then required).\n  set: brSisbajud.execution.clientCa.existingSecret (+ clientCa.key, default ca.crt)\n" -}}
@@ -1605,10 +1436,9 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- end -}}
 {{- end -}}
 {{- /* STA consumer (validateSTAConsumerConfig + resolveSTAStreamTransport). */ -}}
-{{- if eq (include "br-sisbajud.isTrue" $eff.STA_CONSUMER_ENABLED) "true" -}}
-{{- if $mtOn -}}
-{{- fail "\n\nERROR: br-sisbajud: the STA consumer is not supported with MULTI_TENANT_ENABLED=true (the app refuses to boot).\n  set: brSisbajud.sta.consumerEnabled=false, or multi-tenancy off\n" -}}
-{{- end -}}
+{{- /* STA consumer (validateSTAConsumerConfig + resolveSTAStreamTransport). Multi-tenant
+   runs one loop per client on the client's own topic and reads no STA_STREAM_*. */ -}}
+{{- if and (eq (include "br-sisbajud.isTrue" $eff.STA_CONSUMER_ENABLED) "true") (not $mtOn) -}}
 {{- include $req (dict "context" $ "key" "STA_STREAM_BROKERS" "value" (index $data "STA_STREAM_BROKERS") "why" "when STA_CONSUMER_ENABLED=true (br-sta's own cluster; it never falls back to global.streaming)" "set" "brSisbajud.sta.stream.brokers") -}}
 {{- if and (ne $eff.STA_STREAM_SASL_MECHANISM $unknown) (not (has $eff.STA_STREAM_SASL_MECHANISM (list "PLAIN" "SCRAM-SHA-256" "SCRAM-SHA-512"))) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: STA_STREAM_SASL_MECHANISM must be PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512 when STA_CONSUMER_ENABLED=true (SASL is mandatory on br-sta's cluster; got %q).\n  set: brSisbajud.sta.stream.saslMechanism + saslUsername + secrets.STA_STREAM_SASL_PASSWORD\n" $eff.STA_STREAM_SASL_MECHANISM) -}}
@@ -1624,12 +1454,6 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- else if and (not $plain) (ne $eff.STA_STREAM_TLS_ENABLED $unknown) -}}
 {{- fail "\n\nERROR: br-sisbajud: the STA consumer needs STA_STREAM_TLS_ENABLED=true (+ STA_STREAM_TLS_CA_CERT), or STA_STREAM_SASL_ALLOW_PLAINTEXT=true outside production.\n  set: brSisbajud.sta.stream.tlsEnabled=\"true\" + secrets.STA_STREAM_TLS_CA_CERT\n" -}}
 {{- end -}}
-{{- if not $mtOn -}}
-{{- include $req (dict "context" $ "key" "STA_EXPECTED_TENANT_ST" "value" (index $data "STA_EXPECTED_TENANT_ST") "why" "non-empty in single-tenant mode when STA_CONSUMER_ENABLED=true (br-sta's own DEFAULT_TENANT_ID)" "set" "brSisbajud.sta.expectedTenantSt") -}}
-{{- end -}}
-{{- end -}}
-{{- if and (eq (include "br-sisbajud.isTrue" $eff.STA_TRANSFERS_ENABLED) "true") $mtOn -}}
-{{- fail "\n\nERROR: br-sisbajud: STA transfers are not supported with MULTI_TENANT_ENABLED=true (the app refuses to boot).\n  set: brSisbajud.sta.transfersEnabled=false, or multi-tenancy off\n" -}}
 {{- end -}}
 {{- end -}}
 

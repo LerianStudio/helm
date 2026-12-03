@@ -1,5 +1,6 @@
 {{- if .Values.manager.enabled -}}
 {{- $m := .Values.manager -}}
+{{- $h := include "br-sta.health" (dict "root" . "component" "manager") | fromYaml -}}
 {{- $fullname := include "br-sta.componentFullname" (dict "root" . "component" "manager") -}}
 {{- $shared := include "br-sta.fullname" . -}}
 {{- $pullSecrets := $m.imagePullSecrets | default .Values.imagePullSecrets -}}
@@ -16,17 +17,11 @@ metadata:
   {{- end }}
 spec:
   revisionHistoryLimit: {{ $m.revisionHistoryLimit | default 10 }}
-  {{- if not $m.autoscaling.enabled }}
-  {{- /* hasKey, not `default`: an explicit 0 (scale to zero) must not coerce to 1. */}}
-  replicas: {{ ternary $m.replicaCount 1 (hasKey $m "replicaCount") }}
+  {{- if hasKey $h "replicas" }}
+  replicas: {{ $h.replicas }}
   {{- end }}
   strategy:
-    type: {{ $m.deploymentUpdate.type | default "RollingUpdate" }}
-    {{- if eq ($m.deploymentUpdate.type | default "RollingUpdate") "RollingUpdate" }}
-    rollingUpdate:
-      maxSurge: {{ $m.deploymentUpdate.maxSurge | default 1 }}
-      maxUnavailable: {{ $m.deploymentUpdate.maxUnavailable | default 0 }}
-    {{- end }}
+    {{- toYaml $h.strategy | nindent 4 }}
   selector:
     matchLabels:
       {{- include "br-sta.selectorLabels" (dict "root" . "component" "manager") | nindent 6 }}
@@ -50,6 +45,7 @@ spec:
       {{- end }}
       serviceAccountName: {{ include "br-sta.serviceAccountName" . }}
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $h.terminationGracePeriodSeconds }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       initContainers:
@@ -69,7 +65,7 @@ spec:
         - name: manager
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ $m.image.repository }}:{{ $m.image.tag | default .Chart.AppVersion }}"
+          image: "{{ $m.image.repository }}:{{ include "br-sta.managerTag" . }}"
           imagePullPolicy: {{ $m.image.pullPolicy | default "IfNotPresent" }}
           # ConfigMap first, Secret second: on a duplicate key the later source
           # wins, so a credential in the Secret is never shadowed by a ConfigMap
@@ -83,46 +79,34 @@ spec:
           {{- $skip := list }}
           {{- range ($env | fromYamlArray) }}{{- if .name }}{{- $skip = append $skip .name }}{{- end }}{{- end }}
           {{- $podEnv := include "br-sta.podEnvList" (dict "root" . "component" "manager" "skip" $skip) | fromYamlArray }}
-          {{- if or $env $podEnv }}
           env:
+            {{- toYaml $h.env | nindent 12 }}
             {{- with $env }}
             {{- . | nindent 12 }}
             {{- end }}
             {{- with $podEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- end }}
           ports:
             - name: http
               containerPort: {{ include "br-sta.managerPort" . }}
               protocol: TCP
+            {{- toYaml $h.ports | nindent 12 }}
+          startupProbe:
+            {{- toYaml $h.startupProbe | nindent 12 }}
           livenessProbe:
-            httpGet:
-              path: {{ $m.livenessProbe.path | default "/health" }}
-              port: http
-            initialDelaySeconds: {{ $m.livenessProbe.initialDelaySeconds | default 15 }}
-            periodSeconds: {{ $m.livenessProbe.periodSeconds | default 20 }}
-            timeoutSeconds: {{ $m.livenessProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ $m.livenessProbe.successThreshold | default 1 }}
-            failureThreshold: {{ $m.livenessProbe.failureThreshold | default 3 }}
+            {{- toYaml $h.livenessProbe | nindent 12 }}
           readinessProbe:
-            httpGet:
-              path: {{ $m.readinessProbe.path | default "/readyz" }}
-              port: http
-            initialDelaySeconds: {{ $m.readinessProbe.initialDelaySeconds | default 5 }}
-            periodSeconds: {{ $m.readinessProbe.periodSeconds | default 10 }}
-            timeoutSeconds: {{ $m.readinessProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ $m.readinessProbe.successThreshold | default 1 }}
-            failureThreshold: {{ $m.readinessProbe.failureThreshold | default 3 }}
-          {{- with $m.extraVolumeMounts }}
+            {{- toYaml $h.readinessProbe | nindent 12 }}
+          {{- with include "br-sta.podVolumeMounts" (dict "root" . "component" "manager") }}
           volumeMounts:
-            {{- toYaml . | nindent 12 }}
+            {{- . | nindent 12 }}
           {{- end }}
           resources:
             {{- toYaml $m.resources | nindent 12 }}
-      {{- with $m.extraVolumes }}
+      {{- with include "br-sta.podVolumes" (dict "root" . "component" "manager") }}
       volumes:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       {{- if or $m.nodeSelector $m.affinity $m.tolerations }}
       {{- include "lerian-common.scheduling" $m | nindent 6 }}

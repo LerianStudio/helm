@@ -2,7 +2,7 @@
 {{- include "br-sta.validate" . -}}
 {{- /* The SHARED app ConfigMap (manager + worker). Chart-modeled keys
    (templates/_helpers.tpl br-sta.configmapData), then the escape hatch: any other
-   common.configmap key is emitted verbatim, except the keys the app no longer
+   common.configmap key is emitted verbatim, except the keys the image no longer
    reads (br-sta.removedKey). */ -}}
 {{- $body := include "br-sta.configmapData" . -}}
 {{- $emitted := fromYaml $body -}}

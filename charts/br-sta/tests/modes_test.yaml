@@ -465,11 +465,39 @@ tests:
       common:
         configmap:
           RABBITMQ_HOST: old-broker
+          DEFAULT_TENANT_ID: old-tenant
+          OUTBOX_ENABLED: "true"
     template: templates/common/configmap.yaml
     asserts:
       - equal:
           path: data.RABBITMQ_HOST
           value: old-broker
+      - equal:
+          path: data.DEFAULT_TENANT_ID
+          value: old-tenant
+      - equal:
+          path: data.OUTBOX_ENABLED
+          value: "true"
+  - it: passes a retired key put in the Secret escape hatch through as an inert value
+    set:
+      common:
+        secrets:
+          AUDIT_PUBLISHER_SERVICE_NAME: old-publisher
+    template: templates/common/secrets.yaml
+    asserts:
+      - equal:
+          path: stringData.AUDIT_PUBLISHER_SERVICE_NAME
+          value: old-publisher
+  - it: passes a retired key put in the worker escape hatch through as an inert value
+    set:
+      worker:
+        configmap:
+          OUTBOX_BATCH_SIZE: "50"
+    template: templates/worker/configmap.yaml
+    asserts:
+      - equal:
+          path: data.OUTBOX_BATCH_SIZE
+          value: "50"
   - it: serves the health port only on the manager Service
     template: templates/manager/service.yaml
     asserts:

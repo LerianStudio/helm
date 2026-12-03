@@ -947,6 +947,14 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- $envName := include "br-sta.envName" . -}}
 {{- $mtOn := eq (include "br-sta.multiTenantEnabled" .) "true" -}}
 {{- $isTrue := "br-sta.isTrue" -}}
+{{- /* The image reads these as true or false only (lib-commons SetConfigFromEnvVars, no case folding, no 1/t). The chart takes only the exact strings, so its own branches read the same value the pod does. */ -}}
+{{- $telemetryEnv := include "lerian-common.globalValue" (dict "context" . "configmap" ($c.configmap | default dict) "block" "observability" "field" "enabled" "nativeKey" "ENABLE_TELEMETRY" "default" "false") -}}
+{{- range $k := list "MULTI_TENANT_ENABLED" "STREAMING_TLS_ENABLED" "STREAMING_SASL_ALLOW_PLAINTEXT" "MULTI_TENANT_ALLOW_INSECURE_HTTP" "MULTI_TENANT_REDIS_TLS" "IDP_DECLARATION_ENABLED" "STREAMING_TOPIC_AUTO_PROVISION" "ENABLE_TELEMETRY" -}}
+{{- $bv := toString (ternary $telemetryEnv (index $data $k | default "") (eq $k "ENABLE_TELEMETRY")) -}}
+{{- if not (has $bv (list "" "true" "false")) -}}
+{{- fail (printf "\n\nERROR: br-sta: %s must be exactly true or false (got %q): the image reads no 1, t or uppercase spelling, and the chart takes no padded one.\n" $k $bv) -}}
+{{- end -}}
+{{- end -}}
 {{- /* Inbound auth switch. */ -}}
 {{- $auth := toString (index $data "PLUGIN_AUTH_ENABLED") -}}
 {{- if not (has $auth (list "true" "false")) -}}
@@ -1222,25 +1230,4 @@ can complete (Istio / Linkerd); inert without a mesh.
 {{- define "br-sta.meshAnnotations" -}}
 sidecar.istio.io/nativeSidecar: "true"
 config.alpha.linkerd.io/proxy-enable-native-sidecar: "true"
-{{- end -}}
-
-{{/*
-br-sta.removedKeys — env keys the image no longer reads (inert), a leftover of an
-older chart values file. They are dropped from the ConfigMap/Secret escape
-hatches (common.configmap, common.secrets, worker.configmap); NOTES.txt lists
-any still set. The multi-tenant keys are NOT here: the Tenant Manager client
-reads them. Source: the br-sta image 1.5 config (a knob it deleted, or one whose
-tag is inert).
-*/}}
-{{- define "br-sta.removedKeys" -}}
-{{- list "REPORTER_EVENTS_CONSUMER_ROUTING_KEY" "REPORTER_EVENTS_ACOS010_PRODUCER_CATEGORY" "REPORTER_EVENTS_EXPECTED_TENANT" "POSTGRES_MAX_CONNECTIONS" "POSTGRES_SHARED_BUFFERS" "TRUST_STORE_DEFAULT_PAGE_SIZE" "TRUST_STORE_EXPIRING_SOON_DAYS" "TRUST_STORE_MAX_CERT_SIZE_BYTES" "TRUST_STORE_MAX_PAGE_SIZE" "TRUST_STORE_S3_BUCKET" "TRUST_STORE_S3_ENDPOINT" "TRUST_STORE_S3_PATH_STYLE" "TRUST_STORE_S3_REGION" "M2M_TARGET_SERVICE" "M2M_CREDENTIAL_CACHE_TTL_SEC" "DEFAULT_TENANT_ID" "DB_METRICS_INTERVAL_SEC" "IDEMPOTENCY_RETRY_WINDOW_SEC" "RABBITMQ_EXCHANGE" "MAX_PAGINATION_LIMIT" "MAX_PAGINATION_MONTH_DATE_RANGE" "AUDIT_API_DEFAULT_PAGE_SIZE" "AUDIT_API_MAX_PAGE_SIZE" "AUDIT_API_MAX_EXPORT_DATE_RANGE_DAYS" "SWAGGER_TITLE" "SWAGGER_VERSION" "SWAGGER_DESCRIPTION" "SWAGGER_BASE_PATH" "SWAGGER_LEFT_DELIM" "SWAGGER_RIGHT_DELIM" "BUSINESS_EVENTS_INTERVAL_SEC" "BUSINESS_EVENTS_BATCH_SIZE" "BUSINESS_EVENTS_MAX_ATTEMPTS" "BUSINESS_EVENTS_LOCK_CLASS_ID" "BUSINESS_EVENTS_SERVICE_NAME" "SCHEDULER_SERVICE_NAME" "SCHEDULER_STALE_CLEANUP_INTERVAL_HOURS" "AUDIT_PUBLISHER_INTERVAL_SEC" "AUDIT_PUBLISHER_BATCH_SIZE" "AUDIT_PUBLISHER_MAX_ATTEMPTS" "AUDIT_PUBLISHER_LOCK_CLASS_ID" "AUDIT_PUBLISHER_SERVICE_NAME" "AUDIT_CONSUMER_DEDUP_TTL_SEC" "AUDIT_CONSUMER_SERVICE_NAME" "AUDIT_PARTITION_SERVICE_NAME" "AUDIT_CLEANUP_ENABLED" "AUDIT_CLEANUP_INTERVAL_HOURS" "AUDIT_CLEANUP_RETENTION_DAYS" "AUDIT_CLEANUP_SERVICE_NAME" "AUDIT_VERIFIER_SERVICE_NAME" "AUDIT_EXPORT_GENERATOR_SERVICE_NAME" | toJson -}}
-{{- end -}}
-
-{{/*
-br-sta.removedKey — "true" when env key `key` is inert for the image: listed in
-br-sta.removedKeys, or an OUTBOX_* key (the outbox is configured by the lib). Input: dict root, key.
-*/}}
-{{- define "br-sta.removedKey" -}}
-{{- $k := toString .key -}}
-{{- if or (has $k (include "br-sta.removedKeys" .root | fromJsonArray)) (hasPrefix "OUTBOX_" $k) -}}true{{- end -}}
 {{- end -}}

@@ -947,12 +947,12 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- $envName := include "br-sta.envName" . -}}
 {{- $mtOn := eq (include "br-sta.multiTenantEnabled" .) "true" -}}
 {{- $isTrue := "br-sta.isTrue" -}}
-{{- /* The image parses these with lib-commons SetConfigFromEnvVars: only the exact strings true and false (no case folding, no 1/t), anything else refuses the boot. */ -}}
+{{- /* The image reads these as true or false only (lib-commons SetConfigFromEnvVars, no case folding, no 1/t). The chart takes only the exact strings, so its own branches read the same value the pod does. */ -}}
 {{- $telemetryEnv := include "lerian-common.globalValue" (dict "context" . "configmap" ($c.configmap | default dict) "block" "observability" "field" "enabled" "nativeKey" "ENABLE_TELEMETRY" "default" "false") -}}
 {{- range $k := list "MULTI_TENANT_ENABLED" "STREAMING_TLS_ENABLED" "STREAMING_SASL_ALLOW_PLAINTEXT" "MULTI_TENANT_ALLOW_INSECURE_HTTP" "MULTI_TENANT_REDIS_TLS" "IDP_DECLARATION_ENABLED" "STREAMING_TOPIC_AUTO_PROVISION" "ENABLE_TELEMETRY" -}}
 {{- $bv := toString (ternary $telemetryEnv (index $data $k | default "") (eq $k "ENABLE_TELEMETRY")) -}}
 {{- if not (has $bv (list "" "true" "false")) -}}
-{{- fail (printf "\n\nERROR: br-sta: %s must be exactly true or false (got %q); the image refuses any other spelling at boot.\n" $k $bv) -}}
+{{- fail (printf "\n\nERROR: br-sta: %s must be exactly true or false (got %q): the image reads no 1, t or uppercase spelling, and the chart takes no padded one.\n" $k $bv) -}}
 {{- end -}}
 {{- end -}}
 {{- /* Inbound auth switch. */ -}}

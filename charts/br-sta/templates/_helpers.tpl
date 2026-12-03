@@ -458,9 +458,12 @@ it outside development, rc.10 binds each client's database and streaming.
 {{- define "br-sta.managerTag" -}}{{ .Values.manager.image.tag | default .Chart.AppVersion }}{{- end -}}
 {{- define "br-sta.workerTag" -}}{{ .Values.worker.image.tag | default .Values.manager.image.tag | default .Chart.AppVersion }}{{- end -}}
 
+{{/* br-sta.isSemver — "true" when the tag (a string) is SemVer. */}}
+{{- define "br-sta.isSemver" -}}{{- if regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" (toString .) -}}true{{- end -}}{{- end -}}
+
 {{/* br-sta.tagBelow — "true" when dict tag is SemVer and sorts below dict min; a non-SemVer tag never is. */}}
 {{- define "br-sta.tagBelow" -}}
-{{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" (toString .tag)) (lt ((semver (toString .tag)).Compare (semver .min)) 0) -}}true{{- end -}}
+{{- if and (include "br-sta.isSemver" .tag) (lt ((semver (toString .tag)).Compare (semver .min)) 0) -}}true{{- end -}}
 {{- end -}}
 
 {{/*

@@ -1,4 +1,4 @@
-suite: br-ccs fails at render on values the CCS 1.1.x boot refuses
+suite: br-ccs fails at render on values the CCS boot refuses
 # tests/values/boot-contract.yaml is a production install the app accepts. Each
 # test changes one value and expects the render to fail with the variable to fix,
 # instead of a pod that crash-loops at boot.
@@ -20,15 +20,8 @@ tests:
           path: data.PLUGIN_AUTH_ENABLED
           value: "true"
       - equal:
-          path: data.OUTBOX_ENABLED
-          value: "true"
-      - equal:
-          path: data.REDIS_TLS
-          value: "true"
-      - notExists:
           path: data.ALLOW_INSECURE_REDIS
-      - notExists:
-          path: data.REPORTER_ENABLED
+          value: "false"
       - equal:
           path: data.PLUGIN_AUTH_HOST
           value: https://auth.example.com
@@ -73,22 +66,6 @@ tests:
           count: 0
         template: templates/boot-contract.yaml
 
-  - it: refuses a boolean the app does not parse (OUTBOX_ENABLED "1")
-    template: templates/boot-contract.yaml
-    set:
-      brCcs.configmap.OUTBOX_ENABLED: "1"
-    asserts:
-      - failedTemplate:
-          errorPattern: "OUTBOX_ENABLED must be exactly \"true\" or \"false\""
-
-  - it: refuses a boolean the app does not parse (REDIS_TLS "TRUE")
-    template: templates/boot-contract.yaml
-    set:
-      brCcs.configmap.REDIS_TLS: "TRUE"
-    asserts:
-      - failedTemplate:
-          errorPattern: "REDIS_TLS must be exactly \"true\" or \"false\""
-
   - it: refuses a boolean the app does not parse (CCS_DETAIL_MESSAGE_EMIT_ENABLED "False")
     template: templates/boot-contract.yaml
     set:
@@ -96,6 +73,38 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "CCS_DETAIL_MESSAGE_EMIT_ENABLED must be exactly"
+
+  - it: refuses a setting the image does not read (MAX_PAGINATION_LIMIT)
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.MAX_PAGINATION_LIMIT: "7"
+    asserts:
+      - failedTemplate:
+          errorPattern: "MAX_PAGINATION_LIMIT"
+
+  - it: refuses a setting the image does not read (OUTBOX_MAX_DISPATCH_ATTEMPTS)
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.OUTBOX_MAX_DISPATCH_ATTEMPTS: "5"
+    asserts:
+      - failedTemplate:
+          errorPattern: "OUTBOX_MAX_DISPATCH_ATTEMPTS"
+
+  - it: refuses a streaming tuning key the chart does not deliver (STREAMING_RECORD_RETRIES)
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.STREAMING_RECORD_RETRIES: "10"
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_RECORD_RETRIES"
+
+  - it: refuses a secret name under the ConfigMap (OBJECT_STORAGE_CCS_ACCESS_KEY)
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.OBJECT_STORAGE_CCS_ACCESS_KEY: "k"
+    asserts:
+      - failedTemplate:
+          errorPattern: "OBJECT_STORAGE_CCS_ACCESS_KEY"
 
   - it: refuses an ENV_NAME the app logger does not accept
     template: templates/boot-contract.yaml
@@ -158,16 +167,6 @@ tests:
           count: 0
         template: templates/boot-contract.yaml
 
-  - it: refuses PLUGIN_AUTH_ENABLED=false with DEPLOYMENT_MODE=saas even in development
-    template: templates/boot-contract.yaml
-    set:
-      brCcs.configmap.ENV_NAME: development
-      brCcs.configmap.DEPLOYMENT_MODE: saas
-      brCcs.configmap.PLUGIN_AUTH_ENABLED: "false"
-    asserts:
-      - failedTemplate:
-          errorPattern: "PLUGIN_AUTH_ENABLED=false is only accepted"
-
   - it: refuses an auth switch that is not exactly true or false
     template: templates/boot-contract.yaml
     set:
@@ -228,22 +227,13 @@ tests:
       - failedTemplate:
           errorPattern: "OBJECT_STORAGE_CCS_SSE_ALGORITHM=none is only accepted"
 
-  - it: requires the KMS key id with aws:kms
+  - it: refuses aws:kms, which the image does not support
     template: templates/boot-contract.yaml
     set:
       brCcs.configmap.OBJECT_STORAGE_CCS_SSE_ALGORITHM: aws:kms
     asserts:
       - failedTemplate:
-          errorPattern: "OBJECT_STORAGE_CCS_SSE_KMS_KEY_ID is required"
-
-  - it: accepts aws:kms with the KMS key id
-    template: templates/boot-contract.yaml
-    set:
-      brCcs.configmap.OBJECT_STORAGE_CCS_SSE_ALGORITHM: aws:kms
-      brCcs.configmap.OBJECT_STORAGE_CCS_SSE_KMS_KEY_ID: arn:aws:kms:sa-east-1:000000000000:key/placeholder
-    asserts:
-      - hasDocuments:
-          count: 0
+          errorPattern: "the image does not support aws:kms"
 
   - it: refuses an unknown SSE algorithm
     template: templates/boot-contract.yaml
@@ -251,7 +241,7 @@ tests:
       brCcs.configmap.OBJECT_STORAGE_STA_SSE_ALGORITHM: aes-256
     asserts:
       - failedTemplate:
-          errorPattern: "is not accepted. Accepted values: AES256, aws:kms, none"
+          errorPattern: "is not accepted. Accepted values: AES256, none"
 
   # --- 4. License and 5. crypto master key ----------------------------------
   - it: requires LICENSE_KEY in every environment
@@ -428,97 +418,14 @@ tests:
           count: 0
         template: templates/boot-contract.yaml
 
-  - it: refuses OUTBOX_ENABLED false written as a YAML boolean, as rendered
-    template: templates/configmap.yaml
-    set:
-      brCcs.configmap.OUTBOX_ENABLED: false
-    asserts:
-      - failedTemplate:
-          errorPattern: "OUTBOX_ENABLED must be \"true\""
-        template: templates/boot-contract.yaml
-
-  # --- 8. Redis TLS ---------------------------------------------------------
-  - it: refuses plaintext external Redis without the bypass
-    template: templates/boot-contract.yaml
-    set:
-      brCcs.configmap.REDIS_TLS: "false"
-    asserts:
-      - failedTemplate:
-          errorPattern: "REDIS_TLS=false needs ALLOW_INSECURE_REDIS"
-
-  - it: accepts plaintext Redis with ALLOW_INSECURE_REDIS
-    template: templates/configmap.yaml
-    set:
-      brCcs.configmap.REDIS_TLS: "false"
-      brCcs.configmap.ALLOW_INSECURE_REDIS: "true"
-    asserts:
-      - equal:
-          path: data.REDIS_TLS
-          value: "false"
-      - equal:
-          path: data.ALLOW_INSECURE_REDIS
-          value: "true"
-      - hasDocuments:
-          count: 0
-        template: templates/boot-contract.yaml
-
-  - it: keeps plaintext external Redis with ALLOW_INSECURE_TLS when REDIS_TLS is unset
-    template: templates/configmap.yaml
-    set:
-      brCcs.extraEnvVars.ALLOW_INSECURE_TLS: "true"
-    asserts:
-      - equal:
-          path: data.REDIS_TLS
-          value: "false"
-      - notExists:
-          path: data.ALLOW_INSECURE_REDIS
-      - hasDocuments:
-          count: 0
-        template: templates/boot-contract.yaml
-
-  - it: keeps plaintext external Redis with ALLOW_INSECURE_REDIS when REDIS_TLS is unset
-    template: templates/configmap.yaml
-    set:
-      brCcs.configmap.ALLOW_INSECURE_REDIS: "true"
-    asserts:
-      - equal:
-          path: data.REDIS_TLS
-          value: "false"
-      - hasDocuments:
-          count: 0
-        template: templates/boot-contract.yaml
-
-  - it: keeps an explicit REDIS_TLS false written as a YAML boolean
-    template: templates/configmap.yaml
-    set:
-      brCcs.configmap.REDIS_TLS: false
-      brCcs.configmap.ALLOW_INSECURE_REDIS: "true"
-    asserts:
-      - equal:
-          path: data.REDIS_TLS
-          value: "false"
-      - hasDocuments:
-          count: 0
-        template: templates/boot-contract.yaml
-
-  - it: refuses a YAML boolean false REDIS_TLS without the bypass
-    template: templates/boot-contract.yaml
-    set:
-      brCcs.configmap.REDIS_TLS: false
-    asserts:
-      - failedTemplate:
-          errorPattern: "REDIS_TLS=false needs ALLOW_INSECURE_REDIS"
-
-  - it: renders plaintext plus the bypass for the bundled valkey subchart
+  # --- 8. Redis plaintext bypass: only the bundled valkey gets it -----------
+  - it: renders the plaintext bypass for the bundled valkey subchart
     template: templates/configmap.yaml
     set:
       valkey.enabled: true
       valkey.external: false
       brCcs.configmap.REDIS_HOST: ""
     asserts:
-      - equal:
-          path: data.REDIS_TLS
-          value: "false"
       - equal:
           path: data.ALLOW_INSECURE_REDIS
           value: "true"
@@ -537,35 +444,10 @@ tests:
           path: data.REDIS_HOST
           value: managed-redis.example.internal:6379
       - equal:
-          path: data.REDIS_TLS
-          value: "true"
-      - notExists:
           path: data.ALLOW_INSECURE_REDIS
+          value: "false"
       - hasDocuments:
           count: 0
-        template: templates/boot-contract.yaml
-
-  - it: refuses plaintext to a custom REDIS_HOST without the bypass, bundled valkey on
-    template: templates/boot-contract.yaml
-    set:
-      valkey.enabled: true
-      valkey.external: false
-      brCcs.configmap.REDIS_HOST: managed-redis.example.internal:6379
-      brCcs.configmap.REDIS_TLS: "false"
-    asserts:
-      - failedTemplate:
-          errorPattern: "REDIS_TLS=false needs ALLOW_INSECURE_REDIS"
-
-  - it: refuses plaintext to the bundled valkey when ALLOW_INSECURE_REDIS is set to false
-    template: templates/configmap.yaml
-    set:
-      valkey.enabled: true
-      valkey.external: false
-      brCcs.configmap.REDIS_HOST: ""
-      brCcs.configmap.ALLOW_INSECURE_REDIS: "false"
-    asserts:
-      - failedTemplate:
-          errorPattern: "REDIS_TLS=false needs ALLOW_INSECURE_REDIS"
         template: templates/boot-contract.yaml
 
   - it: keeps ALLOW_INSECURE_REDIS false written as a YAML boolean instead of the chart bypass
@@ -574,29 +456,11 @@ tests:
       valkey.enabled: true
       valkey.external: false
       brCcs.configmap.REDIS_HOST: ""
-      brCcs.configmap.REDIS_TLS: "true"
       brCcs.configmap.ALLOW_INSECURE_REDIS: false
     asserts:
       - equal:
           path: data.ALLOW_INSECURE_REDIS
           value: "false"
-
-  - it: drops the bypass when the bundled valkey is set to TLS
-    template: templates/configmap.yaml
-    set:
-      valkey.enabled: true
-      valkey.external: false
-      brCcs.configmap.REDIS_HOST: ""
-      brCcs.configmap.REDIS_TLS: "true"
-    asserts:
-      - equal:
-          path: data.REDIS_TLS
-          value: "true"
-      - notExists:
-          path: data.ALLOW_INSECURE_REDIS
-      - hasDocuments:
-          count: 0
-        template: templates/boot-contract.yaml
 
   # --- 9. CRM ---------------------------------------------------------------
   - it: requires CRM_URL
@@ -628,31 +492,68 @@ tests:
           count: 0
         template: templates/boot-contract.yaml
 
-  - it: requires CRM_ORGANIZATION_ID
+  # --- 9b. Streaming has no off switch ---------------------------------------
+  - it: requires STREAMING_BROKERS in single-tenant mode
     template: templates/boot-contract.yaml
     set:
-      brCcs.configmap.CRM_ORGANIZATION_ID: ""
+      brCcs.configmap.STREAMING_BROKERS: ""
     asserts:
       - failedTemplate:
-          errorPattern: "CRM_ORGANIZATION_ID is required"
+          errorPattern: "STREAMING_BROKERS is required in single-tenant mode"
 
-  # --- 10. Reporter, outbox and circuit breaker -----------------------------
-  - it: requires REPORTER_URL whatever REPORTER_ENABLED says
+  - it: takes the brokers from global.streaming
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.STREAMING_BROKERS
+          value: kafka.example.internal:9093
+
+  - it: refuses an empty STREAMING_BROKERS key even with global.streaming.brokers (it ships as "")
     template: templates/boot-contract.yaml
     set:
-      brCcs.configmap.REPORTER_ENABLED: "false"
+      brCcs.configmap.STREAMING_BROKERS: ""
+      global.streaming.brokers: kafka.example.internal:9093
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_BROKERS is required in single-tenant mode"
+
+  - it: refuses plaintext streaming outside development
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.STREAMING_TLS_ENABLED: "false"
+      brCcs.configmap.STREAMING_SASL_MECHANISM: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_TLS_ENABLED must be true outside a development ENV_NAME"
+
+  - it: refuses a broker leg without SASL outside development
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.STREAMING_SASL_MECHANISM: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_SASL_MECHANISM is required outside a development ENV_NAME"
+
+  - it: accepts a plaintext broker in a development ENV_NAME
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.ENV_NAME: development
+      brCcs.configmap.STREAMING_TLS_ENABLED: "false"
+      brCcs.configmap.STREAMING_SASL_MECHANISM: ""
+      brCcs.configmap.STREAMING_SASL_USERNAME: ""
+      brCcs.secrets.STREAMING_SASL_PASSWORD: ""
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # --- 10. Reporter and circuit breaker -----------------------------
+  - it: requires REPORTER_URL
+    template: templates/boot-contract.yaml
+    set:
       brCcs.configmap.REPORTER_URL: ""
     asserts:
       - failedTemplate:
           errorPattern: "REPORTER_URL is required: the app always dials the Reporter"
-
-  - it: refuses OUTBOX_ENABLED=false
-    template: templates/boot-contract.yaml
-    set:
-      brCcs.configmap.OUTBOX_ENABLED: "false"
-    asserts:
-      - failedTemplate:
-          errorPattern: "OUTBOX_ENABLED must be \"true\""
 
   - it: refuses CIRCUIT_BREAKER_ENABLED=false
     template: templates/boot-contract.yaml
@@ -669,3 +570,11 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "brCcs.configmap.CRM_URL is required"
+
+  - it: refuses a Valkey CA in brCcs.secrets
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.REDIS_CA_CERT: LS0tLS1CRUdJTg==
+    asserts:
+      - failedTemplate:
+          errorPattern: "brCcs.valkeyCaSecret"

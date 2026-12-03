@@ -1,21 +1,21 @@
 # br-ccs Helm Chart
 
 Helm chart for **br-ccs** — Lerian's Go service for the BACEN **CCS (Cadastro de
-Clientes do Sistema Financeiro Nacional)** regulatory integration. It ingests
-customer-relationship data (from Fetcher), computes the daily delta, renders the
-BACEN XML layouts, transmits via **STA**, and reconciles the responses, honoring
-judicial secrecy (liminares / LC 105) and LGPD.
+Clientes do Sistema Financeiro Nacional)** regulatory integration. It computes the
+daily delta of customer relationships, renders the BACEN XML layouts, transmits
+via **STA**, and reconciles the responses, honoring judicial secrecy
+(liminares / LC 105) and LGPD. The image runs in two tenancy modes, described
+below.
 
 - Chart name: `br-ccs-helm`
 - Chart type: `single-service`
-- Source: https://github.com/LerianStudio/br-sfn (`services/ccs`)
 
 ## Chart Contract
 
 - Chart type: `single-service`
-- Required secrets: `brCcs.secrets.CCS_CRYPTO_MASTER_KEY` (AES-256-GCM, 64 hex chars), `brCcs.secrets.LICENSE_KEY` and, with auth on (the default), the Reporter and STA M2M client credentials. The chart refuses to render without them (see [Boot contract](#boot-contract)). `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are single-sourced from the bundled `<release>-{postgresql,valkey}` Secrets via `secretKeyRef` when those subcharts are enabled; supply them (or `<subchart>.auth.existingSecret`) for external infra. `FETCHER_CRYPTO_KEY` is optional (empty = passthrough). See `docs/helm-chart-standard.md`.
+- Required secrets: `brCcs.secrets.CCS_CRYPTO_MASTER_KEY` (AES-256-GCM, 64 hex chars), `brCcs.secrets.LICENSE_KEY` and, with auth on (the default), the Reporter and STA M2M client credentials. The chart refuses to render without them (see [Boot contract](#boot-contract)). The master key is a deploy secret in both modes: it reaches the container through the chart Secret, or through the Secret named by `brCcs.existingSecretName` with `brCcs.useExistingSecret: true`, never through the ConfigMap. `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are single-sourced from the bundled `<release>-{postgresql,valkey}` Secrets via `secretKeyRef` when those subcharts are enabled; supply them (or `<subchart>.auth.existingSecret`) for external infra. See `docs/helm-chart-standard.md`.
 - Dependency notes: Bundled PostgreSQL and Valkey subcharts are used unless external services are configured. No MongoDB.
-- Production overrides: Disable the bundled subcharts (`<subchart>.enabled=false`, `.external=true`), set `POSTGRES_HOST`/`REDIS_HOST`, and supply secrets via a secrets manager or `brCcs.useExistingSecret`; override image tags, ingress, resources, and integration endpoints (Fetcher/STA/Reporter).
+- Production overrides: Disable the bundled subcharts (`<subchart>.enabled=false`, `.external=true`), set `POSTGRES_HOST`/`REDIS_HOST`, and supply secrets via a secrets manager or `brCcs.useExistingSecret`; override image tags, ingress, resources, and integration endpoints (STA/Reporter).
 - Source/license: Source is in `github.com/LerianStudio/helm`; chart license is Elastic License 2.0. The br-ccs service itself is proprietary (Lerian Studio).
 
 ## TL;DR
@@ -36,10 +36,45 @@ The render fails, naming the variable, until every value the app needs at boot i
 | Container port / Service port | `4030` (`SERVER_ADDRESS=:4030`) |
 | Service type | `ClusterIP` |
 | Run mode | Single Deployment, `CCS_RUN_MODE=all` (API + workers) |
-| Liveness probe | `GET /health` |
-| Readiness probe | `GET /readyz` (PROJECT_RULES §13.4) |
-| Persistence | PostgreSQL (no MongoDB) |
-| Cache / idempotency / rate-limit | Redis / Valkey |
+| Health port | `8099`, an internal Service port named `health` (ClusterIP only: it is unauthenticated, so a LoadBalancer or NodePort Service omits it), never behind the Ingress |
+| Startup / liveness probe | `GET /health` on the health port |
+| Readiness probe | `GET /readyz` on the health port |
+| Persistence | PostgreSQL (no MongoDB); none in multi-tenant mode |
+| Cache / idempotency | Redis / Valkey |
+
+The probes, `HEALTH_PORT`, the shutdown timings, the grace period, the rollout
+strategy and the PodDisruptionBudget come from the `lerian-common` health preset
+(`brCcs.health.stack: go`); they are not values, and the chart refuses
+`brCcs.pdb`, `brCcs.deploymentUpdate` and any probe or grace-period override.
+The chart requires an image that serves `/readyz` on the health port.
+
+## Tenancy modes
+
+One image, two modes, chosen by `brCcs.multiTenant.enabled`.
+
+| | Single-tenant (default) | Multi-tenant |
+|---|---|---|
+| Who it serves | One client per installation | Each request's client, resolved by the Tenant Manager |
+| Database | Installation PostgreSQL, opened at boot | None: each client's database comes from the Tenant Manager |
+| Migrations | `brCcs.migrations` Job (hook) | No Job: the Tenant Manager applies each client's migrations |
+| Init container | Waits for PostgreSQL | None |
+| Streaming | `STREAMING_BROKERS` required (global.streaming or `brCcs.configmap`), source `br-ccs`; outside development the app also requires TLS and SASL, and the render refuses a broker leg without them (`STREAMING_TLS_ENABLED`, `STREAMING_SASL_MECHANISM`, `STREAMING_SASL_USERNAME`, `brCcs.secrets.STREAMING_SASL_PASSWORD`) | Rendered by none: each client brings its own brokers |
+| Client credentials | `REPORTER_*`, `STA_*` and `CRM_*` pairs in `brCcs.secrets` | Read per client from the AWS Secrets Manager (`tenants/<env>/<client>/br-ccs/m2m/<target>/credentials`) |
+
+Multi-tenant mode renders the whole `MULTI_TENANT_*` group and the render
+refuses it without: `MULTI_TENANT_URL` and `MULTI_TENANT_REDIS_HOST` (or
+`global.multiTenant.url` and `.redisHost`), `brCcs.secrets.MULTI_TENANT_SERVICE_API_KEY`,
+`brCcs.configmap.AWS_REGION` (the Secrets Manager region), and an environment the
+tenant lookup accepts: `ENVIRONMENT_NAME`, else `ENV_NAME`, must be `development`,
+`staging` or `production` (set `ENVIRONMENT_NAME` when `ENV_NAME` is another name).
+It also refuses `PLUGIN_AUTH_ENABLED=false` and fixed `REPORTER_TEMPLATE_ID_*`
+values (use `REPORTER_TEMPLATE_NAME_*`). Disable the bundled PostgreSQL subchart
+in this mode (`postgresql.enabled=false`): the image does not open it.
+The bundled Valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`): the render refuses the bundled Valkey there, so set `valkey.enabled=false` and point `REDIS_HOST` at a Valkey with TLS. Outside development the buckets default to `OBJECT_STORAGE_STA_DISABLE_SSL` and `OBJECT_STORAGE_CCS_DISABLE_SSL` `"false"` and the tenant-event Redis to `MULTI_TENANT_REDIS_TLS` `"true"`; the render refuses the plaintext values, an `http://` `OBJECT_STORAGE_STA_ENDPOINT` or `OBJECT_STORAGE_CCS_ENDPOINT` on a bound bucket, and an `http://` `PLUGIN_AUTH_HOST`, which the app refuses at boot.
+
+AWS credentials for the Secrets Manager come from IRSA on EKS
+(`brCcs.serviceAccount.annotations`), or from the IAM Roles Anywhere sidecar
+(`aws.rolesAnywhere.*`, off by default, the same block the other charts use).
 
 ## Dependencies
 
@@ -60,31 +95,32 @@ license file, so use `LICENSE_KEY`.
 
 ### Boot contract
 
-The app (CCS 1.1.x) refuses to boot on a set of values. The chart runs the same
+The app refuses to boot on a set of values. The chart runs the same
 checks at render time (`templates/_validate.tpl`), so `helm template` and
 `helm install` fail with the variable to fix instead of a pod that crash-loops.
 A value in `brCcs.extraEnvVars` counts as set, except a credential the chart
 Secret renders (passwords, `LICENSE_KEY`, `CCS_CRYPTO_MASTER_KEY`, `*_CLIENT_SECRET`,
-`*_API_KEY`, `*_SECRET_KEY`, `STREAMING_SASL_PASSWORD`, …): set there, it fails the
+`*_SECRET_KEY`, `STREAMING_SASL_PASSWORD`, …): set there, it fails the
 render, because `extraEnvVars` is rendered into the ConfigMap in plaintext. Put it in
 `brCcs.secrets`. Ids, access-key ids and CA certificates are not refused.
 
 | Value | Rule |
 |-------|------|
 | `ENV_NAME` | `production`, `staging`, `uat` or `local` as written, or a development name in any case. Anything else (`homolog`, `Production`) is refused by the app logger. |
-| `REDIS_TLS`, `OUTBOX_ENABLED`, `CIRCUIT_BREAKER_ENABLED`, `CCS_DETAIL_MESSAGE_EMIT_ENABLED` | Exactly `"true"` or `"false"`: the app refuses `"1"`, `"t"` or `"TRUE"`. |
-| `PLUGIN_AUTH_ENABLED` | Default `"true"`. `"false"` only with a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`) outside `DEPLOYMENT_MODE=saas`. |
+| `CIRCUIT_BREAKER_ENABLED`, `CCS_DETAIL_MESSAGE_EMIT_ENABLED` | Exactly `"true"` or `"false"`: the app refuses `"1"`, `"t"` or `"TRUE"`. |
+| `PLUGIN_AUTH_ENABLED` | Default `"true"`. `"false"` only in single-tenant mode with a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`). |
 | `PLUGIN_AUTH_HOST` (or `global.auth.host`) | Required with auth on. |
-| `REPORTER_CLIENT_ID/SECRET`, `STA_CLIENT_ID/SECRET` | Required with auth on, even with `STA_ENABLED=false`. |
-| `OBJECT_STORAGE_{STA,CCS}_SSE_ALGORITHM` | Required: both buckets are always bound. `AES256` (recommended), `aws:kms` with `*_SSE_KMS_KEY_ID`, or `none` in development only. |
+| `REPORTER_CLIENT_ID/SECRET`, `STA_CLIENT_ID/SECRET` | Required with auth on in single-tenant mode, even with `STA_ENABLED=false`. |
+| `OBJECT_STORAGE_{STA,CCS}_SSE_ALGORITHM` | Required: both buckets are always bound. `AES256` (recommended) or `none` in development only; `aws:kms` is refused. |
 | `LICENSE_KEY` | Required in every environment. The chart mounts no license file, so `LICENSE_FILE_PATH` does not count. |
 | `CCS_CRYPTO_MASTER_KEY` | Required, 64 hex chars. An argocd-vault-plugin placeholder (`<path:...>`) passes the shape check; the plugin replaces it after the render. |
 | `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS` | Required with `ENV_NAME=production`; no `0.0.0.0/0` or `*`. |
 | `REPORTER_TEMPLATE_{NAME,ID}_<t>` | One per template: `CCS0002`, `CCS0004` and `ACCS005`; only `ACCS005` with `CCS_DETAIL_MESSAGE_EMIT_ENABLED=false`. |
-| `REDIS_TLS` | Unset, it renders `"true"` for external Redis, or `"false"` when `ALLOW_INSECURE_REDIS` or `ALLOW_INSECURE_TLS` is true (`true`, `1`, `yes`, `on`). `ALLOW_INSECURE_TLS` relaxes every data store, so it turns Redis to plaintext too: set `REDIS_TLS` explicitly if Redis serves TLS. The bundled valkey serves no TLS: when `REDIS_HOST` is empty or exactly its Service name, the chart renders `"false"` plus `ALLOW_INSECURE_REDIS="true"`, unless you set `ALLOW_INSECURE_REDIS` yourself. Any other `REDIS_HOST`, a short Service name included, is external Redis, even with the subchart on. Plaintext needs a true bypass. |
-| `CRM_URL`, `CRM_ORGANIZATION_ID` | Required; `CRM_URL` absolute and https outside development. |
+| `ALLOW_INSECURE_REDIS` | The app refuses plaintext Valkey unless it is `"true"`. The chart sets it only for the bundled valkey (it serves no TLS: `REDIS_HOST` empty or exactly its Service name), `"false"` for any other `REDIS_HOST`, a short Service name included, unless you set it yourself. The app reads only `REDIS_HOST` and `REDIS_PASSWORD`. A private CA mounts from the Secret named by `brCcs.valkeyCaSecret` (key `valkey-ca.pem`). |
+| `STREAMING_BROKERS` | Single-tenant only: required (or `global.streaming.brokers`). The image has no streaming off switch. |
+| `CRM_URL` | Required, absolute and https outside development. |
 | `REPORTER_URL` | Required. The app always dials the Reporter; `REPORTER_ENABLED` is no longer read or rendered. |
-| `OUTBOX_ENABLED`, `CIRCUIT_BREAKER_ENABLED` | Default `"true"`; `"false"` is refused (the Reporter needs both). |
+| `CIRCUIT_BREAKER_ENABLED` | Default `"true"`; `"false"` is refused (the Reporter needs it). |
 
 With `brCcs.useExistingSecret: true` the chart cannot read the Secret, so the
 checks on secret values are skipped; the app still refuses to boot without them.
@@ -96,14 +132,14 @@ placeholder `00000000` in the BACEN envelope. Set it to the real value.
 
 | Key | Required | Notes |
 |-----|----------|-------|
-| `POSTGRES_PASSWORD` | Yes | Single-sourced from the bundled subchart Secret when `postgresql.enabled=true`; supply here for external Postgres. |
+| `POSTGRES_PASSWORD` | Single-tenant | Single-sourced from the bundled subchart Secret when `postgresql.enabled=true`; supply here for external Postgres. |
 | `REDIS_PASSWORD` | Yes | Single-sourced from the bundled valkey Secret when `valkey.enabled=true`; supply here for external Redis. |
 | `CCS_CRYPTO_MASTER_KEY` | Yes | AES-256-GCM master key, 64 hex chars (`openssl rand -hex 32`). The render fails without it. |
 | `LICENSE_KEY` | Yes | Lerian license key, checked at boot in every environment. |
-| `REPORTER_CLIENT_ID` / `REPORTER_CLIENT_SECRET` | With auth on | M2M credentials for the Reporter. |
-| `STA_CLIENT_ID` / `STA_CLIENT_SECRET` | With auth on | M2M credentials for STA, required even with `STA_ENABLED=false`. |
-| `REDIS_CA_CERT` | No | Base64 PEM of a private CA for Redis TLS. |
-| `FETCHER_CRYPTO_KEY` | No | Optional. Empty = passthrough / plaintext (dev/staging); set to the Fetcher `APP_ENC_KEY` to decrypt snapshots. |
+| `REPORTER_CLIENT_ID` / `REPORTER_CLIENT_SECRET` | With auth on, single-tenant | M2M credentials for the Reporter. |
+| `STA_CLIENT_ID` / `STA_CLIENT_SECRET` | With auth on, single-tenant | M2M credentials for STA, required even with `STA_ENABLED=false`. |
+| `MULTI_TENANT_SERVICE_API_KEY` | Multi-tenant | Tenant Manager service API key. |
+| `STREAMING_SASL_PASSWORD` | With a SASL mechanism | Single-tenant streaming credential. |
 
 ### Plaintext OTEL to the node-local collector (`ALLOW_INSECURE_OTEL`)
 
@@ -113,14 +149,15 @@ With `brCcs.configmap.ENABLE_TELEMETRY: "true"`, the pod ships telemetry to the 
 2. `global.observability.allowInsecureOtel`, one value for the whole environment
 3. the default reason, `node-local collector on the pod's own node`
 
-`null` counts as unset. An empty string is an explicit refusal, and the app then refuses the plaintext exporter in production. Use `""` to refuse: this app runs lib-observability v1.1.0, which only refuses an empty value, so `"false"` still stops the chart's chain but reaches the app as a reason and lets the plaintext exporter through. The ConfigMap carries the configmap value, or else the global one, so the setting also reaches the app when the node-local hop is off (telemetry enabled through `global.observability.enabled` with an explicit plaintext `otlpEndpoint`).
+`null` counts as unset. An empty string is an explicit refusal, and the app then refuses the plaintext exporter in production. Use `""` to refuse: the image runs lib-observability v4.11.0, and the lib only refuses an empty value, so `"false"` still stops the chart's chain but reaches the app as a reason and lets the plaintext exporter through. The ConfigMap carries the configmap value, or else the global one, so the setting also reaches the app when the node-local hop is off (telemetry enabled through `global.observability.enabled` with an explicit plaintext `otlpEndpoint`).
 
-A key in `brCcs.extraEnvVars` is the legacy route, and the chart then adds no entry of its own. The chart's Secret renders only its own key list, so `brCcs.secrets.ALLOW_INSECURE_OTEL` is not a route. With `useExistingSecret: true` the chart cannot see the Secret, so the container entry overrides any `ALLOW_INSECURE_OTEL` held there; set `brCcs.configmap.ALLOW_INSECURE_OTEL` instead. The chart stays on `lerian-common-helm` 1.4.0 and resolves the value with a chart-local helper (`br-ccs.otel.allowInsecure`) that follows the same order as `lerian-common.otel.allowInsecure` in `lerian-common-helm` 2.7.0.
+A key in `brCcs.extraEnvVars` is the legacy route, and the chart then adds no entry of its own. The chart's Secret renders only its own key list, so `brCcs.secrets.ALLOW_INSECURE_OTEL` is not a route. With `useExistingSecret: true` the chart cannot see the Secret, so the container entry overrides any `ALLOW_INSECURE_OTEL` held there; set `brCcs.configmap.ALLOW_INSECURE_OTEL` instead.
 
 ### Migrations
 
-`brCcs.migrations.enabled=true` (default) runs the dedicated `br-ccs-migrations`
-image as a Helm/ArgoCD hook:
+In single-tenant mode, `brCcs.migrations.enabled=true` (default) runs the dedicated
+`br-ccs-migrations` image as a Helm/ArgoCD hook (multi-tenant mode renders no Job:
+the Tenant Manager applies each client's migrations):
 
 - **External Postgres** → PreSync (`pre-install,pre-upgrade`), backed by a
   migration-only Secret carrying just `POSTGRES_PASSWORD`.
@@ -138,6 +175,8 @@ All containers run non-root (`runAsUser: 1000`, `runAsNonRoot: true`), with
 ```bash
 helm lint charts/br-ccs -f charts/br-ccs/tests/values/boot-contract.yaml
 helm template charts/br-ccs -f charts/br-ccs/tests/values/boot-contract.yaml
+helm template charts/br-ccs -f charts/br-ccs/tests/values/boot-contract.yaml \
+  -f charts/br-ccs/tests/values/multi-tenant.yaml   # multi-tenant mode
 helm unittest charts/br-ccs
 python3 charts/br-ccs/tests/test_no_duplicate_env_keys.py
 ```

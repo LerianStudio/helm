@@ -163,29 +163,11 @@ replication mode (standalone publishes the bare fullname).
 {{- end -}}
 
 {{/*
-br-ccs.otel.allowInsecure — the ALLOW_INSECURE_OTEL value for the pod that ships
-plaintext OTLP to the node-local collector ($(HOST_IP):4317). Chart-local copy of
-lerian-common 2.7.0's lerian-common.otel.allowInsecure (this chart stays on
-lerian-common-helm 1.4.0). Resolution:
-  brCcs.configmap.ALLOW_INSECURE_OTEL
-  > global.observability.allowInsecureOtel
-  > "node-local collector on the pod's own node"
-A key set to null is unset; "" is an explicit refusal and stops the chain. "false"
-also stops it, but lib-observability v1.1.0 only refuses an empty value, so the app
-reads "false" as a reason. Inputs: context (root), configmap (the component configmap map).
+br-ccs.multiTenantEnabled — "true" when the pod runs in multi-tenant mode
+(brCcs.configmap.MULTI_TENANT_ENABLED > brCcs.multiTenant.enabled > false), "" otherwise.
 */}}
-{{- define "br-ccs.otel.allowInsecure" -}}
-{{- $cm := .configmap | default dict -}}
-{{- $obs := (.context.Values.global | default dict).observability | default dict -}}
-{{- /* A key set to null is unset, not a refusal: Helm keeps it and it would
-   print as "", which the app reads as a refusal. */ -}}
-{{- if and (hasKey $cm "ALLOW_INSECURE_OTEL") (not (kindIs "invalid" (index $cm "ALLOW_INSECURE_OTEL"))) -}}
-{{- index $cm "ALLOW_INSECURE_OTEL" | toString -}}
-{{- else if and (hasKey $obs "allowInsecureOtel") (not (kindIs "invalid" (index $obs "allowInsecureOtel"))) -}}
-{{- index $obs "allowInsecureOtel" | toString -}}
-{{- else -}}
-node-local collector on the pod's own node
-{{- end -}}
+{{- define "br-ccs.multiTenantEnabled" -}}
+{{- if eq (include "lerian-common.cfgValue" (dict "configmap" (.Values.brCcs.configmap | default dict) "nativeKey" "MULTI_TENANT_ENABLED" "params" (.Values.brCcs.multiTenant | default dict) "field" "enabled" "default" "false")) "true" -}}true{{- end -}}
 {{- end -}}
 
 {{/*
@@ -200,4 +182,21 @@ only then, so an untouched install keeps its ConfigMap unchanged.
 {{- if or (and (hasKey $cm "ALLOW_INSECURE_OTEL") (not (kindIs "invalid" (index $cm "ALLOW_INSECURE_OTEL")))) (and (hasKey $obs "allowInsecureOtel") (not (kindIs "invalid" (index $obs "allowInsecureOtel")))) -}}
 true
 {{- end -}}
+{{- end -}}
+
+{{/*
+Health preset (probes, ports, env, grace, strategy, replicas, PDB, HPA floor).
+minImage is the first br-ccs image that serves /readyz on the health port
+(HEALTH_PORT). The effective tag (image.tag, else appVersion) goes to the preset so
+its minImage guard also covers a tag inherited from appVersion. The pre-preset PDB
+and rollout keys are refused instead of silently ignored.
+*/}}
+{{- define "br-ccs.minImage" -}}1.2.0-beta.122{{- end -}}
+{{- define "br-ccs.health" -}}
+{{- $c := deepCopy .Values.brCcs -}}
+{{- range $k := list "pdb" "deploymentUpdate" -}}
+{{- if hasKey $c $k -}}{{- fail (printf "br-ccs: brCcs.%s is owned by the health preset (PDB maxUnavailable 1, RollingUpdate maxSurge 25%% maxUnavailable 0); remove it from your values" $k) -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $c.image "tag" (default .Chart.AppVersion $c.image.tag) -}}
+{{- include "lerian-common.health" (dict "name" (include "br-ccs.fullname" .) "component" $c "health" $c.health "port" $c.service.port "minImage" (include "br-ccs.minImage" .) "replicas" $c.replicaCount "autoscaling" $c.autoscaling) -}}
 {{- end -}}

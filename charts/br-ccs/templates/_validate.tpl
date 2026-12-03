@@ -1,12 +1,11 @@
 {{/*
 br-ccs boot contract.
 
-The app (br-sfn services/ccs, 1.1.x) refuses to boot on a set of values that
-`helm lint` and `helm template` used to accept: the operator only found out
-when the pod crash-looped, one variable at a time. Each check below mirrors one
-boot refusal of the app, so the same mistake now fails at render time with the
-variable to fix. App references are to services/ccs/internal/bootstrap at the
-ccs-v1.1.2 tag.
+The app refuses to boot on a set of values that `helm lint` and `helm template`
+used to accept: the operator only found out when the pod crash-looped, one
+variable at a time. Each check below mirrors one boot refusal of the app, so the
+same mistake now fails at render time with the variable to fix. App references
+are to the bootstrap package of the br-ccs image.
 
 Values are read the way templates/configmap.yaml renders them: a key in
 brCcs.extraEnvVars wins, then brCcs.configmap, then the chart default.
@@ -65,23 +64,15 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- end -}}
 
-{{/* br-ccs.redisInsecureAllowed — "true" when the operator set a plaintext Redis
-     bypass the app honours (lib-commons commons/security.go: ALLOW_INSECURE_REDIS
-     or ALLOW_INSECURE_TLS, trimmed, case-insensitive, true/1/yes/on). */}}
-{{- define "br-ccs.redisInsecureAllowed" -}}
-{{- $ctx := . -}}
-{{- range $k := list "ALLOW_INSECURE_REDIS" "ALLOW_INSECURE_TLS" -}}
-{{- if has (lower (include "br-ccs.envValue" (dict "context" $ctx "key" $k))) (list "1" "true" "yes" "on") -}}true{{- end -}}
-{{- end -}}
-{{- end -}}
-
-{{/* br-ccs.redisTLSDefault — the REDIS_TLS the chart renders when the operator
-     leaves it unset: "false" with the bundled valkey subchart (it serves no TLS);
-     for external Redis, "false" when a plaintext bypass is set (an install that
-     booted on plaintext Redis before REDIS_TLS was rendered keeps booting),
-     "true" otherwise. */}}
-{{- define "br-ccs.redisTLSDefault" -}}
-{{- if or (include "br-ccs.valkeyBundled" .) (include "br-ccs.redisInsecureAllowed" .) -}}false{{- else -}}true{{- end -}}
+{{/* br-ccs.streamingValue — one streaming key the way lerian-common.streaming.env
+     resolves it: extraEnvVars, else a PRESENT brCcs.configmap key (an empty or null
+     one included), else the global.streaming field. Trimmed string. */}}
+{{- define "br-ccs.streamingValue" -}}
+{{- $extra := .context.Values.brCcs.extraEnvVars | default dict -}}
+{{- $cm := .context.Values.brCcs.configmap | default dict -}}
+{{- $v := (((.context.Values.global | default dict).streaming | default dict) | dig .field "") -}}
+{{- if hasKey $extra .key -}}{{- $v = index $extra .key -}}{{- else if hasKey $cm .key -}}{{- $v = index $cm .key -}}{{- end -}}
+{{- if not (kindIs "invalid" $v) -}}{{- toString $v | trim -}}{{- end -}}
 {{- end -}}
 
 {{- define "br-ccs.validateBootContract" -}}
@@ -99,7 +90,7 @@ secret values are skipped and the app stays the last gate for them.
 {{- fail (printf "br-ccs: ENV_NAME=%q is not accepted by the app logger. Use production, staging or uat (lowercase), or a development name (development, develop, dev, local, test)." $envRaw) -}}
 {{- end -}}
 {{- $isProd := eq $envName "production" -}}
-{{- $isSaaS := eq (lower (include "br-ccs.envValue" (dict "context" $ctx "key" "DEPLOYMENT_MODE" "default" "byoc"))) "saas" -}}
+{{- $mt := include "br-ccs.multiTenantEnabled" $ctx -}}
 {{- $extra := .Values.brCcs.extraEnvVars | default dict -}}
 {{- $cm := .Values.brCcs.configmap | default dict -}}
 
@@ -109,18 +100,25 @@ secret values are skipped and the app stays the last gate for them.
        renders (templates/secrets.yaml and the lerian-common streaming and
        multi-tenant blocks it includes): passwords, keys, tokens, client
        secrets. Ids, access-key ids and CA certificates are not credentials. */ -}}
-{{- $secretKeys := list "LICENSE_KEY" "CCS_CRYPTO_MASTER_KEY" "FETCHER_CRYPTO_KEY" "POSTGRES_PASSWORD" "POSTGRES_REPLICA_PASSWORD" "REDIS_PASSWORD" "MULTI_TENANT_REDIS_PASSWORD" "STREAMING_SASL_PASSWORD" "STA_EVENT_HMAC_MASTER_KEYS" "SD_TOKEN" "MULTI_TENANT_SERVICE_API_KEY" "OBJECT_STORAGE_STA_SECRET_KEY" "OBJECT_STORAGE_CCS_SECRET_KEY" "OBJECT_STORAGE_FETCHER_SECRET_KEY" "FETCHER_API_KEY" "REPORTER_API_KEY" "STA_API_KEY" "FETCHER_CLIENT_SECRET" "REPORTER_CLIENT_SECRET" "STA_CLIENT_SECRET" "CRM_CLIENT_SECRET" "IDP_M2M_CLIENT_SECRET" -}}
+{{- $secretKeys := list "LICENSE_KEY" "CCS_CRYPTO_MASTER_KEY" "POSTGRES_PASSWORD" "POSTGRES_REPLICA_PASSWORD" "REDIS_PASSWORD" "MULTI_TENANT_REDIS_PASSWORD" "STREAMING_SASL_PASSWORD" "MULTI_TENANT_SERVICE_API_KEY" "OBJECT_STORAGE_STA_SECRET_KEY" "OBJECT_STORAGE_CCS_SECRET_KEY" "REPORTER_CLIENT_SECRET" "STA_CLIENT_SECRET" "CRM_CLIENT_SECRET" "IDP_M2M_CLIENT_SECRET" -}}
 {{- range $k := $secretKeys -}}
 {{- if hasKey $extra $k -}}
 {{- fail (printf "br-ccs: %s is a secret: set it in brCcs.secrets, not brCcs.extraEnvVars (extraEnvVars renders into the ConfigMap in plaintext)." $k) -}}
 {{- end -}}
 {{- end -}}
 
+{{- /* 0a. The app reads the Valkey CA only from the file the chart mounts from
+       brCcs.valkeyCaSecret; a CA in the Secret never reaches it and the TLS
+       handshake fails. */ -}}
+{{- if index (.Values.brCcs.secrets | default dict) "REDIS_CA_CERT" -}}
+{{- fail "br-ccs: brCcs.secrets.REDIS_CA_CERT is not read by the app. Put the Valkey CA (PEM) in a Secret under the key valkey-ca.pem and name it in brCcs.valkeyCaSecret." -}}
+{{- end -}}
+
 {{- /* 0b. Booleans the app parses strictly (lib-commons v7.26.0 commons/os.go
         parseEnvBool): exactly "true" or "false" after trimming, so "1", "t",
         "TRUE" or "yes" render fine and are refused at boot. Empty keeps the
         chart or app default. */ -}}
-{{- range $b := list (dict "key" "REDIS_TLS" "default" (include "br-ccs.redisTLSDefault" $ctx)) (dict "key" "OUTBOX_ENABLED" "default" "true") (dict "key" "CIRCUIT_BREAKER_ENABLED" "default" "true") (dict "key" "CCS_DETAIL_MESSAGE_EMIT_ENABLED" "default" "") -}}
+{{- range $b := list (dict "key" "CIRCUIT_BREAKER_ENABLED" "default" "true") (dict "key" "CCS_DETAIL_MESSAGE_EMIT_ENABLED" "default" "") -}}
 {{- $v := include "br-ccs.envValue" (dict "context" $ctx "key" $b.key "default" $b.default) -}}
 {{- if and $v (not (has $v (list "true" "false"))) -}}
 {{- fail (printf "br-ccs: %s must be exactly \"true\" or \"false\" (the app refuses any other spelling at boot); got %q." $b.key $v) -}}
@@ -128,8 +126,7 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 
 {{- /* 1. Inbound auth switch (shared/envclass ResolveAuthSwitch, config.go:957).
-       Exactly "true" or "false"; "false" only in a development-class ENV_NAME
-       outside DEPLOYMENT_MODE=saas. */ -}}
+       Exactly "true" or "false"; "false" only in a development-class ENV_NAME. */ -}}
 {{- $auth := "" -}}
 {{- if hasKey $extra "PLUGIN_AUTH_ENABLED" -}}
 {{- $auth = toString (index $extra "PLUGIN_AUTH_ENABLED") | trim -}}
@@ -139,12 +136,13 @@ secret values are skipped and the app stays the last gate for them.
 {{- if not (has $auth (list "true" "false")) -}}
 {{- fail (printf "br-ccs: PLUGIN_AUTH_ENABLED must be exactly \"true\" or \"false\" (got %q). Set brCcs.configmap.PLUGIN_AUTH_ENABLED or global.auth.enabled." $auth) -}}
 {{- end -}}
-{{- if and (eq $auth "false") (or (not $isDev) $isSaaS) -}}
-{{- fail (printf "br-ccs: PLUGIN_AUTH_ENABLED=false is only accepted with a development ENV_NAME (development, develop, dev, local, test) outside DEPLOYMENT_MODE=saas; got ENV_NAME=%q. Set PLUGIN_AUTH_ENABLED=\"true\" and PLUGIN_AUTH_HOST." $envName) -}}
+{{- if and (eq $auth "false") (or $mt (not $isDev)) -}}
+{{- fail (printf "br-ccs: PLUGIN_AUTH_ENABLED=false is only accepted with a development ENV_NAME (development, develop, dev, local, test) in single-tenant mode; got ENV_NAME=%q, multi-tenant=%v. Set PLUGIN_AUTH_ENABLED=\"true\" and PLUGIN_AUTH_HOST." $envName (ne $mt "")) -}}
 {{- end -}}
 
-{{- /* 2. With auth on: PLUGIN_AUTH_HOST and the Reporter and STA M2M pairs, even
-       with STA_ENABLED=false (config_validation.go:234-318). */ -}}
+{{- /* 2. With auth on: PLUGIN_AUTH_HOST and, in single-tenant mode, the Reporter
+       and STA M2M pairs, even with STA_ENABLED=false (config_validation.go:234-318);
+       multi-tenant reads each client's pair from the Secrets Manager. */ -}}
 {{- if eq $auth "true" -}}
 {{- $authHost := "" -}}
 {{- if hasKey $extra "PLUGIN_AUTH_HOST" -}}
@@ -155,7 +153,7 @@ secret values are skipped and the app stays the last gate for them.
 {{- if not $authHost -}}
 {{- fail "br-ccs: PLUGIN_AUTH_HOST is required when PLUGIN_AUTH_ENABLED=true. Set brCcs.configmap.PLUGIN_AUTH_HOST or global.auth.host (the plugin-access-manager URL)." -}}
 {{- end -}}
-{{- if not $useExisting -}}
+{{- if not (or $useExisting $mt) -}}
 {{- range $k := list "REPORTER_CLIENT_ID" "REPORTER_CLIENT_SECRET" "STA_CLIENT_ID" "STA_CLIENT_SECRET" -}}
 {{- if not (include "br-ccs.secretValue" (dict "context" $ctx "key" $k)) -}}
 {{- fail (printf "br-ccs: brCcs.secrets.%s is required when PLUGIN_AUTH_ENABLED=true (the app requires the Reporter and STA M2M credentials even with STA_ENABLED=false)." $k) -}}
@@ -173,16 +171,13 @@ secret values are skipped and the app stays the last gate for them.
 {{- $algVar := printf "%s_SSE_ALGORITHM" $b.prefix -}}
 {{- $alg := lower (include "br-ccs.envValue" (dict "context" $ctx "key" $algVar)) -}}
 {{- if not $alg -}}
-{{- fail (printf "br-ccs: brCcs.configmap.%s is required (bucket %q is bound). Accepted values: AES256 (recommended), aws:kms (with %s_SSE_KMS_KEY_ID), none (development only)." $algVar $bucket $b.prefix) -}}
+{{- fail (printf "br-ccs: brCcs.configmap.%s is required (bucket %q is bound). Accepted values: AES256 (recommended), none (development only)." $algVar $bucket) -}}
 {{- end -}}
-{{- if not (has $alg (list "aes256" "aws:kms" "none")) -}}
-{{- fail (printf "br-ccs: %s=%q is not accepted. Accepted values: AES256, aws:kms, none." $algVar $alg) -}}
+{{- if not (has $alg (list "aes256" "none")) -}}
+{{- fail (printf "br-ccs: %s=%q is not accepted. Accepted values: AES256, none (the image does not support aws:kms)." $algVar $alg) -}}
 {{- end -}}
-{{- if and (eq $alg "none") (or (not $isDev) $isSaaS) -}}
-{{- fail (printf "br-ccs: %s=none is only accepted with a development ENV_NAME outside DEPLOYMENT_MODE=saas; got ENV_NAME=%q. Use AES256 or aws:kms." $algVar $envName) -}}
-{{- end -}}
-{{- if and (eq $alg "aws:kms") (not (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_SSE_KMS_KEY_ID" $b.prefix)))) -}}
-{{- fail (printf "br-ccs: %s_SSE_KMS_KEY_ID is required when %s=aws:kms." $b.prefix $algVar) -}}
+{{- if and (eq $alg "none") (not $isDev) -}}
+{{- fail (printf "br-ccs: %s=none is only accepted with a development ENV_NAME; got ENV_NAME=%q. Use AES256." $algVar $envName) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -239,22 +234,7 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- end -}}
 
-{{- /* 8. Redis TLS (lib-commons v7.26.0 commons/redis/redis.go:520-533): plaintext
-       only with ALLOW_INSECURE_REDIS or ALLOW_INSECURE_TLS set to a true value.
-       The bypass is read as templates/configmap.yaml renders it: the operator's
-       ALLOW_INSECURE_REDIS (extraEnvVars, then configmap) when set, otherwise the
-       "true" the chart adds for the bundled valkey. */ -}}
-{{- $redisTLS := include "br-ccs.envValue" (dict "context" $ctx "key" "REDIS_TLS" "default" (include "br-ccs.redisTLSDefault" $ctx)) -}}
-{{- if ne $redisTLS "true" -}}
-{{- $allowRedisSet := or (hasKey $extra "ALLOW_INSECURE_REDIS") (include "br-ccs.cmValue" (dict "context" $ctx "key" "ALLOW_INSECURE_REDIS")) -}}
-{{- $chartBypass := and (include "br-ccs.valkeyBundled" $ctx) (not $allowRedisSet) -}}
-{{- if not (or $chartBypass (include "br-ccs.redisInsecureAllowed" $ctx)) -}}
-{{- fail "br-ccs: REDIS_TLS=false needs ALLOW_INSECURE_REDIS=\"true\" (the app refuses plaintext Redis otherwise). Prefer REDIS_TLS=\"true\", with brCcs.secrets.REDIS_CA_CERT (base64 PEM) for a private CA." -}}
-{{- end -}}
-{{- end -}}
-
-{{- /* 9. CRM: absolute URL, https outside development, and the organization id
-       (extensions_crm.go:87-111). */ -}}
+{{- /* 9. CRM: absolute URL, https outside development (extensions_crm.go:87-111). */ -}}
 {{- $crmURL := include "br-ccs.envValue" (dict "context" $ctx "key" "CRM_URL") -}}
 {{- if not (regexMatch "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]+" $crmURL) -}}
 {{- fail "br-ccs: brCcs.configmap.CRM_URL is required: the absolute URL of the Midaz CRM (https outside development)." -}}
@@ -262,18 +242,97 @@ secret values are skipped and the app stays the last gate for them.
 {{- if and (not $isDev) (not (hasPrefix "https://" (lower $crmURL))) -}}
 {{- fail (printf "br-ccs: CRM_URL must use https outside a development ENV_NAME; got ENV_NAME=%q." $envName) -}}
 {{- end -}}
-{{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" "CRM_ORGANIZATION_ID")) -}}
-{{- fail "br-ccs: brCcs.configmap.CRM_ORGANIZATION_ID is required (the Midaz organization the CRM reads)." -}}
+{{- /* 9a. Multi-tenant (config_multitenant.go, extensions_multitenant.go): the
+        Tenant Manager URL and its Redis are required by the ConfigMap, the API key
+        by the Secret; AWS_REGION and an environment the tenant lookup accepts
+        (ENVIRONMENT_NAME, else ENV_NAME: development, staging or production) are
+        checked here; fixed Reporter template ids would serve one client's id to all. */ -}}
+{{- if $mt -}}
+{{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" "AWS_REGION")) -}}
+{{- fail "br-ccs: brCcs.configmap.AWS_REGION is required in multi-tenant mode: the region of the AWS Secrets Manager that holds each client's machine credentials." -}}
+{{- end -}}
+{{- $tenantEnv := include "br-ccs.envValue" (dict "context" $ctx "key" "ENVIRONMENT_NAME") -}}
+{{- $tenantEnvKey := "ENVIRONMENT_NAME" -}}
+{{- if not $tenantEnv -}}{{- $tenantEnv = $envRaw -}}{{- $tenantEnvKey = "ENV_NAME" -}}{{- end -}}
+{{- if not (has $tenantEnv (list "development" "staging" "production")) -}}
+{{- fail (printf "br-ccs: multi-tenant mode needs %s to be development, staging or production (got %q). Set brCcs.configmap.ENVIRONMENT_NAME when ENV_NAME is another name." $tenantEnvKey $tenantEnv) -}}
+{{- end -}}
+{{- range $t := list "ACCS001" "CCS0002" "CCS0004" "ACCS005" -}}
+{{- if include "br-ccs.envValue" (dict "context" $ctx "key" (printf "REPORTER_TEMPLATE_ID_%s" $t)) -}}
+{{- fail (printf "br-ccs: REPORTER_TEMPLATE_ID_%s is set, and multi-tenant mode accepts only the REPORTER_TEMPLATE_NAME_* variables (each client's Reporter mints its own ids)." $t) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* 9a'. Outside a development-class ENV_NAME the app refuses a multi-tenant
+        boot with ALLOW_INSECURE_REDIS on (tls_enforcement.go
+        ValidateMultiTenantTLS); the bundled valkey serves no TLS and gets it. */ -}}
+{{- if and $mt (not $isDev) (include "br-ccs.valkeyBundled" $ctx) -}}
+{{- fail (printf "br-ccs: the bundled valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development ENV_NAME (development, develop, dev, local, test); got ENV_NAME=%q. Use an external Valkey with TLS: set valkey.enabled=false and brCcs.configmap.REDIS_HOST." $envRaw) -}}
+{{- end -}}
+
+{{- /* 9a''. Outside a development-class ENV_NAME the app refuses a multi-tenant
+        boot whose buckets run with DISABLE_SSL on or an http:// endpoint, whose
+        IdP host is not https://, or whose tenant-event Redis has TLS off (tls_enforcement.go ValidateMultiTenantTLS). The chart defaults
+        both to TLS there (configmap.yaml); an explicit plaintext value fails here. */ -}}
+{{- if and $mt (not $isDev) -}}
+{{- range $b := list (dict "prefix" "OBJECT_STORAGE_STA" "bucket" "sta-files") (dict "prefix" "OBJECT_STORAGE_CCS" "bucket" "lerian-ccs") -}}
+{{- $p := $b.prefix -}}
+{{- if ne (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_DISABLE_SSL" $p) "default" "false")) "false" -}}
+{{- fail (printf "br-ccs: brCcs.configmap.%s_DISABLE_SSL must be \"false\" in multi-tenant mode outside a development ENV_NAME; got ENV_NAME=%q." $p $envRaw) -}}
+{{- end -}}
+{{- /* A bound bucket's endpoint must be https://; empty selects the AWS default. */ -}}
+{{- $ep := include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_ENDPOINT" $p)) -}}
+{{- if and $ep (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_BUCKET" $p) "default" $b.bucket)) (not (hasPrefix "https://" (lower $ep))) -}}
+{{- fail (printf "br-ccs: brCcs.configmap.%s_ENDPOINT must be an https:// URL in multi-tenant mode outside a development ENV_NAME; got %q." $p $ep) -}}
+{{- end -}}
+{{- end -}}
+{{- /* The IdP receives every client secret: PLUGIN_AUTH_HOST must be https://. */ -}}
+{{- $idp := "" -}}
+{{- if hasKey $extra "PLUGIN_AUTH_HOST" -}}
+{{- $idp = toString (index $extra "PLUGIN_AUTH_HOST") | trim -}}
+{{- else -}}
+{{- $idp = include "lerian-common.globalValue" (dict "context" $ctx "configmap" $cm "block" "auth" "field" "host" "nativeKey" "PLUGIN_AUTH_HOST" "default" "") | trim -}}
+{{- end -}}
+{{- if and $idp (not (hasPrefix "https://" (lower $idp))) -}}
+{{- fail (printf "br-ccs: PLUGIN_AUTH_HOST must be an https:// URL in multi-tenant mode outside a development ENV_NAME (brCcs.configmap.PLUGIN_AUTH_HOST or global.auth.host); got %q." $idp) -}}
+{{- end -}}
+{{- $gmt := (.Values.global | default dict).multiTenant | default dict -}}
+{{- $redisTls := $gmt.redisTls | default "true" | toString -}}
+{{- if hasKey $cm "MULTI_TENANT_REDIS_TLS" -}}{{- $redisTls = toString (index $cm "MULTI_TENANT_REDIS_TLS") -}}{{- end -}}
+{{- if ne $redisTls "true" -}}
+{{- fail (printf "br-ccs: MULTI_TENANT_REDIS_TLS must be \"true\" in multi-tenant mode outside a development ENV_NAME (the tenant-event Redis needs TLS); got ENV_NAME=%q." $envRaw) -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* 9b. Streaming has no off switch: single-tenant needs STREAMING_BROKERS
+        (config_streaming.go); multi-tenant takes each client's brokers from
+        the Tenant Manager. Outside a development-class ENV_NAME the broker leg
+        must be secured (validateBrokerLeg, lib-streaming ValidateSecuredLeg):
+        TLS on, a SASL mechanism and username, no plaintext SASL (the lerian-common
+        streaming blocks refuse a mechanism without its password). */ -}}
+{{- if not $mt -}}
+{{- $brokers := include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_BROKERS" "field" "brokers") -}}
+{{- if not $brokers -}}
+{{- fail "br-ccs: STREAMING_BROKERS is required in single-tenant mode (brCcs.configmap.STREAMING_BROKERS or global.streaming.brokers): the app has no streaming off switch." -}}
+{{- end -}}
+{{- if not $isDev -}}
+{{- if ne (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_TLS_ENABLED" "field" "tlsEnabled")) "true" -}}
+{{- fail (printf "br-ccs: STREAMING_TLS_ENABLED must be true outside a development ENV_NAME (brCcs.configmap.STREAMING_TLS_ENABLED or global.streaming.tlsEnabled); got ENV_NAME=%q." $envRaw) -}}
+{{- end -}}
+{{- if eq (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_ALLOW_PLAINTEXT" "field" "saslAllowPlaintext")) "true" -}}
+{{- fail "br-ccs: STREAMING_SASL_ALLOW_PLAINTEXT must be false outside a development ENV_NAME." -}}
+{{- end -}}
+{{- if not (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_MECHANISM" "field" "saslMechanism")) -}}
+{{- fail "br-ccs: STREAMING_SASL_MECHANISM is required outside a development ENV_NAME (PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512; brCcs.configmap.STREAMING_SASL_MECHANISM or global.streaming.saslMechanism)." -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{- /* 10. Reporter: the app always dials it and no longer reads REPORTER_ENABLED
-        (extensions_reporter.go:445-456); its handler rides the outbox and the
-        circuit breaker. */ -}}
+        (extensions_reporter.go:445-456); its handler rides the circuit breaker. */ -}}
 {{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" "REPORTER_URL")) -}}
 {{- fail "br-ccs: brCcs.configmap.REPORTER_URL is required: the app always dials the Reporter (REPORTER_ENABLED is no longer read)." -}}
-{{- end -}}
-{{- if ne (include "br-ccs.envValue" (dict "context" $ctx "key" "OUTBOX_ENABLED" "default" "true")) "true" -}}
-{{- fail "br-ccs: OUTBOX_ENABLED must be \"true\": the Reporter registers its dispatch handler on the outbox at boot." -}}
 {{- end -}}
 {{- if ne (include "br-ccs.envValue" (dict "context" $ctx "key" "CIRCUIT_BREAKER_ENABLED" "default" "true")) "true" -}}
 {{- fail "br-ccs: CIRCUIT_BREAKER_ENABLED must be \"true\": the Reporter integration refuses to boot without the circuit breaker." -}}

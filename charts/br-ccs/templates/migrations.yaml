@@ -4,7 +4,8 @@
 {{- $postgresql := .Values.postgresql | default dict }}
 {{- $migrationImage := get $migrations "image" | default dict }}
 {{- $defaultMigrationResources := dict "requests" (dict "cpu" "50m" "memory" "64Mi") "limits" (dict "cpu" "250m" "memory" "256Mi") }}
-{{- $migrationsEnabled := and (eq (lower (toString (get $brCcs "enabled" | default false))) "true") (eq (lower (toString (get $migrations "enabled" | default false))) "true") }}
+{{- /* Multi-tenant runs no migration Job: the Tenant Manager applies each client's migrations. */}}
+{{- $migrationsEnabled := and (eq (lower (toString (get $brCcs "enabled" | default false))) "true") (eq (lower (toString (get $migrations "enabled" | default false))) "true") (not (include "br-ccs.multiTenantEnabled" .)) }}
 {{- if $migrationsEnabled }}
 {{- /* Internal (chart-managed) Postgres support. When postgresql.enabled=true and not
      external, the database is provisioned during the Sync phase (bitnami), so the

@@ -1,0 +1,127 @@
+suite: health preset
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/pdb.yaml
+  - templates/hpa.yaml
+  - templates/ingress.yaml
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: br-ccs
+  namespace: br-ccs
+values:
+  - values/boot-contract.yaml
+tests:
+  - it: serves probes on the internal health port and derives the grace period
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: health, containerPort: 8099}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: HEALTH_PORT, value: "8099"}
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value: {path: /readyz, port: health}
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value: {path: /health, port: health}
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet
+          value: {path: /health, port: health}
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 55
+      - equal:
+          path: spec.strategy.rollingUpdate.maxUnavailable
+          value: 0
+
+  - it: leaves replicas to the HPA, floored at 2
+    template: templates/hpa.yaml
+    asserts:
+      - equal:
+          path: spec.minReplicas
+          value: 2
+
+  - it: runs 2 replicas when autoscaling is off
+    template: templates/deployment.yaml
+    set:
+      brCcs.autoscaling.enabled: false
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+
+  - it: gives the PodDisruptionBudget maxUnavailable 1 and AlwaysAllow
+    template: templates/pdb.yaml
+    asserts:
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+      - equal:
+          path: spec.unhealthyPodEvictionPolicy
+          value: AlwaysAllow
+
+  - it: exposes the health port on the ClusterIP Service only as the named port
+    template: templates/service.yaml
+    asserts:
+      - contains:
+          path: spec.ports
+          content: {name: health, port: 8099, targetPort: 8099, protocol: TCP}
+
+  - it: keeps the unauthenticated health port off a LoadBalancer Service
+    template: templates/service.yaml
+    set:
+      brCcs.service.type: LoadBalancer
+    asserts:
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+
+  - it: keeps the health port off the Ingress
+    template: templates/ingress.yaml
+    set:
+      brCcs:
+        ingress:
+          enabled: true
+          hosts:
+            - host: br-ccs.example.com
+              paths: [{path: /, pathType: Prefix}]
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.number
+          value: 4030
+
+  - it: refuses an image below the first one that serves the health port
+    template: templates/service.yaml
+    set:
+      brCcs.image.tag: 1.2.0-beta.121
+    asserts:
+      - failedTemplate:
+          errorPattern: "below 1.2.0-beta.122"
+
+  - it: refuses the retired pdb key
+    template: templates/service.yaml
+    set:
+      brCcs: {pdb: {enabled: false}}
+    asserts:
+      - failedTemplate:
+          errorPattern: "brCcs.pdb is owned by the health preset"
+
+  - it: refuses the retired deploymentUpdate key
+    template: templates/service.yaml
+    set:
+      brCcs: {deploymentUpdate: {type: Recreate}}
+    asserts:
+      - failedTemplate:
+          errorPattern: "brCcs.deploymentUpdate is owned by the health preset"
+
+  - it: refuses a probe or grace override
+    template: templates/service.yaml
+    set:
+      brCcs: {terminationGracePeriodSeconds: 90}
+    asserts:
+      - failedTemplate:
+          errorPattern: "terminationGracePeriodSeconds is owned by the health preset"

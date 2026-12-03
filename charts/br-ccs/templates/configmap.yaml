@@ -7,11 +7,11 @@
    passthrough: {{ $cm.KEY | default "X" | quote }} — override via brCcs.configmap.<KEY>,
    defaults live here (byte-identical to the app .env / prior render). */ -}}
 {{- $mt := .Values.brCcs.multiTenant | default dict }}
-{{- $sd := .Values.brCcs.serviceDiscovery | default dict }}
-{{- $strm := .Values.brCcs.streaming | default dict }}
+{{- $extra := .Values.brCcs.extraEnvVars | default dict }}
 {{- $multiTenantEnabled := eq (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "MULTI_TENANT_ENABLED" "params" $mt "field" "enabled" "default" "false")) "true" }}
-{{- $sdEnabled := eq (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "SD_ENABLED" "params" $sd "field" "enabled" "default" "false")) "true" }}
-{{- $streamingEnabled := eq (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "STREAMING_ENABLED" "params" $strm "field" "enabled" "default" "false")) "true" }}
+{{- /* Outside a development-class ENV_NAME the app refuses plaintext buckets and a
+   plaintext tenant-event Redis in multi-tenant mode: default both to TLS there. */ -}}
+{{- $strictMT := and $multiTenantEnabled (not (has (lower (include "br-ccs.envValue" (dict "context" $ "key" "ENV_NAME" "default" "production"))) (list "development" "develop" "dev" "local" "test"))) }}
 {{- $pg := .Values.postgresql | default dict }}
 {{- $vk := .Values.valkey | default dict }}
 {{- $ds := .Values.brCcs.datastores | default dict }}
@@ -33,7 +33,6 @@ data:
   ENV_NAME: {{ $cm.ENV_NAME | default "production" | quote }}
   VERSION: {{ $cm.VERSION | default .Chart.AppVersion | quote }}
   LOG_LEVEL: {{ $cm.LOG_LEVEL | default "info" | quote }}
-  DEPLOYMENT_MODE: {{ $cm.DEPLOYMENT_MODE | default "byoc" | quote }}
   CCS_RUN_MODE: {{ $cm.CCS_RUN_MODE | default "all" | quote }}
 
   # =====================================================================
@@ -64,15 +63,15 @@ data:
 
   # =====================================================================
   # MULTI-TENANCY (dependency — lerian-common.multiTenant.env + global.multiTenant)
-  # Toggle + DEFAULT_TENANT_ID always render. MT infra endpoints render
-  # only when MULTI_TENANT_ENABLED=true. URL/REDIS_HOST fail-fast when on.
+  # The toggle always renders. The whole MULTI_TENANT_* group renders only when
+  # MULTI_TENANT_ENABLED=true; URL/REDIS_HOST fail-fast when on.
   # =====================================================================
-  DEFAULT_TENANT_ID: {{ $cm.DEFAULT_TENANT_ID | default "11111111-1111-1111-1111-111111111111" | quote }}
   MULTI_TENANT_ENABLED: {{ $multiTenantEnabled | quote }}
   {{- include "lerian-common.multiTenant.env" (dict
         "context" $ "configmap" $cm "enabled" $multiTenantEnabled
-        "emitRedis" true "emitPool" true "emitCache" true
-        "requiredUrl" true "requiredRedisHost" true) | nindent 2 }}
+        "emitRedis" true "emitPool" true "emitCache" true "emitAllowInsecure" true
+        "requiredUrl" true "requiredRedisHost" true
+        "redisTlsDefault" (ternary "true" "false" $strictMT)) | nindent 2 }}
 
   # =====================================================================
   # POSTGRESQL (dependency — host/port/user/ssl/name/replicaHost via the
@@ -80,6 +79,11 @@ data:
   # =====================================================================
   {{- if $pgInternal }}
   POSTGRES_HOST: {{ include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" (include "br-ccs.postgresql.defaultHost" $)) | quote }}
+  {{- else if $multiTenantEnabled }}
+  {{- /* Multi-tenant opens no installation database: no host is required. */}}
+  {{- with include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST") }}
+  POSTGRES_HOST: {{ . | quote }}
+  {{- end }}
   {{- else }}
   POSTGRES_HOST: {{ required "brCcs.configmap.POSTGRES_HOST (or brCcs.datastores.postgres.host / global.datastores.postgres.host) is required when the bundled postgresql subchart is disabled (external infra)" (include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST")) | quote }}
   {{- end }}
@@ -88,7 +92,6 @@ data:
   POSTGRES_NAME: {{ include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "postgres" "field" "name" "nativeKey" "POSTGRES_NAME" "default" "br-ccs") | quote }}
   POSTGRES_SSLMODE: {{ include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "postgres" "field" "ssl" "nativeKey" "POSTGRES_SSLMODE" "default" "require") | quote }}
   MIGRATIONS_PATH: {{ $cm.MIGRATIONS_PATH | default "migrations" | quote }}
-  SYSTEMPLANE_ENABLED: {{ $cm.SYSTEMPLANE_ENABLED | default "false" | quote }}
   POSTGRES_MAX_OPEN_CONNS: {{ $cm.POSTGRES_MAX_OPEN_CONNS | default "25" | quote }}
   POSTGRES_MAX_IDLE_CONNS: {{ $cm.POSTGRES_MAX_IDLE_CONNS | default "5" | quote }}
   POSTGRES_CONN_MAX_LIFETIME_MINS: {{ $cm.POSTGRES_CONN_MAX_LIFETIME_MINS | default "30" | quote }}
@@ -112,39 +115,10 @@ data:
   {{- else }}
   REDIS_HOST: {{ required "brCcs.configmap.REDIS_HOST (or brCcs.datastores.redis.host / global.datastores.redis.host) is required when the bundled valkey subchart is disabled (external infra)" (include "lerian-common.datastore.value" (dict "context" $ "dedicated" $ds "configmap" $cm "type" "redis" "field" "host" "nativeKey" "REDIS_HOST")) | quote }}
   {{- end }}
-  REDIS_DB: {{ $cm.REDIS_DB | default "0" | quote }}
-  REDIS_PROTOCOL: {{ $cm.REDIS_PROTOCOL | default "3" | quote }}
-  REDIS_POOL_SIZE: {{ $cm.REDIS_POOL_SIZE | default "10" | quote }}
-  REDIS_MIN_IDLE_CONNS: {{ $cm.REDIS_MIN_IDLE_CONNS | default "2" | quote }}
-  REDIS_READ_TIMEOUT: {{ $cm.REDIS_READ_TIMEOUT | default "3" | quote }}
-  REDIS_WRITE_TIMEOUT: {{ $cm.REDIS_WRITE_TIMEOUT | default "3" | quote }}
-  REDIS_DIAL_TIMEOUT: {{ $cm.REDIS_DIAL_TIMEOUT | default "5" | quote }}
-  REDIS_POOL_TIMEOUT: {{ $cm.REDIS_POOL_TIMEOUT | default "2" | quote }}
-  REDIS_MAX_RETRIES: {{ $cm.REDIS_MAX_RETRIES | default "3" | quote }}
-  REDIS_MIN_RETRY_BACKOFF: {{ $cm.REDIS_MIN_RETRY_BACKOFF | default "8" | quote }}
-  REDIS_MAX_RETRY_BACKOFF: {{ $cm.REDIS_MAX_RETRY_BACKOFF | default "1" | quote }}
-  {{- /* The app defaults REDIS_TLS to false and lib-commons then refuses the
-     plaintext connection, so the chart always states the posture: TLS for
-     external Redis unless the operator set a plaintext bypass
-     (ALLOW_INSECURE_REDIS / ALLOW_INSECURE_TLS), plaintext plus
-     ALLOW_INSECURE_REDIS for the bundled valkey subchart (it serves no TLS).
-     An explicit REDIS_TLS wins, a YAML boolean false included.
-     REDIS_CA_CERT (base64 PEM) is a Secret. */}}
-  {{- $redisTLSDefault := include "br-ccs.redisTLSDefault" . }}
-  {{- $redisTLS := include "br-ccs.envValue" (dict "context" $ "key" "REDIS_TLS" "default" $redisTLSDefault) }}
-  {{- if not (hasKey (.Values.brCcs.extraEnvVars | default dict) "REDIS_TLS") }}
-  REDIS_TLS: {{ $redisTLS | quote }}
-  {{- end }}
+  {{- /* The app refuses plaintext Valkey unless ALLOW_INSECURE_REDIS is "true": only
+     the bundled subchart, which serves no TLS, gets it. An explicit configmap value wins. */}}
   {{- if not (hasKey (.Values.brCcs.extraEnvVars | default dict) "ALLOW_INSECURE_REDIS") }}
-  {{- $allowRedisCm := include "br-ccs.cmValue" (dict "context" $ "key" "ALLOW_INSECURE_REDIS") }}
-  {{- if $allowRedisCm }}
-  ALLOW_INSECURE_REDIS: {{ $allowRedisCm | quote }}
-  {{- else if and (include "br-ccs.valkeyBundled" .) (ne $redisTLS "true") }}
-  ALLOW_INSECURE_REDIS: "true"
-  {{- end }}
-  {{- end }}
-  {{- if $cm.REDIS_MASTER_NAME }}
-  REDIS_MASTER_NAME: {{ $cm.REDIS_MASTER_NAME | quote }}
+  ALLOW_INSECURE_REDIS: {{ include "br-ccs.cmValue" (dict "context" $ "key" "ALLOW_INSECURE_REDIS") | default (ternary "true" "false" (eq (include "br-ccs.valkeyBundled" .) "true")) | quote }}
   {{- end }}
 
   # =====================================================================
@@ -156,36 +130,20 @@ data:
   # OUTBOX (passthrough). Must stay on: the Reporter registers its dispatch
   # handler on the outbox at boot.
   # =====================================================================
-  OUTBOX_ENABLED: {{ include "br-ccs.cmValue" (dict "context" $ "key" "OUTBOX_ENABLED") | default "true" | quote }}
   OUTBOX_TABLE_NAME: {{ $cm.OUTBOX_TABLE_NAME | default "outbox_events" | quote }}
   OUTBOX_DISPATCH_INTERVAL_SEC: {{ $cm.OUTBOX_DISPATCH_INTERVAL_SEC | default "2" | quote }}
   OUTBOX_BATCH_SIZE: {{ $cm.OUTBOX_BATCH_SIZE | default "50" | quote }}
   OUTBOX_PUBLISH_MAX_ATTEMPTS: {{ $cm.OUTBOX_PUBLISH_MAX_ATTEMPTS | default "3" | quote }}
   OUTBOX_PUBLISH_BACKOFF_MS: {{ $cm.OUTBOX_PUBLISH_BACKOFF_MS | default "200" | quote }}
   OUTBOX_RETRY_WINDOW_SEC: {{ $cm.OUTBOX_RETRY_WINDOW_SEC | default "300" | quote }}
-  OUTBOX_MAX_DISPATCH_ATTEMPTS: {{ $cm.OUTBOX_MAX_DISPATCH_ATTEMPTS | default "10" | quote }}
   OUTBOX_PROCESSING_TIMEOUT_SEC: {{ $cm.OUTBOX_PROCESSING_TIMEOUT_SEC | default "600" | quote }}
   OUTBOX_MAX_FAILED_PER_BATCH: {{ $cm.OUTBOX_MAX_FAILED_PER_BATCH | default "25" | quote }}
-  OUTBOX_INCLUDE_TENANT_METRICS: {{ $cm.OUTBOX_INCLUDE_TENANT_METRICS | default "false" | quote }}
-  OUTBOX_ALLOW_EMPTY_TENANT: {{ $cm.OUTBOX_ALLOW_EMPTY_TENANT | default "true" | quote }}
-  {{- if $cm.OUTBOX_PRIORITY_EVENT_TYPES }}
-  OUTBOX_PRIORITY_EVENT_TYPES: {{ $cm.OUTBOX_PRIORITY_EVENT_TYPES | quote }}
-  {{- end }}
 
   # =====================================================================
-  # FETCHER INTEGRATION (passthrough)
+  # OUTBOX DISPATCH (passthrough)
   # =====================================================================
-  FETCHER_ENABLED: {{ $cm.FETCHER_ENABLED | default "false" | quote }}
-  {{- if $cm.FETCHER_URL }}
-  FETCHER_URL: {{ $cm.FETCHER_URL | quote }}
-  {{- end }}
-  FETCHER_HTTP_TIMEOUT_SEC: {{ $cm.FETCHER_HTTP_TIMEOUT_SEC | default "30" | quote }}
   CCS_OUTBOX_DISPATCH_INTERVAL_MS: {{ $cm.CCS_OUTBOX_DISPATCH_INTERVAL_MS | default "500" | quote }}
   CCS_OUTBOX_BATCH_SIZE: {{ $cm.CCS_OUTBOX_BATCH_SIZE | default "50" | quote }}
-  CCS_OUTBOX_MAX_ATTEMPTS: {{ $cm.CCS_OUTBOX_MAX_ATTEMPTS | default "10" | quote }}
-  CCS_OUTBOX_DLQ_ROUTING_KEY: {{ $cm.CCS_OUTBOX_DLQ_ROUTING_KEY | default "ccs.outbox.dlq" | quote }}
-  CCS_FETCHER_MAX_REDELIVERIES: {{ $cm.CCS_FETCHER_MAX_REDELIVERIES | default "5" | quote }}
-  CCS_FETCHER_RETRY_BACKOFF_MS: {{ $cm.CCS_FETCHER_RETRY_BACKOFF_MS | default "5000" | quote }}
 
   # =====================================================================
   # STA INTEGRATION (passthrough)
@@ -198,9 +156,8 @@ data:
 
   # =====================================================================
   # REPORTER INTEGRATION (required — passthrough)
-  # The app no longer reads REPORTER_ENABLED: it always dials the Reporter and
-  # refuses to boot on an empty REPORTER_URL (enforced in _validate.tpl).
-  # REPORTER_ENABLED is still accepted in values and ignored.
+  # The app always dials the Reporter and refuses to boot on an empty
+  # REPORTER_URL (enforced in _validate.tpl).
   # =====================================================================
   {{- if and $cm.REPORTER_URL (not (hasKey (.Values.brCcs.extraEnvVars | default dict) "REPORTER_URL")) }}
   REPORTER_URL: {{ $cm.REPORTER_URL | quote }}
@@ -228,9 +185,6 @@ data:
   SWAGGER_ENABLED: {{ $cm.SWAGGER_ENABLED | default "true" | quote }}
   SWAGGER_TITLE: {{ $cm.SWAGGER_TITLE | default "br-ccs" | quote }}
   SWAGGER_VERSION: {{ $cm.SWAGGER_VERSION | default .Chart.AppVersion | quote }}
-  SWAGGER_BASE_PATH: {{ $cm.SWAGGER_BASE_PATH | default "/" | quote }}
-  SWAGGER_LEFT_DELIM: {{ $cm.SWAGGER_LEFT_DELIM | default "{{" | quote }}
-  SWAGGER_RIGHT_DELIM: {{ $cm.SWAGGER_RIGHT_DELIM | default "}}" | quote }}
   {{- if $cm.SWAGGER_DESCRIPTION }}
   SWAGGER_DESCRIPTION: {{ $cm.SWAGGER_DESCRIPTION | quote }}
   {{- end }}
@@ -245,79 +199,47 @@ data:
         "deploymentEnvironmentDefault" "production") | nindent 2 }}
   {{- include "lerian-common.otel.envFlat" (dict
         "configmap" $cm
-        "keys" (list "OTEL_RESOURCE_SERVICE_NAME" "OTEL_LIBRARY_NAME" "OTEL_RESOURCE_SERVICE_VERSION")
+        "keys" (list "OTEL_RESOURCE_SERVICE_NAME" "OTEL_LIBRARY_NAME")
         "defaults" (dict
           "OTEL_RESOURCE_SERVICE_NAME" "br-ccs"
-          "OTEL_LIBRARY_NAME" "br-ccs"
-          "OTEL_RESOURCE_SERVICE_VERSION" (.Values.brCcs.image.tag | default .Chart.AppVersion))) | nindent 2 }}
+          "OTEL_LIBRARY_NAME" "br-ccs")) | nindent 2 }}
   {{- /* ALLOW_INSECURE_OTEL (modeled setting): brCcs.configmap.ALLOW_INSECURE_OTEL >
      global.observability.allowInsecureOtel; rendered only when one is set (null =
      unset, "" = refusal, rendered as is), so it also reaches the app when the
      node-local hop is off. A key in brCcs.extraEnvVars renders it instead. */}}
   {{- if and (include "br-ccs.otel.allowInsecureSet" (dict "context" $ "configmap" $cm)) (not (hasKey (.Values.brCcs.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL")) }}
-  ALLOW_INSECURE_OTEL: {{ include "br-ccs.otel.allowInsecure" (dict "context" $ "configmap" $cm) | quote }}
+  ALLOW_INSECURE_OTEL: {{ include "lerian-common.otel.allowInsecure" (dict "context" $ "configmap" $cm) | quote }}
   {{- end }}
 
   # =====================================================================
-  # SERVICE DISCOVERY (dependency — lerian-common.serviceDiscovery.env +
-  # global.serviceDiscovery). Toggle via brCcs.serviceDiscovery.enabled; SD_TOKEN
-  # (ACL) is a Secret. The full SD_* sibling block derives only when enabled.
+  # STREAMING (dependency — lerian-common.streaming.env + global.streaming). The
+  # image has no off switch: single-tenant always renders the broker block, with
+  # the source the roster pins (br-ccs); multi-tenant renders none, each client
+  # brings its own brokers. STREAMING_SASL_PASSWORD is a Secret (templates/secrets.yaml).
   # =====================================================================
-  SD_ENABLED: {{ $sdEnabled | quote }}
-  {{- include "lerian-common.serviceDiscovery.env" (dict
-        "context" $
-        "enabled" $sdEnabled
-        "configmap" $cm
-        "name" (include "br-ccs.fullname" .)
-        "port" .Values.brCcs.service.port
-        "namespace" $namespace
-        "ingressHost" (include "lerian-common.firstIngressHost" (dict "ingress" .Values.brCcs.ingress))) | nindent 2 }}
-
-  # =====================================================================
-  # STREAMING (dependency — lerian-common.streaming.env + global.streaming). Toggle
-  # via brCcs.streaming.enabled; the full SASL/broker block derives only when
-  # enabled. STREAMING_SASL_PASSWORD is a Secret (see templates/secrets.yaml).
-  # =====================================================================
-  STREAMING_ENABLED: {{ $streamingEnabled | quote }}
+  {{- if not $multiTenantEnabled }}
   {{- include "lerian-common.streaming.env" (dict
         "context" $
-        "enabled" $streamingEnabled
+        "enabled" true
         "configmap" $cm
         "clientId" (include "br-ccs.fullname" .)
-        "cloudeventsSource" "lerian.br-ccs") | nindent 2 }}
-
-  # =====================================================================
-  # RATE LIMITING (passthrough — br-ccs has a bespoke EXPORT/DISPATCH surface)
-  # =====================================================================
-  RATE_LIMIT_ENABLED: {{ $cm.RATE_LIMIT_ENABLED | default "true" | quote }}
-  RATE_LIMIT_MAX: {{ $cm.RATE_LIMIT_MAX | default "500" | quote }}
-  RATE_LIMIT_WINDOW_SEC: {{ $cm.RATE_LIMIT_WINDOW_SEC | default "60" | quote }}
-  AGGRESSIVE_RATE_LIMIT_MAX: {{ $cm.AGGRESSIVE_RATE_LIMIT_MAX | default "100" | quote }}
-  AGGRESSIVE_RATE_LIMIT_WINDOW_SEC: {{ $cm.AGGRESSIVE_RATE_LIMIT_WINDOW_SEC | default "60" | quote }}
-  RELAXED_RATE_LIMIT_MAX: {{ $cm.RELAXED_RATE_LIMIT_MAX | default "1000" | quote }}
-  RELAXED_RATE_LIMIT_WINDOW_SEC: {{ $cm.RELAXED_RATE_LIMIT_WINDOW_SEC | default "60" | quote }}
-  EXPORT_RATE_LIMIT_MAX: {{ $cm.EXPORT_RATE_LIMIT_MAX | default "60" | quote }}
-  EXPORT_RATE_LIMIT_WINDOW_SEC: {{ $cm.EXPORT_RATE_LIMIT_WINDOW_SEC | default "60" | quote }}
-  DISPATCH_RATE_LIMIT_MAX: {{ $cm.DISPATCH_RATE_LIMIT_MAX | default "30" | quote }}
-  DISPATCH_RATE_LIMIT_WINDOW_SEC: {{ $cm.DISPATCH_RATE_LIMIT_WINDOW_SEC | default "60" | quote }}
-  # Empty (default) keeps the safe fail-closed posture; "true" permits fail-open.
-  ALLOW_RATELIMIT_FAIL_OPEN: {{ $cm.ALLOW_RATELIMIT_FAIL_OPEN | default "" | quote }}
+        "cloudeventsSource" "br-ccs") | nindent 2 }}
+  {{- end }}
 
   # =====================================================================
   # OBSERVABILITY / IDEMPOTENCY / PAGINATION (passthrough)
   # =====================================================================
-  DB_METRICS_INTERVAL_SEC: {{ $cm.DB_METRICS_INTERVAL_SEC | default "15" | quote }}
-  IDEMPOTENCY_RETRY_WINDOW_SEC: {{ $cm.IDEMPOTENCY_RETRY_WINDOW_SEC | default "300" | quote }}
-  MAX_PAGINATION_LIMIT: {{ $cm.MAX_PAGINATION_LIMIT | default "100" | quote }}
-  MAX_PAGINATION_MONTH_DATE_RANGE: {{ $cm.MAX_PAGINATION_MONTH_DATE_RANGE | default "3" | quote }}
 
   # =====================================================================
   # M2M CREDENTIALS (non-secret portion — passthrough). API keys / client
-  # secrets live in the Secret; SaaS uses AWS Secrets Manager.
+  # secrets live in the Secret; multi-tenant reads each client's pair from AWS Secrets Manager.
   # =====================================================================
-  M2M_CREDENTIAL_CACHE_TTL_SEC: {{ $cm.M2M_CREDENTIAL_CACHE_TTL_SEC | default "300" | quote }}
-  AWS_REGION: {{ $cm.AWS_REGION | default "us-east-1" | quote }}
-  {{- range $k := (list "FETCHER_M2M_TARGET_SERVICE" "FETCHER_OAUTH2_TOKEN_URL" "FETCHER_OAUTH2_SCOPE" "REPORTER_M2M_TARGET_SERVICE" "REPORTER_OAUTH2_TOKEN_URL" "REPORTER_OAUTH2_SCOPE" "STA_M2M_TARGET_SERVICE" "STA_OAUTH2_TOKEN_URL" "STA_OAUTH2_SCOPE") }}
+  {{- /* Region of the Secrets Manager holding each client's machine credentials
+     (multi-tenant only; the render requires it there). */}}
+  {{- if and $cm.AWS_REGION (not (hasKey $extra "AWS_REGION")) }}
+  AWS_REGION: {{ $cm.AWS_REGION | quote }}
+  {{- end }}
+  {{- range $k := (list "REPORTER_M2M_TARGET_SERVICE" "STA_M2M_TARGET_SERVICE") }}
   {{- if index $cm $k }}
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}
@@ -326,7 +248,7 @@ data:
   # =====================================================================
   # DETAIL RESPONSE TUNING (optional)
   # =====================================================================
-  {{- range $k := (list "CCS_DETAIL_MESSAGE_EMIT_ENABLED" "CCS_DETAIL_MESSAGE_VALIDATION_ENABLED" "CCS_BACEN_DESTINATARIO_CNPJ_BASE" "CCS_ACCS005_OVERFLOW_THRESHOLD" "CCS_ACCS005_SECRECY_SITUACAO") }}
+  {{- range $k := (list "CCS_DETAIL_MESSAGE_EMIT_ENABLED" "CCS_BACEN_DESTINATARIO_CNPJ_BASE") }}
   {{- $v := include "br-ccs.cmValue" (dict "context" $ "key" $k) }}
   {{- if $v }}
   {{ $k }}: {{ $v | quote }}
@@ -334,66 +256,36 @@ data:
   {{- end }}
 
   # =====================================================================
-  # FETCHER SNAPSHOT QUARANTINE (optional — br-ccs-140 Phase 2)
-  # Opt-in: skip + classify invalid CRM records instead of aborting the
-  # whole batch, up to an invalid/total ceiling above which it fails HIGH.
-  # Unset = app defaults (disabled; ceiling 0.05). Render only when set so
-  # the chart never overrides the app's fail-closed default.
-  # =====================================================================
-  {{- range $k := (list "CCS_SNAPSHOT_QUARANTINE_INVALID_ENABLED" "CCS_SNAPSHOT_QUARANTINE_MAX_INVALID_RATIO") }}
-  {{- if index $cm $k }}
-  {{ $k }}: {{ index $cm $k | quote }}
-  {{- end }}
-  {{- end }}
-
-  # =====================================================================
-  # READINESS PROBE + GRACEFUL SHUTDOWN (passthrough)
-  # =====================================================================
-  READYZ_PROBE_TIMEOUT_SEC: {{ $cm.READYZ_PROBE_TIMEOUT_SEC | default "5" | quote }}
-  READYZ_DEP_SLOW_THRESHOLD_MS: {{ $cm.READYZ_DEP_SLOW_THRESHOLD_MS | default "500" | quote }}
-  STARTUP_SELF_PROBE_MAX_DURATION_SEC: {{ $cm.STARTUP_SELF_PROBE_MAX_DURATION_SEC | default "120" | quote }}
-  STARTUP_SELF_PROBE_INITIAL_DELAY_MS: {{ $cm.STARTUP_SELF_PROBE_INITIAL_DELAY_MS | default "1000" | quote }}
-  STARTUP_SELF_PROBE_MAX_DELAY_MS: {{ $cm.STARTUP_SELF_PROBE_MAX_DELAY_MS | default "30000" | quote }}
-  SHUTDOWN_DRAIN_GRACE_PERIOD_SEC: {{ $cm.SHUTDOWN_DRAIN_GRACE_PERIOD_SEC | default "15" | quote }}
-  SHUTDOWN_TOTAL_TIMEOUT_SEC: {{ $cm.SHUTDOWN_TOTAL_TIMEOUT_SEC | default "30" | quote }}
-
-  # =====================================================================
   # OBJECT STORAGE (non-secret — endpoints/region/bucket/flags — passthrough).
   # Access + secret keys live in the Secret.
-  # TODO: wire to lerian-common.objectStorage.value when bumped to 1.5.0
-  # (S3/SeaweedFS IS a dependency connection; the mask helper is 1.5.0-only,
-  # this chart pins lerian-common 1.4.0, so it stays escape-hatch passthrough).
   # =====================================================================
-  SEAWEEDFS_S3_PORT: {{ $cm.SEAWEEDFS_S3_PORT | default "8342" | quote }}
-  SEAWEEDFS_MASTER_PORT: {{ $cm.SEAWEEDFS_MASTER_PORT | default "9343" | quote }}
   OBJECT_STORAGE_STA_ENDPOINT: {{ $cm.OBJECT_STORAGE_STA_ENDPOINT | default "" | quote }}
   OBJECT_STORAGE_STA_REGION: {{ $cm.OBJECT_STORAGE_STA_REGION | default "us-east-1" | quote }}
   OBJECT_STORAGE_STA_BUCKET: {{ $cm.OBJECT_STORAGE_STA_BUCKET | default "sta-files" | quote }}
   OBJECT_STORAGE_STA_USE_PATH_STYLE: {{ $cm.OBJECT_STORAGE_STA_USE_PATH_STYLE | default "true" | quote }}
-  OBJECT_STORAGE_STA_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_STA_DISABLE_SSL | default "true" | quote }}
+  OBJECT_STORAGE_STA_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_STA_DISABLE_SSL | default (ternary "false" "true" $strictMT) | quote }}
   OBJECT_STORAGE_CCS_ENDPOINT: {{ $cm.OBJECT_STORAGE_CCS_ENDPOINT | default "" | quote }}
   OBJECT_STORAGE_CCS_REGION: {{ $cm.OBJECT_STORAGE_CCS_REGION | default "us-east-1" | quote }}
   OBJECT_STORAGE_CCS_BUCKET: {{ $cm.OBJECT_STORAGE_CCS_BUCKET | default "lerian-ccs" | quote }}
   OBJECT_STORAGE_CCS_USE_PATH_STYLE: {{ $cm.OBJECT_STORAGE_CCS_USE_PATH_STYLE | default "true" | quote }}
-  OBJECT_STORAGE_CCS_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_CCS_DISABLE_SSL | default "true" | quote }}
-  OBJECT_STORAGE_FETCHER_ENDPOINT: {{ $cm.OBJECT_STORAGE_FETCHER_ENDPOINT | default "" | quote }}
-  OBJECT_STORAGE_FETCHER_REGION: {{ $cm.OBJECT_STORAGE_FETCHER_REGION | default "us-east-1" | quote }}
-  OBJECT_STORAGE_FETCHER_BUCKET: {{ $cm.OBJECT_STORAGE_FETCHER_BUCKET | default "lerian-fetcher" | quote }}
-  OBJECT_STORAGE_FETCHER_USE_PATH_STYLE: {{ $cm.OBJECT_STORAGE_FETCHER_USE_PATH_STYLE | default "true" | quote }}
-  OBJECT_STORAGE_FETCHER_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_FETCHER_DISABLE_SSL | default "true" | quote }}
+  OBJECT_STORAGE_CCS_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_CCS_DISABLE_SSL | default (ternary "false" "true" $strictMT) | quote }}
   CCS_OUTBOUND_RETENTION_DAYS: {{ $cm.CCS_OUTBOUND_RETENTION_DAYS | default "30" | quote }}
   CCS_ACCS009_RETENTION_DAYS: {{ $cm.CCS_ACCS009_RETENTION_DAYS | default "30" | quote }}
 
-  {{- $extra := .Values.brCcs.extraEnvVars | default dict }}
   {{- /* OPTIONAL APP KNOBS (render ONLY when set in brCcs.configmap).
      A key also present in brCcs.extraEnvVars is skipped here — extraEnvVars
      wins and renders it below, so a key is never emitted twice.
      CRM UPSTREAM (optional — render only when set)
      OAuth2 client_id/secret for CRM live in the Secret. */}}
-  {{- range $k := (list "CRM_URL" "CRM_ORGANIZATION_ID" "CRM_M2M_TARGET_SERVICE") }}
+  {{- range $k := (list "CRM_URL" "CRM_M2M_TARGET_SERVICE") }}
   {{- if and (hasKey $cm $k) (ne (toString (index $cm $k)) "") (not (hasKey $extra $k)) }}
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}
+  {{- end }}
+  {{- /* ENVIRONMENT_NAME (optional): the environment the tenant lookup reads,
+     multi-tenant only (development, staging or production). */}}
+  {{- if and (hasKey $cm "ENVIRONMENT_NAME") (ne (toString (index $cm "ENVIRONMENT_NAME")) "") (not (hasKey $extra "ENVIRONMENT_NAME")) }}
+  ENVIRONMENT_NAME: {{ index $cm "ENVIRONMENT_NAME" | quote }}
   {{- end }}
   {{- /* IDENTITY PROVIDER (optional, read by lib-auth)
      IDP_M2M_CLIENT_ID/SECRET live in the Secret. */}}
@@ -420,9 +312,8 @@ data:
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}
   {{- end }}
-  {{- /* STA INBOUND VERIFICATION (optional). The HMAC key catalogue
-     (STA_EVENT_HMAC_MASTER_KEYS) lives in the Secret. */}}
-  {{- range $k := (list "STA_FILE_HASH_VERIFY_ENABLED" "STA_EVENT_HMAC_VERIFY_ENABLED" "STA_EVENT_HMAC_MASTER_KEY_VERSION" "STA_EVENT_HMAC_TOLERANCE_SECONDS") }}
+  {{- /* STA INBOUND VERIFICATION (optional) */}}
+  {{- range $k := (list "STA_FILE_HASH_VERIFY_ENABLED") }}
   {{- if and (hasKey $cm $k) (ne (toString (index $cm $k)) "") (not (hasKey $extra $k)) }}
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}
@@ -434,7 +325,7 @@ data:
   {{- end }}
   {{- end }}
   {{- /* IDEMPOTENCY / OBJECT STORAGE LIMITS + SSE / SWAGGER HOST (optional) */}}
-  {{- range $k := (list "ALLOW_INSECURE_TLS" "IDEMPOTENCY_KEY_PREFIX" "IDEMPOTENCY_KEY_TTL_HRS" "OBJECT_STORAGE_CCS_MAX_OBJECT_BYTES" "OBJECT_STORAGE_STA_MAX_OBJECT_BYTES" "OBJECT_STORAGE_CCS_SSE_ALGORITHM" "OBJECT_STORAGE_CCS_SSE_KMS_KEY_ID" "OBJECT_STORAGE_STA_SSE_ALGORITHM" "OBJECT_STORAGE_STA_SSE_KMS_KEY_ID" "SWAGGER_HOST" "SWAGGER_SCHEMES") }}
+  {{- range $k := (list "ALLOW_INSECURE_TLS" "IDEMPOTENCY_KEY_TTL_HRS" "OBJECT_STORAGE_CCS_MAX_OBJECT_BYTES" "OBJECT_STORAGE_STA_MAX_OBJECT_BYTES" "OBJECT_STORAGE_CCS_SSE_ALGORITHM" "OBJECT_STORAGE_STA_SSE_ALGORITHM" "SWAGGER_HOST" "SWAGGER_SCHEMES") }}
   {{- if and (hasKey $cm $k) (ne (toString (index $cm $k)) "") (not (hasKey $extra $k)) }}
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}

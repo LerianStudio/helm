@@ -1,4 +1,5 @@
 {{- if .Values.brCcs.enabled }}
+{{- $h := include "br-ccs.health" . | fromYaml }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -17,6 +18,10 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    {{- /* /readyz and /metrics are unauthenticated: the health port stays off a LoadBalancer or NodePort. */}}
+    {{- if eq .Values.brCcs.service.type "ClusterIP" }}
+    {{- toYaml $h.servicePorts | nindent 4 }}
+    {{- end }}
   selector:
     {{- include "br-ccs.selectorLabels" (dict "context" . "name" .Values.brCcs.name) | nindent 4 }}
 {{- end }}

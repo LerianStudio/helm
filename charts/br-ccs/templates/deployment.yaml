@@ -1,4 +1,6 @@
 {{- if .Values.brCcs.enabled }}
+{{- $h := include "br-ccs.health" . | fromYaml }}
+{{- $rolesAnywhereEnabled := and .Values.aws .Values.aws.rolesAnywhere .Values.aws.rolesAnywhere.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,15 +10,9 @@ metadata:
     {{- include "br-ccs.labels" (dict "context" . "component" .Values.brCcs.name "name" .Values.brCcs.name ) | nindent 4 }}
 spec:
   revisionHistoryLimit: {{ .Values.brCcs.revisionHistoryLimit | default 10 }}
-  strategy:
-    type: {{ .Values.brCcs.deploymentUpdate.type }}
-    {{- if eq .Values.brCcs.deploymentUpdate.type "RollingUpdate" }}
-    rollingUpdate:
-      maxSurge: {{ .Values.brCcs.deploymentUpdate.maxSurge }}
-      maxUnavailable: {{ .Values.brCcs.deploymentUpdate.maxUnavailable }}
-    {{- end }}
-  {{- if not .Values.brCcs.autoscaling.enabled }}
-  replicas: {{ .Values.brCcs.replicaCount }}
+  strategy: {{- toYaml $h.strategy | nindent 4 }}
+  {{- if hasKey $h "replicas" }}
+  replicas: {{ $h.replicas }}
   {{- end }}
   selector:
     matchLabels:
@@ -38,18 +34,19 @@ spec:
       labels:
         {{- include "br-ccs.labels" (dict "context" . "component" .Values.brCcs.name "name" .Values.brCcs.name ) | nindent 8 }}
     spec:
+      terminationGracePeriodSeconds: {{ $h.terminationGracePeriodSeconds }}
       {{- with .Values.brCcs.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "br-ccs.serviceAccountName" . }}
-      securityContext:
-        {{- toYaml .Values.brCcs.podSecurityContext | nindent 8 }}
-      # br-ccs connects to PostgreSQL (control-plane) and Redis/Valkey at boot in
-      # both single-tenant and hybrid multi-tenant modes, so the dependency wait
-      # gate always runs.
+      {{- include "lerian-common.rolesAnywhere.podSecurityContext" (dict "aws" .Values.aws "podSecurityContext" .Values.brCcs.podSecurityContext) | nindent 6 }}
+      {{- if not (include "br-ccs.multiTenantEnabled" .) }}
+      # Single-tenant opens the installation database at boot and refuses to boot
+      # without it, so the pod waits for it. Valkey never refuses the boot, and
+      # multi-tenant opens no installation database.
       initContainers:
-        - name: wait-for-dependencies
+        - name: wait-for-postgres
           image: busybox:1.37
           envFrom:
           - configMapRef:
@@ -61,33 +58,18 @@ spec:
               MAX_ATTEMPTS=60
               SLEEP_SECONDS=5
               # Total timeout: 60 * 5 = 300 seconds (5 minutes)
-
-              wait_for_service() {
-                local HOST="$1"
-                local PORT="$2"
-                local ATTEMPTS=0
-                echo "Checking $HOST:$PORT..."
-                while ! nc -z "$HOST" "$PORT"; do
-                  ATTEMPTS=$((ATTEMPTS + 1))
-                  if [ $ATTEMPTS -ge $MAX_ATTEMPTS ]; then
-                    echo "Timeout waiting for $HOST:$PORT after $((MAX_ATTEMPTS * SLEEP_SECONDS)) seconds"
-                    exit 1
-                  fi
-                  echo "$HOST:$PORT is not ready yet, waiting... (attempt $ATTEMPTS/$MAX_ATTEMPTS)"
-                  sleep $SLEEP_SECONDS
-                done
-                echo "$HOST:$PORT is ready!"
-              }
-
-              # Wait for PostgreSQL
-              wait_for_service "$POSTGRES_HOST" "$POSTGRES_PORT"
-
-              # Wait for Redis/Valkey (REDIS_HOST is host:port)
-              REDIS_SVC=$(echo "$REDIS_HOST" | cut -d: -f1)
-              REDIS_PORT_NUM=$(echo "$REDIS_HOST" | cut -d: -f2)
-              wait_for_service "$REDIS_SVC" "$REDIS_PORT_NUM"
-
-              echo "All dependencies are ready!"
+              ATTEMPTS=0
+              echo "Checking $POSTGRES_HOST:$POSTGRES_PORT..."
+              while ! nc -z "$POSTGRES_HOST" "$POSTGRES_PORT"; do
+                ATTEMPTS=$((ATTEMPTS + 1))
+                if [ $ATTEMPTS -ge $MAX_ATTEMPTS ]; then
+                  echo "Timeout waiting for $POSTGRES_HOST:$POSTGRES_PORT after $((MAX_ATTEMPTS * SLEEP_SECONDS)) seconds"
+                  exit 1
+                fi
+                echo "$POSTGRES_HOST:$POSTGRES_PORT is not ready yet, waiting... (attempt $ATTEMPTS/$MAX_ATTEMPTS)"
+                sleep $SLEEP_SECONDS
+              done
+              echo "$POSTGRES_HOST:$POSTGRES_PORT is ready!"
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
@@ -97,6 +79,7 @@ spec:
             capabilities:
               drop:
                 - ALL
+      {{- end }}
       containers:
         - name: {{ include "br-ccs.fullname" . }}
           securityContext:
@@ -109,6 +92,7 @@ spec:
           - configMapRef:
               name: {{ include "br-ccs.fullname" . }}
           env:
+          {{- toYaml $h.env | nindent 10 }}
           {{- $secretName := ternary .Values.brCcs.existingSecretName (include "br-ccs.fullname" .) .Values.brCcs.useExistingSecret }}
           {{- $pg := .Values.postgresql | default dict }}
           {{- $pgAuth := $pg.auth | default dict }}
@@ -151,33 +135,42 @@ spec:
                  Secret renders an explicit key list, so it has no such route). */}}
           {{- if not (hasKey (.Values.brCcs.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL") }}
           - name: "ALLOW_INSECURE_OTEL"
-            value: {{ include "br-ccs.otel.allowInsecure" (dict "context" $ "configmap" (.Values.brCcs.configmap | default dict)) | quote }}
+            value: {{ include "lerian-common.otel.allowInsecure" (dict "context" $ "configmap" (.Values.brCcs.configmap | default dict)) | quote }}
           {{- end }}
+          {{- end }}
+          {{- if $rolesAnywhereEnabled }}
+          {{- include "lerian-common.rolesAnywhere.imdsEnv" (dict "aws" .Values.aws) | nindent 10 }}
           {{- end }}
           ports:
             - name: http
               containerPort: 4030
               protocol: TCP
-          livenessProbe:
-            httpGet:
-              path: {{ .Values.brCcs.livenessProbe.path | default "/health" }}
-              port: http
-            initialDelaySeconds: {{ .Values.brCcs.livenessProbe.initialDelaySeconds | default 15 }}
-            periodSeconds: {{ .Values.brCcs.livenessProbe.periodSeconds | default 20 }}
-            timeoutSeconds: {{ .Values.brCcs.livenessProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ .Values.brCcs.livenessProbe.successThreshold | default 1 }}
-            failureThreshold: {{ .Values.brCcs.livenessProbe.failureThreshold | default 3 }}
-          readinessProbe:
-            httpGet:
-              path: {{ .Values.brCcs.readinessProbe.path | default "/readyz" }}
-              port: http
-            initialDelaySeconds: {{ .Values.brCcs.readinessProbe.initialDelaySeconds | default 5 }}
-            periodSeconds: {{ .Values.brCcs.readinessProbe.periodSeconds | default 10 }}
-            timeoutSeconds: {{ .Values.brCcs.readinessProbe.timeoutSeconds | default 5 }}
-            successThreshold: {{ .Values.brCcs.readinessProbe.successThreshold | default 1 }}
-            failureThreshold: {{ .Values.brCcs.readinessProbe.failureThreshold | default 3 }}
+            {{- toYaml $h.ports | nindent 12 }}
+          startupProbe: {{- toYaml $h.startupProbe | nindent 12 }}
+          livenessProbe: {{- toYaml $h.livenessProbe | nindent 12 }}
+          readinessProbe: {{- toYaml $h.readinessProbe | nindent 12 }}
+          {{- if .Values.brCcs.valkeyCaSecret }}
+          volumeMounts:
+            - name: valkey-ca
+              mountPath: /etc/br-ccs/tls/valkey-ca.pem
+              subPath: valkey-ca.pem
+              readOnly: true
+          {{- end }}
           resources:
             {{- toYaml .Values.brCcs.resources | nindent 12 }}
+        {{- if $rolesAnywhereEnabled }}
+        {{- include "lerian-common.rolesAnywhere.sidecar" (dict "aws" .Values.aws) | nindent 8 }}
+        {{- end }}
+      {{- if $rolesAnywhereEnabled }}
+      {{- include "lerian-common.rolesAnywhere.volume" (dict "aws" .Values.aws "iamTlsDefault" "br-ccs-iam-tls") | nindent 6 }}
+      {{- else if .Values.brCcs.valkeyCaSecret }}
+      volumes:
+      {{- end }}
+      {{- if .Values.brCcs.valkeyCaSecret }}
+        - name: valkey-ca
+          secret:
+            secretName: {{ .Values.brCcs.valkeyCaSecret }}
+      {{- end }}
       {{- with .Values.brCcs.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

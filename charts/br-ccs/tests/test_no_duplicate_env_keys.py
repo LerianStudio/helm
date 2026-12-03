@@ -18,19 +18,19 @@ BASE_VALUES = CHART / "tests" / "values" / "boot-contract.yaml"
 
 # Every optional passthrough key this chart skips when extraEnvVars carries it,
 # plus REPORTER_URL (delivered without the retired REPORTER_ENABLED switch) and
-# the Redis TLS posture keys.
+# the Redis plaintext bypass.
 KEYS = [
-    "CRM_URL", "CRM_ORGANIZATION_ID", "CRM_M2M_TARGET_SERVICE",
+    "CRM_URL", "CRM_M2M_TARGET_SERVICE",
     "IDP_DECLARATION_ENABLED", "IDP_HOST",
     "REPORTER_TEMPLATE_ID_ACCS001", "REPORTER_TEMPLATE_NAME_ACCS001",
     "CCS_REPORTER_POLL_TOTAL_TIMEOUT_SEC",
     "BATCH_SCHEDULER_ENABLED",
-    "STA_FILE_HASH_VERIFY_ENABLED", "STA_EVENT_HMAC_VERIFY_ENABLED",
+    "STA_FILE_HASH_VERIFY_ENABLED",
     "CCS_MOVEMENT_MAX_BUSINESS_DAYS_PAST",
     "ALLOW_INSECURE_TLS", "OBJECT_STORAGE_CCS_SSE_ALGORITHM", "SWAGGER_HOST",
     "REPORTER_URL",
     "ALLOW_INSECURE_OTEL",
-    "REDIS_TLS", "ALLOW_INSECURE_REDIS", "REPORTER_HTTP_TIMEOUT_SEC",
+    "ALLOW_INSECURE_REDIS", "REPORTER_HTTP_TIMEOUT_SEC",
 ]
 
 # Keys the boot contract validates need values it accepts. The effective value is
@@ -38,8 +38,7 @@ KEYS = [
 # the configmap side so the test can tell which one rendered.
 VALUES = {
     "CRM_URL": ("https://from-configmap", "https://from-extra"),
-    "OBJECT_STORAGE_CCS_SSE_ALGORITHM": ("aws:kms", "AES256"),
-    "REDIS_TLS": ("false", "true"),
+    "OBJECT_STORAGE_CCS_SSE_ALGORITHM": ("none", "AES256"),
 }
 
 

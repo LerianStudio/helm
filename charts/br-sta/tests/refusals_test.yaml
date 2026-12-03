@@ -372,6 +372,14 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "image.tag 1.4.2 is below 1.5.0-rc.6"
+  - it: refuses a migrations image below the first one the app needs
+    set:
+      migrations:
+        image:
+          tag: 1.4.2
+    asserts:
+      - failedTemplate:
+          errorPattern: "migrations.image.tag 1.4.2 is below 1.5.0-rc.6"
   - it: refuses a beta, which compares below the first release candidate
     set:
       worker:

@@ -22,6 +22,7 @@ The chart no longer reads these; delete them, they have no effect:
 - `common.app.deploymentMode` (`DEPLOYMENT_MODE`).
 - `common.rabbitmq.*`, `common.businessEvents.*` and `common.reporterEvents.*`.
 - `common.redis.*` tuning (`db`, `poolSize`, timeouts, retries, `masterName`, `protocol`).
+- `global.kms` and `common.kms`: they render nothing (the image accepts only the envvar master-key provider).
 - `common.aws.region`, `common.license.organizationIds`, `common.transfer.inboundLockClassId`.
 
 ## External Valkey without TLS
@@ -29,7 +30,7 @@ The chart no longer reads these; delete them, they have no effect:
 `ALLOW_INSECURE_REDIS` now defaults to `"false"` for an external Valkey (it stays `"true"` only with the bundled Valkey). The image dials TLS, so a plaintext Valkey connects to nothing: the scheduler leases and the pacing stop while the pods stay Ready.
 
 - Valkey with TLS: nothing to do.
-- Valkey without TLS: set `common.security.allowInsecureRedis: "true"` (a multi-tenant production install refuses it).
+- Valkey without TLS: set `common.security.allowInsecureRedis: "true"` (a multi-tenant install refuses it in any environment that is not development-class).
 
 ## Command to upgrade
 

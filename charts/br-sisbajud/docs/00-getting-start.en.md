@@ -17,7 +17,7 @@
 
 | Field | Value |
 |---|---|
-| Product / Chart | `br-sisbajud-helm` **1.4.3** / app **1.5.0** |
+| Product / Chart | `br-sisbajud-helm` **1.6.0** / app **1.5.0** |
 | Components | one Go binary (main HTTP API `:4031`, execution API `:4032`, background workers), migrations Job |
 | Images | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations` (both public on GHCR) |
 | Upgrade guide | coming from chart 1.1.x: [`UPGRADE-1.2.md`](UPGRADE-1.2.md) |
@@ -172,8 +172,7 @@ when transfers are enabled but the submission path could not be built.
 only):
 
 - The app pod is `1/1 Running` with no restarts.
-- The boot log contains `Organization global has a valid license` and
-  `license validation enabled`.
+- The boot log contains `license accepted`.
 - `/readyz` is `healthy`, with `kms`, `postgres`, `redis`, `seaweedfs` and `streaming`
   `up`.
 - The topics `lerian.streaming.br-sisbajud` and `.dlq` exist on the broker (the service creates them at boot).
@@ -262,15 +261,15 @@ br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`, `trans
 
 | Topic | Behaviour (app `1.5.0`) |
 |---|---|
-| Every environment | In app 1.5.0 a license is mandatory in every `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` included: no dev bypass, no unlicensed mode. The boot fails closed when `LICENSE_KEY` is blank. Only a local `-tags licensetest` build runs unlicensed; the published image never does |
-| At startup | A valid license boots, and so does a license in grace, including the outage grace when the gateway cannot answer. A 4xx refusal from the gateway aborts the boot |
-| One key per product | A key licenses a single product. A key issued for another product is refused with `Exiting: LCS-0012: refused by the gateway (LCS-1005)`; an unknown or altered key with `(LCS-1002)` |
+| Every environment | In app 1.5.0 a license is mandatory in every `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` included: no dev bypass, no unlicensed mode. The boot is refused when neither `LICENSE_KEY` nor `LICENSE_FILE_PATH` is set. Only a local `-tags licensetest` build runs unlicensed; the published image never does |
+| At startup | The app serves only on a license file the gateway signed, held in memory. While the gateway does not answer (network error, 5xx or 429) the process stays alive and not ready and retries, waiting up to 60 s between attempts. A real refusal from the gateway (4xx) exits the process |
+| One key per product | A key licenses a single product. A key issued for another product, an unknown one or an altered one is refused by the gateway and the process exits |
 | On refusal | The process exits and the pod goes to `CrashLoopBackOff`. In a rolling update the pod that is already running keeps serving, so the rollout stalls but nothing goes down |
-| Gateway | `https://license.lerian.io`, `POST /licenses/validate`. Egress to it is mandatory and the URL is not configurable. Keys issued for staging were validated on this production gateway. The license SDK in app 1.5.0 still switches to a development gateway when the pod env carries `IS_DEVELOPMENT=true` outside production; the chart does not filter that key, so keep it out of `brSisbajud.configmap`, `brSisbajud.secrets`, `brSisbajud.extraEnvVars`, `brSisbajud.secretRefs` and the operator Secret of `useExistingSecret` |
-| Refresh and grace | The key is re-validated every 6 h. When the gateway does not answer (network error or 5xx) after it has confirmed the key once, the process keeps serving through decaying grace windows (2 d, 1 d, 12 h, 6 h, so at most 3 d 18 h) and then exits. A process that was never confirmed gets 6 h only. A 4xx refusal ends the grace at once. The windows live in memory: a pod restarted during an outage starts unconfirmed |
-| Offline | No offline license mode in this app version |
+| Gateway | `https://license.lerian.io`, `POST /licenses/validate`. Egress to it is mandatory with `LICENSE_KEY` and the URL is not configurable. Keys issued for staging were validated on this production gateway |
+| Refresh and grace | The file is renewed every 6 h (about 1 h after a failed attempt). A failed renewal keeps the held file and the process keeps serving until that file's own expiry (at most 30 days), then exits. A process that never held a file never serves. Only a signed revocation (suspended or banned license) stops it earlier. The file lives in memory: a pod restarted during an outage waits, not ready, until the gateway answers |
+| Offline | `LICENSE_FILE_PATH` points at a signed license file Lerian issues; the app verifies it locally with no gateway call, and it wins over `LICENSE_KEY`. Mount its Secret as a directory, no `subPath`. The chart models `LICENSE_KEY` only (the render gate asks for it), so an offline file needs your own mount and `extraEnvVars` |
 | Render gate | Every environment fails the render without `LICENSE_KEY` (a Secret value, `secretRefs`, `extraEnvVars` or `useExistingSecret`). |
-| How to confirm | No license check in `/readyz`: look for the boot log lines `Organization global has a valid license` and `license validation enabled` |
+| How to confirm | No license check in `/readyz`: look for the boot log line `license accepted`, which carries the mode (`connected` or `license_file`) and `license_file_stops_at` |
 
 ---
 
@@ -303,7 +302,7 @@ curl -s localhost:14029/health     # main port
 | Postgres `password authentication failed` after changing the dev passwords | The data volume keeps the password it was initialised with | `helm uninstall`, delete the PVCs, reinstall |
 | `sta_consumer` `consumer_not_polling`, log `STA inbound event requeued: transfer_not_found` then `partition halted (head-of-line blocked)` | Known app behaviour: a br-sta fact that references a transfer unknown to br-sisbajud is retried (holding the partition) until its retry budget is spent, then parked in the DLQ (`transfer_not_found_after_retry`) | Monitor `sta_consumer`; in dev, do not create br-sta transfers outside br-sisbajud on a shared topic |
 | Render fails naming `STA_INBOUND_BUCKET` | No default by policy | `global.objectStorage.sta.bucket` = br-sta's transfer bucket |
-| Boot refused (any environment), license errors | `LICENSE_KEY` missing, a key for another product (`LCS-1005`) or an unknown key (`LCS-1002`), or no egress to the license gateway (no offline license mode in this app version) | Set this product's key and allow egress (section 5, License) |
+| Boot refused (any environment), license errors | Neither `LICENSE_KEY` nor `LICENSE_FILE_PATH` set, a key for another product or an unknown key (the gateway refuses it), or no egress to the license gateway (without a gateway answer the pod stays not ready) | Set this product's key and allow egress (section 5, License) |
 | Browser calls blocked although CORS origins are set | lib-commons' CORS middleware reads `ACCESS_CONTROL_ALLOW_ORIGIN` | Use `brSisbajud.cors.allowedOrigins` (the chart maps it); a wildcard needs the explicit opt-in |
 
 ---

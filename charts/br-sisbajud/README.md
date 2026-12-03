@@ -51,6 +51,8 @@ $ helm upgrade br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version
 
 Coming from chart 1.1.x (app `1.0.0-beta.x` / `rc.x`), read [UPGRADE-1.2.md](docs/UPGRADE-1.2.md) first.
 
+Coming from chart 1.6.x: read [UPGRADE-1.7.md](docs/UPGRADE-1.7.md) (refused values, the health port, the minimum image).
+
 Coming from chart 1.3.x (app `1.0.0`): app `1.5.0` requires `LICENSE_KEY` in every environment, `local`/`development`/`staging`/`e2e`/`test` included. Set it before you upgrade.
 
 ### From the monolith (chart 1.2.x, app 1.2.x) to the Mensageria
@@ -198,7 +200,7 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `observability.serviceName` / `libraryName` | `OTEL_RESOURCE_SERVICE_NAME` / `OTEL_LIBRARY_NAME` | `br-sisbajud` / `github.com/LerianStudio/br-sfn/services/sisbajud` |
 | `rateLimit.{enabled,max,windowSec}` | `RATE_LIMIT_ENABLED` / `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_SEC` | `true` / `500` / `60` |
 | `rateLimit.{aggressiveMax,aggressiveWindowSec,relaxedMax,relaxedWindowSec}` | `AGGRESSIVE_RATE_LIMIT_*` / `RELAXED_RATE_LIMIT_*` | `100` / `60` / `1000` / `60` |
-| `rateLimit.{allowFailOpen,allowDisabled,redisTimeoutMs}` | `ALLOW_RATELIMIT_FAIL_OPEN` / `ALLOW_RATELIMIT_DISABLED` / `RATE_LIMIT_REDIS_TIMEOUT_MS` | `""` / `""` / `500` |
+| `rateLimit.{allowFailOpen,redisTimeoutMs}` | `ALLOW_RATELIMIT_FAIL_OPEN` / `RATE_LIMIT_REDIS_TIMEOUT_MS` | `""` / `500` |
 | `swagger.enabled` / `title` / `version` | `SWAGGER_ENABLED` / `SWAGGER_TITLE` / `SWAGGER_VERSION` | `false` / `br-sisbajud` / image tag |
 | `swagger.description` / `host` / `schemes` | `SWAGGER_DESCRIPTION` / `SWAGGER_HOST` / `SWAGGER_SCHEMES` | unset |
 | `admin.maxFileContentBytes` / `maxAuditVerifyWindow` | `ADMIN_MAX_FILE_CONTENT_BYTES` / `ADMIN_MAX_AUDIT_VERIFY_WINDOW` | `104857600` / unset |

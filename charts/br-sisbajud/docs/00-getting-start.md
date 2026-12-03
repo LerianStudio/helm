@@ -4,7 +4,7 @@
 > com o br-sta, standalone, produção). Para quem opera a instalação do chart.
 
 > **Desatualizado: este runbook descreve o monólito br-sisbajud (app 1.2.x).** O chart
-> agora implanta a Sisbajud Mensageria (a imagem br-sisbajud, app 1.1.0):
+> agora implanta a Sisbajud Mensageria (a imagem br-sisbajud, app 1.5.0):
 > API principal na 4031, API de execução num listener TLS na 4032, streaming
 > obrigatório, verificação de JWT obrigatória (`brSisbajud.auth`), licença em
 > todo ambiente e o consumer do br-sta no próprio cluster `sta.stream`. O
@@ -17,7 +17,7 @@
 
 | Campo | Valor |
 |---|---|
-| Produto / Chart | `br-sisbajud-helm` **1.4.3** / app **1.1.0** |
+| Produto / Chart | `br-sisbajud-helm` **1.6.0** / app **1.5.0** |
 | Componentes | um binário Go (API HTTP principal `:4031`, API de execução `:4032` e workers de background), Job de migrations |
 | Imagens | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations` (ambas públicas no GHCR) |
 | Guia de upgrade | vindo do chart 1.1.x: [`UPGRADE-1.2.md`](UPGRADE-1.2.md) |
@@ -52,7 +52,7 @@ chart falha de propósito até as conexões externas e os secrets estarem setado
 | Object storage S3 | Sempre (artefatos criptografados + o bucket de transfer do br-sta) | `global.objectStorage.sisbajud` / `.sta` + `SEAWEEDFS_ACCESS_KEY` / `SEAWEEDFS_SECRET_KEY` |
 | br-sta | Entrada de remessas (fatos em `lerian.streaming.br-sta`) e envio de arquivos de retorno (`POST /v1/transfers`) | `brSisbajud.sta.*`, `global.objectStorage.sta` (o mesmo bloco que o br-sta lê) |
 | plugin-access-manager | Validação JWT de entrada, bearer m2m do STA, declaração de permissões | `global.auth`, `brSisbajud.identity` |
-| Gateway de licença Lerian | Sempre, em todo ambiente (`LICENSE_KEY`, app 1.1.0); o pod precisa de egress até ele | `brSisbajud.secrets.LICENSE_KEY` |
+| Gateway de licença Lerian | Sempre, em todo ambiente (`LICENSE_KEY`, app 1.5.0); o pod precisa de egress até ele | `brSisbajud.secrets.LICENSE_KEY` |
 | Tenant manager | Só com multi-tenancy | `global.multiTenant` + `MULTI_TENANT_SERVICE_API_KEY` |
 
 A Mensageria não chama o ledger Midaz: o plugin-br-sisbajud executa as ordens nele. Cadastre as instituições pela API admin (`POST /v1/institutions`) antes de as ordens poderem executar.
@@ -76,7 +76,7 @@ helm install br-sisbajud charts/br-sisbajud -n sisb-dev \
   --set-json 'brSisbajud.secretRefs={"LICENSE_KEY":{"name":"br-sisbajud-license","key":"LICENSE_KEY"}}'
 ```
 
-A licença é obrigatória aqui também. A app 1.1.0 exige a licença em todo ambiente,
+A licença é obrigatória aqui também. A app 1.5.0 exige a licença em todo ambiente,
 `development` incluído (sem bypass de dev). O `values-dev.yaml` não traz chave: sem o `secretRefs`
 acima, o render falha e diz qual chave falta.
 
@@ -153,7 +153,7 @@ O br-sisbajud roda sem o br-sta. As duas pernas do STA são toggles independente
 | `brSisbajud.sta.consumerEnabled` | `STA_CONSUMER_ENABLED` | `false` | Assina os fatos de negócio do br-sta (`lerian.streaming.br-sta`) e recebe as remessas que o br-sta anuncia (precisa dos brokers de `sta.stream`, de SASL (`saslMechanism`, `saslUsername` + `STA_STREAM_SASL_PASSWORD`), de TLS + `STA_STREAM_TLS_CA_CERT` ou do opt-in de texto claro fora de produção, e de `sta.expectedTenantSt`) |
 | `brSisbajud.sta.transfersEnabled` | `STA_TRANSFERS_ENABLED` | `false` | Submete os arquivos de retorno gerados ao br-sta (`POST /v1/transfers`), emitindo um bearer m2m a partir do `PLUGIN_AUTH_HOST` (precisa de `sta.transfersBaseUrl`, `sta.clientId` + `STA_CLIENT_SECRET`) |
 
-Com os dois desligados, a app não recebe remessas: a app 1.1.0 só as recebe pelos fatos
+Com os dois desligados, a app não recebe remessas: a app 1.5.0 só as recebe pelos fatos
 de negócio do br-sta (`sta.consumerEnabled`).
 
 **Arquivos de retorno sem br-sta.** Os crons de retorno (`workers.returnFile`,
@@ -171,8 +171,7 @@ boot quando os transfers estão ligados mas o caminho de submissão não pôde s
 externa):
 
 - O pod da app fica `1/1 Running` sem restarts.
-- O log de boot traz `Organization global has a valid license` e
-  `license validation enabled`.
+- O log de boot traz `license accepted`.
 - O `/readyz` fica `healthy`, com `kms`, `postgres`, `redis`, `seaweedfs` e `streaming`
   `up`.
 - Os tópicos `lerian.streaming.br-sisbajud` e `.dlq` existem no broker (o serviço os cria no boot).
@@ -259,17 +258,17 @@ Ligação com o br-sta (valores agrupados em `brSisbajud.sta`): `consumerEnabled
 
 ### Licença
 
-| Tema | Comportamento (app `1.1.0`) |
+| Tema | Comportamento (app `1.5.0`) |
 |---|---|
-| Todo ambiente | Na app 1.1.0 a licença é obrigatória em todo `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` incluídos: sem bypass de dev, sem modo sem licença. O boot falha fechado quando `LICENSE_KEY` está vazio. Só um build local com `-tags licensetest` roda sem licença; a imagem publicada nunca |
-| No startup | Uma licença válida sobe, e uma licença em carência também, incluindo a carência de indisponibilidade quando o gateway não consegue responder. Uma recusa 4xx do gateway aborta o boot |
-| Uma chave por produto | Uma chave licencia um único produto. Chave emitida para outro produto é recusada com `Exiting: LCS-0012: refused by the gateway (LCS-1005)`; chave desconhecida ou adulterada, com `(LCS-1002)` |
+| Todo ambiente | Na app 1.5.0 a licença é obrigatória em todo `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` incluídos: sem bypass de dev, sem modo sem licença. O boot é recusado quando nem `LICENSE_KEY` nem `LICENSE_FILE_PATH` está setado. Só um build local com `-tags licensetest` roda sem licença; a imagem publicada nunca |
+| No startup | A app só serve com um arquivo de licença assinado pelo gateway, mantido em memória. Enquanto o gateway não responde (erro de rede, 5xx ou 429) o processo fica vivo e não pronto e tenta de novo, esperando até 60 s entre tentativas. Uma recusa real do gateway (4xx) encerra o processo |
+| Uma chave por produto | Uma chave licencia um único produto. Chave emitida para outro produto, desconhecida ou adulterada é recusada pelo gateway e o processo sai |
 | Na recusa | O processo sai e o pod entra em `CrashLoopBackOff`. Num rolling update o pod que já está rodando continua servindo: o rollout trava, mas nada cai |
-| Gateway | `https://license.lerian.io`, `POST /licenses/validate`. O egress até ele é obrigatório e a URL não é configurável. Chaves emitidas para staging foram validadas neste gateway de produção. O SDK de licença da app 1.1.0 ainda troca para um gateway de desenvolvimento quando o env do pod traz `IS_DEVELOPMENT=true` fora de produção; o chart não filtra essa chave, então mantenha-a fora de `brSisbajud.configmap`, `brSisbajud.secrets`, `brSisbajud.extraEnvVars`, `brSisbajud.secretRefs` e do Secret do operador em `useExistingSecret` |
-| Refresh e carência | A chave é revalidada a cada 6 h. Quando o gateway não responde (erro de rede ou 5xx) depois de ter confirmado a chave uma vez, o processo segue servindo em janelas de carência decrescentes (2 d, 1 d, 12 h, 6 h, no máximo 3 d 18 h) e depois sai. Um processo que nunca foi confirmado ganha só 6 h. Uma recusa 4xx encerra a carência na hora. As janelas vivem em memória: um pod reiniciado durante uma queda começa sem confirmação |
-| Offline | Não há modo de licença offline nesta versão da app |
+| Gateway | `https://license.lerian.io`, `POST /licenses/validate`. O egress até ele é obrigatório com `LICENSE_KEY` e a URL não é configurável. Chaves emitidas para staging foram validadas neste gateway de produção |
+| Refresh e carência | O arquivo é renovado a cada 6 h (cerca de 1 h após uma tentativa que falhou). Uma renovação que falha mantém o arquivo em mãos e o processo segue servindo até a expiração desse arquivo (no máximo 30 dias), e depois sai. Um processo que nunca teve um arquivo nunca serve. Só uma revogação assinada (licença suspensa ou banida) o para antes. O arquivo vive em memória: um pod reiniciado durante uma queda espera, não pronto, até o gateway responder |
+| Offline | `LICENSE_FILE_PATH` aponta para um arquivo de licença assinado que a Lerian emite; a app o verifica localmente, sem chamar o gateway, e ele vale mais que `LICENSE_KEY`. Monte o Secret como diretório, sem `subPath`. O chart modela só `LICENSE_KEY` (o gate de render a exige), então um arquivo offline pede seu próprio mount e `extraEnvVars` |
 | Gate de render | Todo ambiente falha o render sem `LICENSE_KEY` (valor no Secret, `secretRefs`, `extraEnvVars` ou `useExistingSecret`). |
-| Como confirmar | Não há check de licença no `/readyz`: procure no log de boot as linhas `Organization global has a valid license` e `license validation enabled` |
+| Como confirmar | Não há check de licença no `/readyz`: procure no log de boot a linha `license accepted`, que traz o modo (`connected` ou `license_file`) e `license_file_stops_at` |
 
 ---
 
@@ -302,7 +301,7 @@ curl -s localhost:14029/health     # porta principal
 | Postgres `password authentication failed` depois de mudar as senhas dev | O volume de dados guarda a senha com que foi inicializado | `helm uninstall`, apague os PVCs, reinstale |
 | `sta_consumer` `consumer_not_polling`, log `STA inbound event requeued: transfer_not_found` e depois `partition halted (head-of-line blocked)` | Comportamento conhecido da app: um fato do br-sta que referencia um transfer desconhecido pelo br-sisbajud é reprocessado (segurando a partição) até esgotar o orçamento de tentativas e depois estacionado na DLQ (`transfer_not_found_after_retry`) | Monitore `sta_consumer`; em dev, não crie transfers no br-sta por fora do br-sisbajud num tópico compartilhado |
 | Render falha citando `STA_INBOUND_BUCKET` | Sem default por política | `global.objectStorage.sta.bucket` = bucket de transfer do br-sta |
-| Boot recusado (qualquer ambiente), erros de licença | `LICENSE_KEY` ausente, chave de outro produto (`LCS-1005`) ou chave desconhecida (`LCS-1002`), ou sem egress até o gateway de licença (não há modo de licença offline nesta versão da app) | Sete a chave deste produto e libere o egress (seção 5, Licença) |
+| Boot recusado (qualquer ambiente), erros de licença | Nem `LICENSE_KEY` nem `LICENSE_FILE_PATH` setado, chave de outro produto ou desconhecida (o gateway a recusa), ou sem egress até o gateway de licença (sem resposta do gateway o pod fica não pronto) | Sete a chave deste produto e libere o egress (seção 5, Licença) |
 | Chamadas do browser bloqueadas mesmo com origens CORS setadas | O middleware de CORS do lib-commons lê `ACCESS_CONTROL_ALLOW_ORIGIN` | Use `brSisbajud.cors.allowedOrigins` (o chart mapeia); wildcard exige o opt-in explícito |
 
 ---

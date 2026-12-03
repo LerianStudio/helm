@@ -378,7 +378,7 @@ brSisbajud:
   observability: {}
   # -- Rate limiting (lerian-common.rateLimit.env): enabled, max, windowSec,
   # aggressiveMax, aggressiveWindowSec, relaxedMax, relaxedWindowSec,
-  # allowFailOpen, allowDisabled, redisTimeoutMs.
+  # allowFailOpen, redisTimeoutMs.
   rateLimit: {}
   # -- Swagger: enabled, title, description, version, host, schemes.
   swagger: {}

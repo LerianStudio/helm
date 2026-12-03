@@ -4,7 +4,7 @@
 {{- $fullname := include "br-sta.componentFullname" (dict "root" . "component" "worker") -}}
 {{- $shared := include "br-sta.fullname" . -}}
 {{- $pullSecrets := $w.imagePullSecrets | default .Values.imagePullSecrets -}}
-{{- $tag := $w.image.tag | default .Values.manager.image.tag | default .Chart.AppVersion -}}
+{{- $tag := include "br-sta.workerTag" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

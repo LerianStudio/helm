@@ -65,7 +65,7 @@ spec:
         - name: manager
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ $m.image.repository }}:{{ $m.image.tag | default .Chart.AppVersion }}"
+          image: "{{ $m.image.repository }}:{{ include "br-sta.managerTag" . }}"
           imagePullPolicy: {{ $m.image.pullPolicy | default "IfNotPresent" }}
           # ConfigMap first, Secret second: on a duplicate key the later source
           # wins, so a credential in the Secret is never shadowed by a ConfigMap

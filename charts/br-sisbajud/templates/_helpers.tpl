@@ -651,6 +651,10 @@ KMS_AWS_KEY_MODE: {{ $awsKeyMode | quote }}
 {{- if $awsKeyArn }}
 KMS_AWS_KEY_ARN: {{ $awsKeyArn | quote }}
 {{- end }}
+{{- $awsKeyRoleArn := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyRoleArn" "nativeKey" "KMS_AWS_KEY_ROLE_ARN" "default" "") | trim }}
+{{- if $awsKeyRoleArn }}
+KMS_AWS_KEY_ROLE_ARN: {{ $awsKeyRoleArn | quote }}
+{{- end }}
 {{ include $kv (dict "cm" $cm "p" $b.vault "f" "awsKmsTimeoutSec" "k" "KMS_AWS_TIMEOUT_SEC" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.vault "f" "awsKmsRotationCheckIntervalSec" "k" "KMS_AWS_ROTATION_CHECK_INTERVAL_SEC" "opt" true) }}
 {{- end }}
@@ -898,6 +902,8 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- include $req (dict "context" $ "key" "KMS_AWS_KEY_ARN" "value" $keyArn "why" "when KMS_AWS_KEY_MODE=provided" "set" "brSisbajud.kms.awsKeyArn (or global.kms.awsKeyArn)") -}}
 {{- else if $keyArn -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: KMS_AWS_KEY_ARN must be empty when KMS_AWS_KEY_MODE=managed (got %q; the app creates and owns the key).\n  set: unset brSisbajud.kms.awsKeyArn, global.kms.awsKeyArn and brSisbajud.configmap.KMS_AWS_KEY_ARN, or brSisbajud.kms.awsKeyMode=provided\n" $keyArn) -}}
+{{- else -}}
+{{- include $req (dict "context" $ "key" "KMS_AWS_KEY_ROLE_ARN" "value" (toString (index $data "KMS_AWS_KEY_ROLE_ARN" | default "") | trim) "why" "when KMS_AWS_KEY_MODE=managed (the one IAM role the created keys' policy lets use the key; the app refuses to boot without it)" "set" "brSisbajud.kms.awsKeyRoleArn (or global.kms.awsKeyRoleArn)") -}}
 {{- end -}}
 {{- if hasKey $data "KMS_AWS_TIMEOUT_SEC" -}}
 {{- $kt := toString (index $data "KMS_AWS_TIMEOUT_SEC") | trim -}}
@@ -1346,12 +1352,26 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- /* Effective value of KEY: a literal extraEnvVars entry wins over the ConfigMap;
    a valueFrom one is undecidable at render ("__valueFrom__"). */ -}}
 {{- $eff := dict -}}
-{{- range $k := list "PLUGIN_AUTH_ENABLED" "ENV_NAME" "STREAMING_ENABLED" "OUTBOX_ENABLED" "SISBAJUD_EXECUTION_MTLS_ENABLED" "STA_CONSUMER_ENABLED" "STA_TRANSFERS_ENABLED" "STA_STREAM_SASL_ALLOW_PLAINTEXT" "STA_STREAM_TLS_ENABLED" "STA_STREAM_SASL_MECHANISM" -}}
+{{- range $k := list "PLUGIN_AUTH_ENABLED" "ENV_NAME" "STREAMING_ENABLED" "OUTBOX_ENABLED" "SISBAJUD_EXECUTION_MTLS_ENABLED" "STA_CONSUMER_ENABLED" "STA_TRANSFERS_ENABLED" "STA_STREAM_SASL_ALLOW_PLAINTEXT" "STA_STREAM_TLS_ENABLED" "STA_STREAM_SASL_MECHANISM" "ENVIRONMENT_NAME" "MULTI_TENANT_REDIS_TLS" -}}
 {{- $v := toString (index $data $k | default "") -}}
 {{- if hasKey $x $k -}}{{- $v = toString (index $x $k) -}}{{- end -}}
 {{- $_ := set $eff $k (trim $v) -}}
 {{- end -}}
 {{- $unknown := "__valueFrom__" -}}
+{{- /* Multi-tenant boot: the tenant event listener reads ENVIRONMENT_NAME, then
+   ENV_NAME, and accepts only development|staging|production; outside
+   development (the one development-class name left) the tenant Redis needs TLS. */ -}}
+{{- if $mtOn -}}
+{{- range $k := list "ENVIRONMENT_NAME" "ENV_NAME" -}}
+{{- $n := lower (get $eff $k) -}}
+{{- if and (ne $n $unknown) (ne $n "") (not (has $n (list "development" "staging" "production"))) -}}
+{{- fail (printf "\n\nERROR: br-sisbajud: MULTI_TENANT_ENABLED=true accepts only development, staging or production as %s, got %q (the tenant event listener refuses to start).\n  set: global.env.name\n" $k (get $eff $k)) -}}
+{{- end -}}
+{{- end -}}
+{{- if and (ne (lower $eff.ENV_NAME) "development") (ne $eff.ENV_NAME $unknown) (ne $eff.MULTI_TENANT_REDIS_TLS $unknown) (ne (include "br-sisbajud.isTrue" $eff.MULTI_TENANT_REDIS_TLS) "true") -}}
+{{- fail (printf "\n\nERROR: br-sisbajud: MULTI_TENANT_REDIS_TLS=true is required with multi-tenancy outside development (ENV_NAME=%q, got %q; the app refuses to boot).\n  set: global.multiTenant.redisTls=true\n" $eff.ENV_NAME $eff.MULTI_TENANT_REDIS_TLS) -}}
+{{- end -}}
+{{- end -}}
 {{- /* Streaming is mandatory (R-03) and needs the outbox. */ -}}
 {{- if and (ne $eff.STREAMING_ENABLED $unknown) (ne (include "br-sisbajud.isTrue" $eff.STREAMING_ENABLED) "true") -}}
 {{- fail "\n\nERROR: br-sisbajud: STREAMING_ENABLED=false refuses the Mensageria boot (R-03: the execution releaser needs a real emitter, or plugin-br-sisbajud never learns of a released order).\n  set: global.streaming.enabled=true + global.streaming.brokers\n" -}}

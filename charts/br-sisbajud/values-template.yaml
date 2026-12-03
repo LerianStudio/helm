@@ -45,6 +45,7 @@ global:
     #   awsRegion: "sa-east-1"
     #   awsKeyMode: "provided"         # managed | provided (REQUIRED for vendor: aws)
     #   awsKeyArn: "arn:aws:kms:sa-east-1:123456789012:key/<key-id>"  # REQUIRED for provided; empty for managed
+    #   awsKeyRoleArn: "arn:aws:iam::123456789012:role/<path><name>"  # REQUIRED for managed
   streaming:
     # REQUIRED on: the Mensageria refuses to boot with streaming off (R-03; the
     # release notice plugin-br-sisbajud consumes). Needs OUTBOX_ENABLED=true (the

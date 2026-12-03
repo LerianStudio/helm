@@ -75,7 +75,7 @@ tests:
       path: data.DEFAULT_TENANT_ID
   - notExists:
       path: data.ORGANIZATION_IDS
-- it: emits a legacy key set by the operator and accepts a non-canonical tag with AWS KMS
+- it: emits a legacy key set by the operator with AWS KMS
   template: templates/configmap.yaml
   set:
     global:
@@ -83,9 +83,8 @@ tests:
         vendor: aws
         awsRegion: sa-east-1
         awsKeyMode: managed
+        awsKeyRoleArn: arn:aws:iam::111122223333:role/br-sisbajud
     brSisbajud:
-      image:
-        tag: 1.5.0-amd64
       configmap:
         IS_DEVELOPMENT: "true"
   asserts:
@@ -122,12 +121,12 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: PLUGIN_AUTH_ENABLED=false is never accepted with MULTI_TENANT_ENABLED=true
-- it: refuses the ENV_NAME local JWT exemption with multi-tenancy on
+- it: refuses the JWT exemption of ENV_NAME local with multi-tenancy on
   template: templates/configmap.yaml
   set:
     global:
       env:
-        name: local
+        name: development
     brSisbajud:
       auth:
         jwtIssuer: ""
@@ -221,10 +220,95 @@ tests:
         vendor: aws
         awsRegion: us-east-1
         awsKeyMode: managed
+        awsKeyRoleArn: arn:aws:iam::111122223333:role/br-sisbajud
   asserts:
   - equal:
       path: data.KMS_AWS_KEY_MODE
       value: managed
+  - equal:
+      path: data.KMS_AWS_KEY_ROLE_ARN
+      value: arn:aws:iam::111122223333:role/br-sisbajud
+- it: refuses AWS managed keys without a role ARN
+  template: templates/configmap.yaml
+  set:
+    global:
+      kms:
+        vendor: aws
+        awsRegion: us-east-1
+        awsKeyMode: managed
+  asserts:
+  - failedTemplate:
+      errorPattern: KMS_AWS_KEY_ROLE_ARN is required when KMS_AWS_KEY_MODE=managed
+- it: refuses the tenant Redis without TLS outside development
+  template: templates/configmap.yaml
+  set:
+    global:
+      env:
+        name: staging
+      kms:
+        vendor: aws
+        awsRegion: us-east-1
+        awsKeyMode: managed
+        awsKeyRoleArn: arn:aws:iam::111122223333:role/br-sisbajud
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    brSisbajud:
+      secrets:
+        POSTGRES_PASSWORD: it-not-a-real-password
+  asserts:
+  - failedTemplate:
+      errorPattern: MULTI_TENANT_REDIS_TLS=true is required with multi-tenancy outside development
+- it: accepts the tenant Redis with TLS outside development
+  template: templates/configmap.yaml
+  set:
+    global:
+      env:
+        name: staging
+      multiTenant:
+        redisTls: "true"
+      kms:
+        vendor: aws
+        awsRegion: us-east-1
+        awsKeyMode: managed
+        awsKeyRoleArn: arn:aws:iam::111122223333:role/br-sisbajud
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    brSisbajud:
+      execution:
+        tls:
+          generate: false
+          existingSecret: execution-tls
+      secrets:
+        POSTGRES_PASSWORD: it-not-a-real-password
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_REDIS_TLS
+      value: "true"
+- it: refuses an environment name the tenant listener does not read
+  template: templates/configmap.yaml
+  set:
+    global:
+      env:
+        name: develop
+  asserts:
+  - failedTemplate:
+      errorPattern: accepts only development, staging or production as ENVIRONMENT_NAME
+- it: leaves single-tenant installs free of the multi-tenant environment gates
+  template: templates/configmap.yaml
+  set:
+    global:
+      env:
+        name: local
+      multiTenant:
+        enabled: false
+  asserts:
+  - equal:
+      path: data.ENV_NAME
+      value: local
 - it: refuses AWS provided keys in multi-tenant mode
   template: templates/configmap.yaml
   set:

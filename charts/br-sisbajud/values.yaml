@@ -93,7 +93,7 @@ global:
   multiTenant: {}
   # -- Env-wide KMS (lerian-common.kms.value): vendor | vaultAddr | vaultAuthMethod |
   # vaultRoleId | vaultMount. vendor: hashicorp-vault (default) | aws.
-  # br-sisbajud also reads awsRegion, awsKeyMode and awsKeyArn here when vendor=aws
+  # br-sisbajud also reads awsRegion, awsKeyMode, awsKeyArn and awsKeyRoleArn here when vendor=aws
   # (precedence: brSisbajud.configmap > brSisbajud.kms > global.kms; see brSisbajud.kms).
   # The AppRole secret-id
   # and the Vault token are secrets: brSisbajud.secrets.VAULT_APPROLE_SECRET_ID / VAULT_TOKEN.
@@ -263,7 +263,7 @@ brSisbajud:
   datastores: {}
   # -- KMS mask (same fields as global.kms). br-sisbajud extras with vendor=aws:
   # awsKeyMode (managed | provided; required with aws), awsKeyArn (required with
-  # provided, must be empty with managed).
+  # provided, must be empty with managed), awsKeyRoleArn (required with managed).
   kms: {}
   objectStorage: {}
 

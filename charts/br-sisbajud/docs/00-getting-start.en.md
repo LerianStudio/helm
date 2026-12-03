@@ -48,7 +48,7 @@ chart fails fast until the external connections and secrets are set (section 5).
 | PostgreSQL | Always (the host is required, multi-tenancy included) | `global.datastores.postgres` + `brSisbajud.secrets.POSTGRES_PASSWORD` |
 | Valkey / Redis | Always (rate limit, idempotency, processing locks) | `global.datastores.redis` (`host:port`) + `brSisbajud.secrets.REDIS_PASSWORD` |
 | Kafka / Redpanda | Always (streaming is mandatory: the lib-streaming producer): brokers required; TLS in production | `global.streaming` + `brSisbajud.secrets.STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT` |
-| HashiCorp Vault Transit **or** AWS KMS | Always (envelope encryption of court-ordered seizure data) | `global.kms` + `brSisbajud.secrets.VAULT_APPROLE_SECRET_ID` (or `VAULT_TOKEN`); with AWS KMS: `awsRegion` + `awsKeyMode` (`managed`\|`provided`) and, in `provided`, `awsKeyArn` (under `brSisbajud.kms` or `global.kms`) |
+| HashiCorp Vault Transit **or** AWS KMS | Always (envelope encryption of court-ordered seizure data) | `global.kms` + `brSisbajud.secrets.VAULT_APPROLE_SECRET_ID` (or `VAULT_TOKEN`); with AWS KMS: `awsRegion` + `awsKeyMode` (`managed`\|`provided`), in `managed` `awsKeyRoleArn` and, in `provided`, `awsKeyArn` (under `brSisbajud.kms` or `global.kms`) |
 | S3-compatible object storage | Always (encrypted seizure artifacts + the br-sta transfer bucket) | `global.objectStorage.sisbajud` / `.sta` + `SEAWEEDFS_ACCESS_KEY` / `SEAWEEDFS_SECRET_KEY` |
 | br-sta | Remittance intake (business facts on `lerian.streaming.br-sta`) and return-file submission (`POST /v1/transfers`) | `brSisbajud.sta.*`, `global.objectStorage.sta` (the same block br-sta reads) |
 | plugin-access-manager | Inbound JWT validation, the STA m2m bearer, permission declaration | `global.auth`, `brSisbajud.identity` |
@@ -151,7 +151,7 @@ default** (and off in `values-dev.yaml`):
 
 | Value | Env key | Default | What it does when `true` |
 |---|---|---|---|
-| `brSisbajud.sta.consumerEnabled` | `STA_CONSUMER_ENABLED` | `false` | Subscribes to br-sta's business facts (`lerian.streaming.br-sta`) and takes the remessas br-sta announces (needs the `sta.stream` brokers, SASL (`saslMechanism`, `saslUsername` + `STA_STREAM_SASL_PASSWORD`), TLS + `STA_STREAM_TLS_CA_CERT` or the plaintext opt-in outside production, and `sta.expectedTenantSt`) |
+| `brSisbajud.sta.consumerEnabled` | `STA_CONSUMER_ENABLED` | `false` | Subscribes to br-sta's business facts (`lerian.streaming.br-sta`) and takes the remessas br-sta announces (needs the `sta.stream` brokers, SASL (`saslMechanism`, `saslUsername` + `STA_STREAM_SASL_PASSWORD`), TLS + `STA_STREAM_TLS_CA_CERT` or the plaintext opt-in outside production) |
 | `brSisbajud.sta.transfersEnabled` | `STA_TRANSFERS_ENABLED` | `false` | Submits generated return files to br-sta (`POST /v1/transfers`), minting an m2m bearer from `PLUGIN_AUTH_HOST` (needs `sta.transfersBaseUrl`, `sta.clientId` + `STA_CLIENT_SECRET`) |
 
 With both off, the app receives no remessas: app 1.5.0 takes them only from br-sta's

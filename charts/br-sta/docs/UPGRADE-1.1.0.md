@@ -1,0 +1,39 @@
+<!-- {% raw %} -->
+# Helm Upgrade from v1.0.x to v1.1.0
+
+Chart 1.1.0 moves to app `1.5.0`, which serves both tenancy modes. Review your values overlay against this list before `helm upgrade`.
+
+## Values the chart now refuses
+
+| Key | Action |
+|---|---|
+| `rabbitmq` (the whole block) | Delete. The schema refuses it; the app has no RabbitMQ. |
+| `manager.livenessProbe`, `manager.readinessProbe`, `worker.livenessProbe`, `worker.readinessProbe` (and `startupProbe`) | Delete. The health preset owns the probes; the render fails if one is set. |
+| `manager.terminationGracePeriodSeconds`, `worker.terminationGracePeriodSeconds` | Delete. Tune `manager.health.drainSeconds` / `shutdownSeconds` instead. |
+| `manager.image.tag`, `worker.image.tag`, `migrations.image.tag` below `1.5.0-rc.6` (the old default pinned `1.4.2`) | Delete the pin, or raise it to `1.5.0` or later. The render fails on an older tag. |
+
+## Settings now ignored without a warning
+
+The chart no longer reads these; delete them, they have no effect:
+
+- `global.datastores.redis.tls` and `.caCert` (`REDIS_TLS`, `REDIS_CA_CERT`): the app dials TLS unless `ALLOW_INSECURE_REDIS` is true. A Valkey CA goes in `common.redis.caSecret`.
+- `global.datastores.broker.*` and `common.datastores.broker.*` (RabbitMQ host, port, scheme, user).
+- `common.rateLimit.*`.
+- `common.app.deploymentMode` (`DEPLOYMENT_MODE`).
+- `common.rabbitmq.*`, `common.businessEvents.*` and `common.reporterEvents.*`.
+- `common.redis.*` tuning (`db`, `poolSize`, timeouts, retries, `masterName`, `protocol`).
+- `common.aws.region`, `common.license.organizationIds`, `common.transfer.inboundLockClassId`.
+
+## External Valkey without TLS
+
+`ALLOW_INSECURE_REDIS` now defaults to `"false"` for an external Valkey (it stays `"true"` only with the bundled Valkey). The image dials TLS, so a plaintext Valkey connects to nothing: the scheduler leases and the pacing stop while the pods stay Ready.
+
+- Valkey with TLS: nothing to do.
+- Valkey without TLS: set `common.security.allowInsecureRedis: "true"` (a multi-tenant production install refuses it).
+
+## Command to upgrade
+
+```bash
+helm upgrade br-sta oci://ghcr.io/lerianstudio/br-sta-helm --version 1.1.0 -n br-sta -f my-values.yaml
+```
+<!-- {% endraw %} -->

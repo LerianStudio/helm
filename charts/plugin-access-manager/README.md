@@ -3,7 +3,7 @@
 ## Chart Contract
 
 - Chart type: `multi-component`
-- Required secrets: `identity.secrets.LICENSE_KEY` and `auth.secrets.LICENSE_KEY` (auth and identity refuse to boot with an empty key; each is optional when `auth.licenseFile.existingSecret` / `identity.licenseFile.existingSecret` names a Secret holding a signed licence file under the key `license`, mounted as a read-only directory at `/etc/lerian/license`; file mode needs an image on lib-license-go v5), `caradhras.secrets.LICENSE_KEY`, `caradhras.useExistingSecret` or `caradhras.licenseFile.existingSecret` (a Secret holding a signed licence file under the key `license`, mounted as a read-only directory at `/etc/lerian/license` on the server and its `migrate` init container; needs an image on lib-license-go v5; Caradhras needs its own key, issued for the `caradhras` product; the chart fails to render without it unless `caradhras.image.tag` is a semver tag below 2.0.0; 2.0.0 prereleases need the key), and `auth.initUser.adminPassword` when `auth.initUser.enabled` uses a generated Secret (or select an external Secret with `auth.initUser.useExistingSecret=true` and `auth.initUser.adminPasswordSecretName`). app-lerian's client secret is `auth.secrets.AUTHORIZER_CLIENT_SECRET` when set, else the value already kept in the cluster, else, on a fresh install only, a generated one (kept across upgrades and reinstalls; an upgrade that finds neither fails the render; needs Caradhras >= 2.4.0-beta.4; applies to a new Caradhras database only: an install whose database already exists must set `auth.secrets.AUTHORIZER_CLIENT_SECRET`, or `auth.useExistingSecret`, to the secret app-lerian already holds, and to change it must rotate it with Caradhras `POST /api/regenerate-application-secret?id=admin/app-lerian`, then update the value and restart auth, identity and Caradhras in the same window; the generated one lives in Secret `<auth fullname>-app-client-secret`, e.g. `pam-auth-app-client-secret`, key `AUTHORIZER_CLIENT_SECRET` (when the value is provided, the `<release>-identity` Secret also carries it, for the console-admin-reconciler), and Console, plugin-fees and Tenant Manager must be given that same value). GitOps/ArgoCD installs, or any renderer without cluster access (`helm template`), must set `auth.secrets.AUTHORIZER_CLIENT_SECRET` or `auth.useExistingSecret`: a render that cannot read the cluster refuses to generate one, because a generated secret would change on every render; `auth.useExistingSecret` reads it from the key `AUTHORIZER_CLIENT_SECRET` of that Secret. `auth.secrets.DB_PASSWORD` is single-sourced from the `<release>-auth-database` Secret this chart keeps for the bundled database (read via `secretKeyRef`) and is only required when the database is **external** (`auth-database.external=true`/disabled) without an `auth-database.auth.existingSecret` override — in that case install fails loud if it is unset. With `identity.configmap.GOOGLE_DIRECTORY_ENABLED: "true"`, also `identity.secrets.GOOGLE_DIRECTORY_CLIENT_SECRET` and `identity.secrets.GOOGLE_DIRECTORY_ENCRYPTION_KEY` (or the same two keys in the Secret named by `identity.existingSecretName`).
+- Required secrets: `identity.secrets.LICENSE_KEY` and `auth.secrets.LICENSE_KEY` (auth and identity refuse to boot with an empty key; each is optional when `auth.licenseFile.existingSecret` / `identity.licenseFile.existingSecret` names a Secret holding a signed licence file under the key `license`, mounted as a read-only directory at `/etc/lerian/license`; file mode needs an image on lib-license-go v5), `caradhras.secrets.LICENSE_KEY`, `caradhras.useExistingSecret` or `caradhras.licenseFile.existingSecret` (a Secret holding a signed licence file under the key `license`, mounted as a read-only directory at `/etc/lerian/license` on the server and its `migrate` init container; needs an image on lib-license-go v5; Caradhras needs its own key, issued for the `caradhras` product; the chart fails to render without it unless `caradhras.image.tag` is a semver tag below 2.0.0; 2.0.0 prereleases need the key), and `auth.initUser.adminPassword` when `auth.initUser.enabled` uses a generated Secret (or select an external Secret with `auth.initUser.useExistingSecret=true` and `auth.initUser.adminPasswordSecretName`). app-lerian's client secret is `auth.secrets.AUTHORIZER_CLIENT_SECRET` when set, else the value already kept in the cluster, else, on a fresh install only, a generated one (kept across upgrades and reinstalls; an upgrade that finds neither fails the render; needs Caradhras >= 2.4.0-beta.4; applies to a new Caradhras database only: an install whose database already exists must set `auth.secrets.AUTHORIZER_CLIENT_SECRET`, or `auth.useExistingSecret`, to the secret app-lerian already holds, and to change it must rotate it with Caradhras `POST /api/regenerate-application-secret?id=admin/app-lerian`, then update the value and restart auth, identity and Caradhras in the same window; the generated one lives in Secret `<auth fullname>-app-client-secret`, e.g. `pam-auth-app-client-secret`, key `AUTHORIZER_CLIENT_SECRET` (when the value is provided, the `<release>-identity` Secret also carries it, for the console-admin-reconciler), and Console, plugin-fees and Tenant Manager must be given that same value). GitOps/ArgoCD installs, or any renderer without cluster access (`helm template`), must set `auth.secrets.AUTHORIZER_CLIENT_SECRET` or `auth.useExistingSecret`: a render that cannot read the cluster refuses to generate one, because a generated secret would change on every render; `auth.useExistingSecret` reads it from the key `AUTHORIZER_CLIENT_SECRET` of that Secret. `auth.secrets.DB_PASSWORD` is single-sourced from the `<release>-auth-database` Secret this chart keeps for the bundled database (read via `secretKeyRef`) and is only required when the database is **external** (`auth-database.external=true`/disabled) without an `auth-database.auth.existingSecret` override — in that case install fails loud if it is unset. With `identity.configmap.GOOGLE_DIRECTORY_ENABLED: "true"`, also `identity.secrets.GOOGLE_DIRECTORY_CLIENT_SECRET` and `identity.secrets.GOOGLE_DIRECTORY_ENCRYPTION_KEY` (or the same two keys in the Secret named by `identity.existingSecretName`). With `identity.extraEnvVars.BREAK_GLASS_ENABLED: "true"`, also `identity.secrets.OTP_HMAC_SECRET` (or the same key in the Secret named by `identity.existingSecretName`).
 - Dependency notes: Uses local PostgreSQL/Valkey dependencies for auth services unless external services are configured.
 - Production overrides: Provide authorizer and database credentials through chart secrets or existing Secrets where supported; override identity/auth/caradhras image tags, ingress, resources, and persistence. When `ENV_NAME` is not `development`, `staging` or `local`, reach Caradhras over https (`caradhras.ingress` with a public-CA certificate) and set `auth.configmap.AUTHORIZER_ADDRESS` and `identity.configmap.AUTHORIZER_ADDRESS` to that same `https` URL; the chart refuses to render the combinations it can detect (see [Production: reach Caradhras over HTTPS](#production-reach-caradhras-over-https)).
 - External bootstrap Secret: needed only for an organization Caradhras has never initialized; create it before identity starts (changes or late creation require an identity rollout restart). An initialized organization needs no password.
@@ -24,6 +24,30 @@
 This retires the chart's bootstrap inputs, not the account. Leaving only `ADMIN_EMAIL` or `ADMIN_DISPLAY_NAME` keeps the startup check enabled; on Caradhras >= 2.1.0 identity stays ready for an initialized organization and stays unready only for a never-initialized organization without a password; on an older Caradhras any leftover `ADMIN_*` keeps identity 3.17.0 unready (404), and the render does not check them. Helm release history and backups may retain old values; this procedure does not purge them.
 
 This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/platform/access-manager) for Midaz, a high-performance ledger.
+
+---
+
+## Caradhras 2.6.0
+
+The chart deploys Caradhras `2.6.0` by default; earlier chart versions deployed
+`2.1.0`. Caradhras `2.1.0` refuses a permission declaration that carries
+`scope.reach`, answering `422`. The product then boots, but its new permissions
+never reach the Access Manager. Products that publish `scope.reach`: PIX JD 1.8.0+,
+Bank Transfer 3.7.0+, Midaz 4.5.0+, Reporter 4.11.0+, Flowker 1.7.0+ and
+Lender 4.1.0+. Caradhras `2.2.0` and later accept it.
+
+Moving from `2.1.0` or older to `2.6.0`:
+
+1. Upgrade the Console to `3.8.0` or later first.
+2. Back up the Caradhras database. Its migrations cannot be rolled back.
+3. Run the pre-upgrade checks in the Migration column of Caradhras
+   `docs/breaking-changes.md`.
+4. Users of the `built-in` organization sign in only through an identity
+   provider: password, LDAP, email code and passkey are refused. Link a provider
+   to them before the upgrade. Machine callers on API keys or
+   `client_credentials` are unchanged.
+5. After the upgrade, restart every product that publishes its permissions. A
+   product publishes them only at boot, and a `422` is not retried.
 
 ---
 
@@ -54,6 +78,16 @@ This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/p
   is set; add the two secret keys to that Secret yourself. The two secret keys are
   refused in `identity.configmap` and `identity.extraEnvVars`; the plain keys must be
   quoted strings in `extraEnvVars`. Unset, none of the five keys is rendered.
+- **Break-glass first-access codes (identity 3.21.0+).** With
+  `identity.extraEnvVars.BREAK_GLASS_ENABLED: "true"`, the chart refuses to render
+  unless `identity.secrets.OTP_HMAC_SECRET` is set: base64 that decodes to at least
+  32 bytes, e.g. `openssl rand -base64 32`. The chart checks only that it is not
+  empty, so an argocd-vault-plugin placeholder renders; identity checks the
+  decoded length at boot. Changing it invalidates every first-access code already
+  issued. With `identity.useExistingSecret=true` it checks only that
+  `identity.existingSecretName` is set; add `OTP_HMAC_SECRET` to that Secret
+  yourself. The key is refused in `identity.configmap` and `identity.extraEnvVars`.
+  Unset, it is not rendered.
 - These checks validate chart-visible settings only; they do not certify an
   end-to-end upgrade, TLS trust, licenses, or existing users' MFA recovery paths.
   See the [9.5.8 upgrade guide](docs/UPGRADE-9.5.8.md) before rollout.
@@ -372,6 +406,7 @@ required. To keep the previous pod template exactly, set
 | `configmap.GOOGLE_DIRECTORY_REDIRECT_URL` | OAuth redirect URL registered on that client (https) | unset |
 | `secrets.GOOGLE_DIRECTORY_CLIENT_SECRET` | Client secret of that Google OAuth client. Rendered only when set | `""` |
 | `secrets.GOOGLE_DIRECTORY_ENCRYPTION_KEY` | Encrypts each organization's stored Google refresh token; at least 32 bytes. Changing it forces every connected organization to reconnect. Rendered only when set | `""` |
+| `secrets.OTP_HMAC_SECRET` | Key for break-glass first-access codes (identity 3.21.0+): base64 that decodes to at least 32 bytes, e.g. `openssl rand -base64 32`. Required with `extraEnvVars.BREAK_GLASS_ENABLED: "true"`. Changing it invalidates every first-access code already issued. Rendered only when set | `""` |
 | `useExistingSecret` | Use an existing secret instead of creating a new one | `false` |
 | `existingSecretName` | The name of the existing secret to use | `""` |
 
@@ -554,14 +589,14 @@ probe `timeoutSeconds` (see `docs/UPGRADE-8.6-to-9.2.md`).
 | `caradhras.replicaCount` | Number of replicas | `1` |
 | `caradhras.name` | Name of the caradhras component | `<release>-caradhras` |
 | `caradhras.image.repository` | Repository for the caradhras container image | `ghcr.io/lerianstudio/caradhras` |
-| `caradhras.image.tag` | Image tag used for deployment | `2.1.0` |
+| `caradhras.image.tag` | Image tag used for deployment | `2.6.0` |
 | `caradhras.service.port` | Service port | `8000` |
 | `caradhras.ingress.enabled` | Expose Caradhras itself (API and admin panel, port 8000) through an Ingress; `className`/`annotations`/`hosts`/`tls` take the same shape as `auth.ingress`. The way to reach it over https in production — see below | `false` |
 | `caradhras.autoscaling` | Autoscaling configuration | See `values.yaml` |
 | `caradhras.spread` | Per-component override of `global.scheduling.spread` (fields: enabled, hostname, zone, maxSkew). `nodeSelector` / `affinity` / `tolerations` for caradhras still come from `auth.*` | `{}` |
 | `caradhras.topologySpreadConstraints` | Raw topologySpreadConstraints; non-empty replaces the spread preset | `[]` |
 | `caradhras.migrations.image.repository` | Repository for the caradhras-migrations container image | `ghcr.io/lerianstudio/caradhras-migrations` |
-| `caradhras.migrations.image.tag` | Image tag; defaults to the server tag (`caradhras.image.tag`). `auth.initUser` needs both Caradhras tags >= 2.1.0 | `2.1.0` |
+| `caradhras.migrations.image.tag` | Image tag; defaults to the server tag (`caradhras.image.tag`). `auth.initUser` needs both Caradhras tags >= 2.1.0 | `2.6.0` |
 | `caradhras.migrations.skipRBACChain` | Render `MIGRATIONS_SKIP_RBAC_CHAIN=true` on the migrate init container and on the caradhras container: the migrate applies the schema chain and skips the `migrations-rbac` chain (Lerian product permissions/roles/groups under owner `lerian`), and the caradhras boot schema check skips the same chain. For installs whose permissions arrive only via RI manifests. Needs caradhras and caradhras-migrations images that understand the variable; `false` renders nothing | `false` |
 | `caradhras.migrations.extraEnvVars` | Extra `NAME: value` env vars for the migrate init container only, rendered as name/value pairs. Chart-owned names (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE`, `MIGRATIONS_SKIP_RBAC_CHAIN`) are refused; names must be valid env var names (`[-._a-zA-Z][-._a-zA-Z0-9]*`); not for secrets | `{}` |
 | `caradhras.ui.enabled` | Enable the Caradhras UI (SPA console) sub-resource | `false` |

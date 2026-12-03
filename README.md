@@ -7,10 +7,9 @@
 
 ## Chart Maintenance
 
-- Chart contract: [`docs/helm-chart-standard.md`](docs/helm-chart-standard.md)
-- Render inventory (on demand): `cd .github/scripts && go run ./validate-helm-charts --root ../.. --render-inventory --output /tmp/helm-render-inventory.md`
-- Static validation: `cd .github/scripts && go run ./validate-helm-charts --root ../.. --strict`
-- Render validation: `cd .github/scripts && go run ./validate-helm-charts --root ../.. --render-gate --all`
+- Chart contract: [the Helm chart standard](https://github.com/LerianStudio/shared-workflows-public/blob/main/docs/helm-chart-standard.md), validated by the shared `helm-chart-standard` workflow ([`.github/workflows/helm-chart-standard.yml`](.github/workflows/helm-chart-standard.yml)); this repository's exceptions live in [`.github/configs/helm-chart-standard.yml`](.github/configs/helm-chart-standard.yml)
+- Running it locally against this repository: see [`docs/helm-chart-standard.md`](docs/helm-chart-standard.md#this-repository)
+- A chart's own render contract: `helm unittest charts/<chart>` (suites under `charts/<chart>/tests/`)
 
 CI enforces the static contract and render gate. Required production secrets are represented by dummy sample values under `.github/configs/helm-render-values/` only so charts can render in CI without publishing credentials.
 
@@ -24,7 +23,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.5.0` | 4.6.0 | 3.8.4 |
+| `11.6.0` | 4.6.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -37,7 +36,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Auth Version | Identity Version | Caradhras Version |
 | :---: | :---: | :---: | :---: |
-| `11.2.4` | 3.19.0 | 3.19.0 | 2.1.0 |
+| `11.3.1` | 3.21.0 | 3.21.0 | 2.6.0 |
 -----------------
 
 ### Plugin Fees Helm Chart
@@ -95,7 +94,7 @@ component that changed, so their tags may legitimately differ.
 
 | Chart Version | API Version | Worker Version |
 | :---: | :---: | :---: |
-| `0.9.1` | 1.8.0 | 1.8.0 |
+| `0.9.2` | 1.8.0 | 1.8.0 |
 -----------------
 
 ### BR JD Courier
@@ -110,7 +109,7 @@ The release bumps `jd-courier.image.tag`, which is the column below.
 
 | Chart Version | Br-Jd-Courier Version |
 | :---: | :---: |
-| `2.2.1` | 1.2.1 |
+| `2.2.3` | 1.2.1 |
 -----------------
 
 ### Plugin BR Pix Lerian
@@ -214,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.7` | 3.8.0 |
+| `4.5.8` | 3.8.0 |
 -----------------
 
 ### Plugin BC Correios
@@ -237,7 +236,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `1.2.0` | 1.2.0-beta.6 |
+| `1.2.1` | 1.2.0 |
 -----------------
 
 ### BR SISBAJUD
@@ -288,7 +287,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version | Migrations Version |
 | :---: | :---: | :---: | :---: |
-| `1.0.11` | 1.4.2 | 1.4.2 | 1.4.2 |
+| `1.0.12` | 1.4.2 | 1.4.2 | 1.4.2 |
 -----------------
 
 ### Agent
@@ -301,7 +300,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Agent Version |
 | :---: | :---: |
-| `1.1.1` | 3.36.0 |
+| `1.2.0` | 3.36.0 |
 -----------------
 
 ### Streaming Hub

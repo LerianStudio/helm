@@ -1,5 +1,23 @@
 # Br-jd-courier Changelog
 
+## [2.2.3](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.2.3)
+
+🧰 Maintenance:
+- The chart standard check in the CI pipeline now runs through the shared `helm-chart-standard` workflow. (#3385, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-jd-courier-v2.2.2...br-jd-courier-v2.2.3)
+
+---
+
+## [2.2.2](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.2.2)
+
+🧰 Maintenance:
+- Added helm-unittest tests that pin the chart's render contract, and cleaned up the chart documentation and upgrade guides by verifying them, applying review fixes, and removing repeated release sections from the changelogs. (#3383, @bedatty; #3077, @fredcamaral; #2925, @gandalf-at-lerian; #2897, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-jd-courier-v2.2.1...br-jd-courier-v2.2.2)
+
+---
+
 ## [2.2.1](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.2.1)
 
 Improvements:
@@ -125,3 +143,4 @@ Fixes:
 Contributors: @fredcamaral, @lerian-studio,
 
 [View all changes](https://github.com/LerianStudio/helm/commits/br-jd-courier-v1.0.0)
+

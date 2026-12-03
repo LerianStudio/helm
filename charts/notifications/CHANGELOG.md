@@ -1,5 +1,17 @@
 # Notifications Changelog
 
+## [1.2.1](https://github.com/LerianStudio/helm/releases/tag/notifications-v1.2.1)
+
+🛠️ Fixes:
+- Updated the notifications app to version `1.2.0`. (#3379, @gandalf-at-lerian)
+
+🧰 Maintenance:
+- Added documentation with a Helm upgrade guide for moving to notifications `v1.1.0`. (#3105, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/notifications-v1.2.0...notifications-v1.2.1)
+
+---
+
 ## [1.2.0](https://github.com/LerianStudio/helm/releases/tag/notifications-v1.2.0)
 
 Features:

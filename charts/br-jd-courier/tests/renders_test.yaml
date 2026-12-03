@@ -1,0 +1,63 @@
+# Port of the second half of TestCourierRefusesWhatTheContractForbids
+# (validate-helm-charts/br_jd_courier_test.go): values the contract allows render.
+# No `templates:` filter, so the whole chart renders and notFailedTemplate holds
+# for every template, as `helm template` over the chart did.
+suite: br-jd-courier renders what the contract allows
+release:
+  name: t
+values:
+  - values/ci.yaml
+tests:
+  - it: renders MULTI_TENANT_ENABLED="false" with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: "false"
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: renders MULTI_TENANT_ENABLED="0" with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: "0"
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: renders MULTI_TENANT_ENABLED="f" with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: "f"
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: renders MULTI_TENANT_ENABLED=true once the migration Job is off
+    set:
+      migrations.enabled: false
+      config.MULTI_TENANT_ENABLED: true
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: renders a CA certificate and prose that merely names a private key
+    set:
+      podAnnotations.ca: "-----BEGIN CERTIFICATE-----MIIB"
+      podAnnotations.note: "rotate the PRIVATE KEY yearly"
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: renders the roles that are not single writers scaled out
+    set:
+      roles.spbSender.replicas: 5
+      roles.admin.replicas: 3
+      roles.pixIngress.replicas: 4
+    asserts:
+      - notFailedTemplate: {}
+
+  # Values reused from 2.0.0 (helm upgrade --reuse-values) carry no pixTransit block.
+  - it: renders values with no roles.admin.pixTransit block
+    set:
+      roles.admin.pixTransit: null
+    asserts:
+      - notFailedTemplate: {}
+
+  # Datastore and SOAP TLS in production are the service's boot checks, not the render's.
+  - it: renders ENVIRONMENT_NAME=production with no datastore or SOAP TLS
+    set:
+      config.ENVIRONMENT_NAME: production
+    asserts:
+      - notFailedTemplate: {}

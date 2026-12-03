@@ -17,8 +17,8 @@
 # Valkey / broker are allowed, object-storage encryption may be `none`, and the
 # production gates (TLS, manager transfer bucket) are off. Features that need
 # services this bundle does not provide are OFF: inbound auth
-# (plugin-access-manager), the access-manager declaration publisher,
-# multi-tenancy, the reporter -> BACEN bridge.
+# (plugin-access-manager), the access-manager declaration publisher and the
+# reporter -> BACEN bridge.
 #
 # The license is NOT relaxed: the app refuses to boot in every ENV_NAME without
 # LICENSE_KEY (or a license file). The value below is a placeholder so the chart
@@ -32,8 +32,6 @@ global:
   env:
     name: "development"
   auth:
-    enabled: false
-  multiTenant:
     enabled: false
   observability:
     enabled: false

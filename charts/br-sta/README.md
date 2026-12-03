@@ -55,7 +55,29 @@ Start `my-values.yaml` from [`values-template.yaml`](values-template.yaml). It i
 $ helm upgrade br-sta oci://ghcr.io/lerianstudio/br-sta-helm --version <new-version> -n br-sta -f my-values.yaml
 ```
 
-Coming from a chart release that rendered the 1.4 image contract: the 1.5 image no longer reads RabbitMQ, the audit publisher/consumer/partition keys, `DEPLOYMENT_MODE`, the outbox, rate-limit, pagination, M2M, KMS, business-event and reporter-event keys, and the chart no longer renders them (nor the RabbitMQ dependency, `global.kms`, `global.streaming.enabled` and `common.license.organizationIds`). Remove them from your values; one left in `common.configmap` or `extraEnvVars` is rendered as an inert value. The image now requires `REDIS_PASSWORD`, `TRANSFER_OBJECT_STORAGE_SSE_ALGORITHM` and `AUDIT_EXPORT_GENERATOR_S3_SSE_ALGORITHM` (default `AES256`) and a license (`LICENSE_KEY` or a license file), readiness moved to `HEALTH_PORT`, the Job of migrations runs in both tenancy modes, and credentials are refused in ConfigMaps.
+Coming from a chart release that rendered the 1.4 image contract: the 1.5 image no longer reads RabbitMQ, the audit publisher/consumer/partition keys, `DEPLOYMENT_MODE`, the outbox, rate-limit, pagination, M2M, KMS, business-event and reporter-event keys, and the chart no longer renders them (nor the RabbitMQ dependency, `global.kms`, `global.streaming.enabled` and `common.license.organizationIds`). Remove them from your values; one left in `common.configmap`, `common.secrets` or `worker.configmap` is dropped with a NOTES warning (the keys the chart retires are listed in `br-sta.removedKeys`; `extraEnvVars` is rendered as is, inert). The image now requires `REDIS_PASSWORD`, `TRANSFER_OBJECT_STORAGE_SSE_ALGORITHM` and `AUDIT_EXPORT_GENERATOR_S3_SSE_ALGORITHM` (default `AES256`) and a license (`LICENSE_KEY` or a license file), readiness moved to `HEALTH_PORT`, the Job of migrations runs in both tenancy modes, and credentials are refused in ConfigMaps.
+
+### Coming from app 1.0.x: drain `audit_outbox` first
+
+The 1.2.0 app (and every later one, 1.5 included) ships migration `000021_replace_audit_outbox_with_outbox_events`, which **drops the `audit_outbox` table** and moves audit and business facts onto `outbox_events`, drained by the lib-commons outbox dispatcher. No rows are copied: a fact still pending in `audit_outbox` when the migrations Job runs is lost, on both channels (`target` `audit`, the audit trail, and `business`, the outbound result delivery). Drain it before upgrading:
+
+1. Stop new facts: set `manager.replicaCount: 0` (with `manager.autoscaling.enabled: false`; a `kubectl scale` alone is undone by the next `helm upgrade`) and, on the worker, pause the jobs that change transfer state (`common.transfer.schedulerEnabled: false`, `common.transfer.inboundEnabled: false`, `worker.scheduler.enabled: false`, and `common.reporterEvents.consumerEnabled: false`, since the Reporter bridge creates transfers), keeping RabbitMQ up and the 1.0.x audit and business publishers on. Apply these values with the chart version already installed (`helm upgrade ... --version <installed-version>`), not the new one: every `helm upgrade` runs the migrations Job as a pre-upgrade hook, and its image follows the chart's `appVersion` (or `migrations.image.tag`), not `manager.image.tag`, so the new chart would apply `000021` and drop `audit_outbox` before step 2 drains it.
+2. Wait until nothing is pending:
+
+   ```sql
+   SELECT target, count(*) FROM audit_outbox WHERE published_at IS NULL GROUP BY target;
+   ```
+
+3. If rows stay pending, the 1.0.x drain has given up on them: it only selects rows with `attempts` below its retry limit. Fix what made the publishes fail (broker reachability, exchange), keep a copy of the rows, then make them eligible again and go back to step 2:
+
+   ```sql
+   \copy (SELECT * FROM audit_outbox WHERE published_at IS NULL) TO 'audit_outbox_pending.csv' CSV HEADER
+   UPDATE audit_outbox SET attempts = 0 WHERE published_at IS NULL;
+   ```
+
+4. Only when the step 2 query returns no rows, upgrade the chart (the migrations Job applies `000021` before the app boots), then revert the pauses from step 1, including `manager.replicaCount`. Running the upgrade with rows still pending loses them.
+
+The down migration recreates `audit_outbox` empty: facts pending in `outbox_events` are not moved back.
 
 ### Keeping an existing in-cluster address
 
@@ -186,7 +208,7 @@ Worker-only (`worker.*`, rendered into the worker ConfigMap):
 | `auditVerifier.enabled` / `intervalHours` / `sampleRows` | `AUDIT_VERIFIER_ENABLED` / `AUDIT_VERIFIER_INTERVAL_HOURS` / `AUDIT_VERIFIER_SAMPLE_ROWS` | `true` / unset / unset |
 | `auditExportGenerator.intervalSec` / `batchSize` / `objectPrefix` | `AUDIT_EXPORT_GENERATOR_*` | unset (app defaults) |
 
-A key the image does not read is not modeled: the `common.configmap` escape hatch is free by design and emits any key verbatim, so an old key left there is inert and gets no warning. Not rendered either: the composite DSN forms (`DB_CONNECTION_STRING`, `REDIS_URL`), `LICENSE_SERVICE_ADDRESS` (reserved, not consumed) and `MIGRATIONS_PATH` (the Job sets it).
+A key the image does not read is not modeled. The `common.configmap`, `common.secrets` and `worker.configmap` escape hatches emit any other key verbatim, but drop the keys the image retired (`br-sta.removedKeys`: the settings the 1.2.0 app stopped reading, the docker-compose server tuning, the `TRUST_STORE_*` knobs and every `OUTBOX_*` tuning key except `OUTBOX_ENABLED`) and NOTES lists any still set. The multi-tenant `MULTI_TENANT_*` keys are live and are never dropped. Not rendered either: the composite DSN forms (`DB_CONNECTION_STRING`, `REDIS_URL`), `LICENSE_SERVICE_ADDRESS` (reserved, not consumed) and `MIGRATIONS_PATH` (the Job sets it).
 
 ### Secrets
 
@@ -200,7 +222,6 @@ A key the image does not read is not modeled: the `common.configmap` escape hatc
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | The object store needs static credentials (not with IRSA / workload identity) |
 | `STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT` | SASL mechanism set / broker CA not in the system pool |
 | `IDP_M2M_CLIENT_SECRET` | `identity.declarationEnabled` |
-| `MULTI_TENANT_SERVICE_API_KEY` / `MULTI_TENANT_REDIS_PASSWORD` | Multi-tenancy on / tenant Redis requires auth |
 
 `common.secrets` builds a Secret from values: it is for development. In production keep every credential in a Secret the chart does not own (`common.secretRefs` or `common.useExistingSecret`); the render refuses a credential in a ConfigMap or as a literal `extraEnvVars` value.
 

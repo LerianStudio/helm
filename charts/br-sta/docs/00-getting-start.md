@@ -199,7 +199,6 @@ global:
 | `global.objectStorage.sta.*` | `TRANSFER_OBJECT_STORAGE_BUCKET`, `TRANSFER_S3_*` | Mantenha idêntico ao `global.objectStorage.sta` do br-sisbajud. Cifra: `common.objectStorageSse.*` (`AES256` por default) |
 | `global.auth.*` | `PLUGIN_AUTH_ENABLED`, `PLUGIN_AUTH_HOST` | Default `true` fora da classe dev |
 | `global.streaming.*` | chaves de transporte `STREAMING_*` | `STREAMING_SASL_USERNAME` pode ficar no Secret |
-| `global.multiTenant.*` | `MULTI_TENANT_*` | Ajustes finos em `common.multiTenant.*` |
 | `global.observability.*` | `ENABLE_TELEMETRY`, `OTEL_*` | Telemetria ligada sem endpoint => `http://$(HOST_IP):4317` (collector do nó) |
 
 Knobs de compatibilidade (só values): mantenha um endereço existente no cluster, como

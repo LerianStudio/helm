@@ -1,0 +1,24 @@
+# Port of TestCourierRendersWholeNumbersAsDigits (validate-helm-charts/br_jd_courier_test.go).
+# YAML loads every number from a values file as float64, and toString writes a large
+# whole one in exponent form (10485760 -> "1.048576e+07"). The ConfigMap must render
+# whole numbers as digits and keep fractions. The numbers come from a values FILE,
+# as in the Go test, so they reach the template as float64.
+suite: br-jd-courier renders whole numbers as digits
+templates:
+  - templates/common/configmap.yaml
+release:
+  name: t
+values:
+  - values/ci.yaml
+  - values/numbers.yaml
+tests:
+  - it: renders one ConfigMap with the whole number as digits and the fraction kept
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: data.BIG_WHOLE
+          value: "10485760"
+      - equal:
+          path: data.FRACTION
+          value: "1.5"

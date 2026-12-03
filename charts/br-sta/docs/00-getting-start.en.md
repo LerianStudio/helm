@@ -200,7 +200,6 @@ global:
 | `global.objectStorage.sta.*` | `TRANSFER_OBJECT_STORAGE_BUCKET`, `TRANSFER_S3_*` | Keep it identical to br-sisbajud's `global.objectStorage.sta`. Encryption: `common.objectStorageSse.*` (`AES256` by default) |
 | `global.auth.*` | `PLUGIN_AUTH_ENABLED`, `PLUGIN_AUTH_HOST` | Defaults to `true` outside a development-class env |
 | `global.streaming.*` | `STREAMING_*` transport keys | `STREAMING_SASL_USERNAME` may live in the Secret |
-| `global.multiTenant.*` | `MULTI_TENANT_*` | Tuning knobs under `common.multiTenant.*` |
 | `global.observability.*` | `ENABLE_TELEMETRY`, `OTEL_*` | Telemetry on with no endpoint => node-local `http://$(HOST_IP):4317` |
 
 Compatibility knobs (values only): keep a pre-existing in-cluster address such as

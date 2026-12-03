@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [11.6.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.6.0)
+
+🔄 Behavior changes:
+- The tracer now defaults to 2 CPUs and a `GOGC` value of `400`. Deployments that rely on the previous defaults will see different resource use unless they set these values explicitly. (#3344, @ClaraTersi)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.5.0...midaz-v11.6.0)
+
+---
+
 ## [11.5.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.5.0)
 
 🔄 Behavior changes:

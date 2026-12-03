@@ -41,6 +41,17 @@ STREAMING_TOPIC_AUTO_PROVISION=false: both topics must exist on the broker befor
 {{- if eq (include "br-sta.redpandaEnabled" .) "true" }}
 The redpanda-topics Job creates them on the bundled Redpanda.
 {{- end }}
+{{- $set := list }}
+{{- range $k := concat (keys ($.Values.common.configmap | default dict)) (keys ($.Values.common.secrets | default dict)) (keys ($.Values.worker.configmap | default dict)) | uniq | sortAlpha }}
+{{- if include "br-sta.removedKey" (dict "root" $ "key" $k) }}
+{{- $set = append $set $k }}
+{{- end }}
+{{- end }}
+{{- if $set }}
+
+WARNING: these keys are set but the image no longer reads them, so the chart no
+longer emits them: {{ join ", " $set }}.
+{{- end }}
 {{- if ne (include "br-sta.devClass" .) "true" }}
 {{- $bundled := list }}
 {{- if eq (include "br-sta.postgresEnabled" .) "true" }}{{ $bundled = append $bundled "postgresql" }}{{ end }}

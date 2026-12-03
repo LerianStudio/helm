@@ -1,0 +1,105 @@
+suite: product-console refuses a MONGO_HOST that names no Service the release creates
+# configmap.MONGO_HOST defaults to the bundled subchart's fullname, which is the
+# Service name for a STANDALONE MongoDB and for nothing else: Bitnami renames that
+# Service through mongodb.service.nameOverride, and in replicaset architecture
+# publishes "<fullname>-headless" plus one DNS name per replica. The chart refuses
+# to render for those two (and both at once) unless the operator names a host.
+# Every topology pins both halves: it refuses without a host, and the very host
+# the refusal prints renders and names a Service the repaired release creates.
+#
+# Ported from TestProductConsoleRefusesAnUnnameableMongoHost (validate-helm-charts).
+# The refusals carry no `template:` on purpose: the fail fires in the host helper,
+# which more than one template includes (the ConfigMap, the Deployment's
+# checksum/config, NOTES.txt), and helm reports whichever it reaches first. The
+# repaired renders select the Service by name across the whole release, subchart
+# included, so they assert "the release creates a Service with this name", not
+# "this particular Bitnami template renders it".
+release:
+  name: product-console
+  namespace: product-console
+tests:
+  # The shipped defaults (standalone, no rename) must render at all.
+  - it: renders the shipped defaults
+    asserts:
+      - notFailedTemplate: {}
+
+  # --- replicaset -----------------------------------------------------------
+  # The refusal names the reason, the replicaSet hint and the headless Service.
+  - it: refuses replicaset architecture with no host named
+    set:
+      mongodb.architecture: replicaset
+    asserts:
+      - failedTemplate:
+          errorPattern: 'mongodb\.architecture is replicaset'
+      - failedTemplate:
+          errorPattern: 'replicaSet=rs0'
+      - failedTemplate:
+          errorPattern: 'Set configmap\.MONGO_HOST to product-console-mongodb-headless\.product-console\.svc\.cluster\.local'
+
+  # The host the refusal prints must render and name a Service the release creates.
+  - it: renders replicaset with the host the refusal names, and that Service exists
+    set:
+      mongodb.architecture: replicaset
+      configmap.MONGO_HOST: product-console-mongodb-headless.product-console.svc.cluster.local
+    documentSelector:
+      path: metadata.name
+      value: product-console-mongodb-headless
+    asserts:
+      - notFailedTemplate: {}
+      - isKind:
+          of: Service
+
+  # --- renamed Service ------------------------------------------------------
+  - it: refuses a renamed Service with no host named
+    set:
+      mongodb.service.nameOverride: svcx
+    asserts:
+      - failedTemplate:
+          errorPattern: 'mongodb\.service\.nameOverride is svcx'
+      - failedTemplate:
+          errorPattern: 'Set configmap\.MONGO_HOST to svcx\.product-console\.svc\.cluster\.local'
+
+  - it: renders a renamed Service with the host the refusal names, and that Service exists
+    set:
+      mongodb.service.nameOverride: svcx
+      configmap.MONGO_HOST: svcx.product-console.svc.cluster.local
+    documentSelector:
+      path: metadata.name
+      value: svcx
+    asserts:
+      - notFailedTemplate: {}
+      - isKind:
+          of: Service
+
+  # --- replicaset and a renamed Service together -----------------------------
+  # Bitnami resolves the Service name through one helper for BOTH architectures
+  # (mongodb-16.4.0 "mongodb.service.nameOverride"): the override wins when set,
+  # and only without one does a replica set fall back to "<fullname>-headless".
+  # Naming the headless Service here would send an operator to a host this
+  # release never creates.
+  - it: refuses replicaset plus a renamed Service with no host named
+    set:
+      mongodb.architecture: replicaset
+      mongodb.service.nameOverride: svcx
+    asserts:
+      - failedTemplate:
+          errorPattern: 'mongodb\.architecture is replicaset'
+      - failedTemplate:
+          errorPattern: 'mongodb\.service\.nameOverride is svcx'
+      - failedTemplate:
+          errorPattern: 'replicaSet=rs0'
+      - failedTemplate:
+          errorPattern: 'Set configmap\.MONGO_HOST to svcx\.product-console\.svc\.cluster\.local'
+
+  - it: renders replicaset plus a renamed Service with the host the refusal names, and that Service exists
+    set:
+      mongodb.architecture: replicaset
+      mongodb.service.nameOverride: svcx
+      configmap.MONGO_HOST: svcx.product-console.svc.cluster.local
+    documentSelector:
+      path: metadata.name
+      value: svcx
+    asserts:
+      - notFailedTemplate: {}
+      - isKind:
+          of: Service

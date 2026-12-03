@@ -115,7 +115,6 @@ common:
     STREAMING_SASL_PASSWORD: ""        # <- REQUIRED when global.streaming.saslMechanism is set
     STREAMING_TLS_CA_CERT: ""          # <- REQUIRED when the broker CA is not in the system pool (PEM)
     # IDP_M2M_CLIENT_SECRET: ""        # <- REQUIRED when identity.declarationEnabled
-    # MULTI_TENANT_SERVICE_API_KEY: "" # <- REQUIRED when multi-tenancy is on
   # Or reference single keys of a Secret the chart does not manage (ESO/Vault);
   # a reference counts as set for the checks above:
   # secretRefs:

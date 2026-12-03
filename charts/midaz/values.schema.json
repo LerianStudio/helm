@@ -390,6 +390,110 @@
               },
               "additionalProperties": true
             },
+            "convert": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Render the suspended partition convert CronJob"
+                },
+                "step": {
+                  "type": "string",
+                  "enum": [
+                    "check",
+                    "prepare",
+                    "swap",
+                    "abort",
+                    "status"
+                  ],
+                  "default": "check",
+                  "description": "Convert step each Job runs"
+                },
+                "tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Tenant whose database the step runs on; required in multi-tenant mode"
+                },
+                "cut": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Cut of the range, a UTC midnight in RFC 3339; empty takes the runner's default"
+                },
+                "freeBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": null,
+                  "description": "Free disk of the database volume, in bytes; empty leaves --free-bytes out"
+                },
+                "allowUnidentifiedSessions": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-unidentified-sessions"
+                },
+                "allowEnsureNotSeen": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-ensure-not-seen"
+                },
+                "allowOldPending": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-old-pending"
+                },
+                "swapLockWait": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Lock wait of one swap attempt, a Go duration; empty takes the runner's default"
+                },
+                "swapExecution": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Execution limit of one swap attempt, a Go duration; empty takes the runner's default"
+                },
+                "activeDeadlineSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Hard timeout for one step, in seconds; empty sets no deadline"
+                },
+                "ttlSecondsAfterFinished": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 2592000,
+                  "description": "How long a finished convert Job is kept"
+                }
+              },
+              "additionalProperties": true
+            },
+            "ownerCredentials": {
+              "type": "object",
+              "description": "Role that owns transaction and operation, for the ensure, build and convert runs (single-tenant only); empty keeps the transaction database credentials",
+              "properties": {
+                "user": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Owner role name; set together with existingSecret"
+                },
+                "existingSecret": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Existing Secret holding the owner role's password"
+                },
+                "passwordKey": {
+                  "type": "string",
+                  "default": "password",
+                  "description": "Key of the password in existingSecret"
+                }
+              },
+              "additionalProperties": true
+            },
             "resources": {
               "type": "object",
               "properties": {

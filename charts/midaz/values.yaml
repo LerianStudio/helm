@@ -356,6 +356,41 @@ ledger:
       activeDeadlineSeconds:
       # -- How long a finished on-demand build Job is kept for inspection
       ttlSecondsAfterFinished: 259200
+    convert:
+      # -- Render a suspended CronJob that runs one `partition convert` step per Job
+      # (ledger tags >= 4.7.0-beta.77); turn it on only while a conversion is open
+      enabled: false
+      # -- Step each Job runs: check, prepare, swap, abort or status
+      step: check
+      # -- Tenant whose database the step runs on; required in multi-tenant mode, refused in single-tenant mode
+      tenant: ""
+      # -- Cut of the range, a UTC midnight in RFC 3339 (quote it); empty takes the runner's default
+      cut: ""
+      # -- Free disk of the database volume, in bytes, for `--free-bytes`; empty leaves the flag out
+      freeBytes:
+      # -- Pass `--allow-unidentified-sessions`
+      allowUnidentifiedSessions: false
+      # -- Pass `--allow-ensure-not-seen`
+      allowEnsureNotSeen: false
+      # -- Pass `--allow-old-pending`
+      allowOldPending: false
+      # -- Lock wait of one swap attempt, a Go duration (e.g. "2s"); empty takes the runner's default
+      swapLockWait: ""
+      # -- Execution limit of one swap attempt, a Go duration (e.g. "15s"); empty takes the runner's default
+      swapExecution: ""
+      # -- Hard timeout for one step, in seconds; empty sets none (a deadline that cuts a key build loses it)
+      activeDeadlineSeconds:
+      # -- How long a finished convert Job and its log are kept (30 days)
+      ttlSecondsAfterFinished: 2592000
+    # -- Role that owns transaction and operation, for the ensure, build and convert
+    # runs (single-tenant only); empty keeps the transaction database credentials
+    ownerCredentials:
+      # -- Owner role name; set together with existingSecret
+      user: ""
+      # -- Existing Secret holding the owner role's password
+      existingSecret: ""
+      # -- Key of the password in existingSecret
+      passwordKey: password
     resources:
       # -- CPU and memory limits for the partition runner
       limits:

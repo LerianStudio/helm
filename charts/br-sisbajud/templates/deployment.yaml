@@ -1,5 +1,6 @@
 {{- if .Values.brSisbajud.enabled -}}
 {{- $fullname := include "br-sisbajud.fullname" . -}}
+{{- include "br-sisbajud.imageGuard" . -}}
 {{- if and .Values.brSisbajud.useExistingSecret (not .Values.brSisbajud.existingSecretName) -}}
 {{- fail (printf "br-sisbajud: existingSecretName must be set when useExistingSecret is true") -}}
 {{- end -}}

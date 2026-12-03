@@ -110,3 +110,60 @@ tests:
   - equal:
       path: spec.rules[0].http.paths[0].backend.service.port.number
       value: 4031
+- it: refuses an image below the first one that serves the health port
+  template: templates/deployment.yaml
+  set:
+    brSisbajud:
+      image:
+        tag: "1.4.0"
+  asserts:
+  - failedTemplate:
+      errorPattern: "image.tag 1.4.0 is below 1.5.0-beta.1.*Roll back the chart"
+- it: refuses an old image tag
+  template: templates/deployment.yaml
+  set:
+    brSisbajud:
+      image:
+        tag: "1.2.0"
+  asserts:
+  - failedTemplate:
+      errorPattern: "image.tag 1.2.0 is below 1.5.0-beta.1"
+- it: renders an image that serves the health port
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  set:
+    brSisbajud:
+      image:
+        tag: "1.5.0-rc.1"
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: ":1.5.0-rc.1$"
+- it: renders an rc.3 image
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  set:
+    brSisbajud:
+      image:
+        tag: "1.5.0-rc.3"
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: ":1.5.0-rc.3$"
+- it: renders the stable image
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  set:
+    brSisbajud:
+      image:
+        tag: "1.5.0"
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: ":1.5.0$"

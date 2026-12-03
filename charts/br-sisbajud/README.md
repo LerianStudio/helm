@@ -53,6 +53,8 @@ Coming from chart 1.1.x (app `1.0.0-beta.x` / `rc.x`), read [UPGRADE-1.2.md](doc
 
 Coming from chart 1.6.x: read [UPGRADE-1.7.md](docs/UPGRADE-1.7.md) (refused values, the health port, the minimum image).
 
+Coming from chart 1.7.x: read [UPGRADE-1.8.md](docs/UPGRADE-1.8.md) (the optional Roles Anywhere sidecar).
+
 Coming from chart 1.3.x (app `1.0.0`): app `1.5.0` requires `LICENSE_KEY` in every environment, `local`/`development`/`staging`/`e2e`/`test` included. Set it before you upgrade.
 
 ### From the monolith (chart 1.2.x, app 1.2.x) to the Mensageria
@@ -207,6 +209,7 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `swagger.description` / `host` / `schemes` | `SWAGGER_DESCRIPTION` / `SWAGGER_HOST` / `SWAGGER_SCHEMES` | unset |
 | `admin.maxFileContentBytes` / `maxAuditVerifyWindow` | `ADMIN_MAX_FILE_CONTENT_BYTES` / `ADMIN_MAX_AUDIT_VERIFY_WINDOW` | `104857600` / unset |
 | `runtime.godebug` / `gotraceback` | `GODEBUG` / `GOTRACEBACK` | unset |
+| `aws.rolesAnywhere.{enabled,trustAnchorArn,profileArn,roleArn,region,sessionDuration,certificateSecretName,sidecar.*}` | IAM Roles Anywhere credential-helper sidecar and the IMDS env of the app container | `false` / `""` / `""` / `""` / `us-east-2` / `3600` / `br-sisbajud-iam-tls` / port `9911` |
 
 Chart-derived keys: `ENVIRONMENT_NAME`/`ENV_NAME` default to `production`; `POSTGRES_SSLMODE` defaults to `require` (`disable` with the bundled subchart); `VAULT_AUTH_METHOD` defaults to `token` and `VAULT_TRANSIT_MOUNT_PATH` to `transit`; `KMS_PROVIDER` defaults to `vault`; `MULTI_TENANT_ENABLED` and `PLUGIN_AUTH_ENABLED` default to `false`. `OTEL_EXPORTER_OTLP_ENDPOINT` is overridden on the pod by `http://$(HOST_IP):4317` (node-local collector) when telemetry is on and no endpoint is set.
 
@@ -215,7 +218,7 @@ Keys that only matter for local development (`VAULT_PORT`, `VAULT_DEV_*`, `VAULT
 **AWS KMS key mode.** With `KMS_PROVIDER=aws` the key mode is now required: set `brSisbajud.kms.awsKeyMode` (or `global.kms.awsKeyMode`); `provided` also needs `awsKeyArn`, `managed` rejects it and needs `awsKeyRoleArn` (the app refuses to boot without a valid role ARN; the chart checks only that it is set). Key mode, ARN and role ARN follow `brSisbajud.configmap` > `brSisbajud.kms` > `global.kms`. The timeout and rotation interval are set under `brSisbajud.vault` (`awsKmsTimeoutSec`, `awsKmsRotationCheckIntervalSec`); `KMS_AWS_*` keys in the free-form `brSisbajud.configmap` still win as the native override. Mode and ARN are trimmed both for validation and in the ConfigMap; `KMS_AWS_TIMEOUT_SEC` (in every aws mode) and `KMS_AWS_ROTATION_CHECK_INTERVAL_SEC` (only in `provided` mode) are validated after trimming but rendered as set (the app trims them at boot). `"+30"` is refused at render although the app accepts it (deliberately stricter).
 
 - A digest-only tag (`image.tag: "@sha256:…"`) is not supported by this chart's image template: it renders `repo:@sha256:…`, which the kubelet rejects.
-- AWS credentials come via IRSA (`serviceAccount` annotations) or `secretRefs`; this chart has no `rolesAnywhere` block.
+- AWS credentials come via IRSA (`serviceAccount` annotations), `secretRefs`, or, outside AWS, the IAM Roles Anywhere credential-helper sidecar (`aws.rolesAnywhere.*`, off by default; needs `trustAnchorArn`, `profileArn` and `roleArn`, and a Secret `br-sisbajud-iam-tls` with `tls.crt`/`tls.key`).
 
 ### Secrets
 

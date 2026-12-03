@@ -505,3 +505,69 @@ tests:
   - matchRegex:
       path: spec.template.spec.containers[0].image
       pattern: ":1.5.0-rc.4$"
+- it: runs the IAM Roles Anywhere sidecar, its IMDS env and its certificate volume when enabled
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  set:
+    aws:
+      rolesAnywhere:
+        enabled: true
+        trustAnchorArn: arn:aws:rolesanywhere:us-east-2:111111111111:trust-anchor/placeholder
+        profileArn: arn:aws:rolesanywhere:us-east-2:111111111111:profile/placeholder
+        roleArn: arn:aws:iam::111111111111:role/placeholder
+  asserts:
+  - lengthEqual:
+      path: spec.template.spec.containers
+      count: 2
+  - equal:
+      path: spec.template.spec.containers[1].name
+      value: aws-signing-helper
+  - contains:
+      path: spec.template.spec.containers[0].env
+      content:
+        name: AWS_EC2_METADATA_SERVICE_ENDPOINT
+        value: http://127.0.0.1:9911
+  - contains:
+      path: spec.template.spec.volumes
+      content:
+        name: iam-certs
+        secret:
+          secretName: br-sisbajud-iam-tls
+          defaultMode: 288
+          items:
+          - key: tls.crt
+            path: tls.crt
+          - key: tls.key
+            path: tls.key
+  - equal:
+      path: spec.template.spec.securityContext.fsGroup
+      value: 65532
+- it: renders no Roles Anywhere sidecar, env or volume by default
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  asserts:
+  - lengthEqual:
+      path: spec.template.spec.containers
+      count: 1
+  - notContains:
+      path: spec.template.spec.containers[0].env
+      content:
+        name: AWS_EC2_METADATA_SERVICE_ENDPOINT_MODE
+        value: IPv4
+  - notContains:
+      path: spec.template.spec.volumes
+      content:
+        name: iam-certs
+- it: refuses the Roles Anywhere sidecar without its role
+  template: templates/deployment.yaml
+  set:
+    aws:
+      rolesAnywhere:
+        enabled: true
+  asserts:
+  - failedTemplate:
+      errorPattern: "aws.rolesAnywhere.trustAnchorArn is required"

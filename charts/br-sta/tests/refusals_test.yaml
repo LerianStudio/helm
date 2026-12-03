@@ -481,6 +481,61 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "global.datastores.redis.tls=false is retired"
+  - it: refuses a retired plaintext Valkey key when ALLOW_INSECURE_REDIS is t, which the image reads as false
+    set:
+      global:
+        datastores:
+          redis:
+            tls: false
+      manager:
+        extraEnvVars:
+          - name: ALLOW_INSECURE_REDIS
+            value: "t"
+      worker:
+        extraEnvVars:
+          - name: ALLOW_INSECURE_REDIS
+            value: "t"
+    asserts:
+      - failedTemplate:
+          errorPattern: "global.datastores.redis.tls=false is retired"
+  - it: accepts ALLOW_INSECURE_REDIS=on on both pods despite the retired Valkey TLS key
+    template: templates/common/configmap.yaml
+    set:
+      global:
+        datastores:
+          redis:
+            tls: false
+      manager:
+        extraEnvVars:
+          - name: ALLOW_INSECURE_REDIS
+            value: "on"
+      worker:
+        extraEnvVars:
+          - name: ALLOW_INSECURE_REDIS
+            value: "on"
+    asserts:
+      - equal:
+          path: data.ALLOW_INSECURE_REDIS
+          value: "on"
+  - it: accepts ALLOW_INSECURE_REDIS=1 on both pods despite the retired Valkey TLS key
+    template: templates/common/configmap.yaml
+    set:
+      global:
+        datastores:
+          redis:
+            tls: false
+      manager:
+        extraEnvVars:
+          - name: ALLOW_INSECURE_REDIS
+            value: "1"
+      worker:
+        extraEnvVars:
+          - name: ALLOW_INSECURE_REDIS
+            value: "1"
+    asserts:
+      - equal:
+          path: data.ALLOW_INSECURE_REDIS
+          value: "1"
   - it: refuses a beta, which compares below the first release candidate
     set:
       worker:

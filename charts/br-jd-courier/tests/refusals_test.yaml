@@ -1,0 +1,297 @@
+# Port of TestCourierRefusesWhatTheContractForbids (validate-helm-charts/br_jd_courier_test.go).
+# Every value the render contract forbids fails the render, naming the value to fix,
+# instead of rendering a pod that crash-loops or a ConfigMap that leaks a secret.
+#
+# helm-unittest attributes a render failure to the first template that fails, so each
+# suite renders only ONE template that runs the guards (br-jd-courier.guards): the admin
+# Deployment for the shared guards, the migration Job for the multi-tenant refusal.
+# The "renders" cases live in renders_test.yaml, which renders the whole chart.
+suite: br-jd-courier refuses what the contract forbids
+templates:
+  - templates/admin/deployment.yaml
+release:
+  name: t
+values:
+  - values/ci.yaml
+tests:
+  - it: refuses a scaled single writer
+    set:
+      roles.spbConsumer.replicas: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: 'spb-consumer is a SINGLE WRITER'
+
+  - it: refuses COURIER_ROLES as a value
+    set:
+      config.COURIER_ROLES: admin
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.COURIER_ROLES is refused'
+
+  - it: refuses auth off in a chart install
+    set:
+      config.ALLOW_AUTH_DISABLED_LOCAL_ONLY: true
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.ALLOW_AUTH_DISABLED_LOCAL_ONLY is refused'
+
+  - it: refuses SERVER_ADDRESS drifting from ports.http
+    set:
+      config.SERVER_ADDRESS: ":1"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.SERVER_ADDRESS is refused'
+
+  - it: refuses SOAP_SERVER_ADDRESS drifting from ports.soap
+    set:
+      config.SOAP_SERVER_ADDRESS: ":1"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.SOAP_SERVER_ADDRESS is refused'
+
+  - it: refuses the OTLP endpoint shadowed from config
+    set:
+      config.OTEL_EXPORTER_OTLP_ENDPOINT: "x:4317"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.OTEL_EXPORTER_OTLP_ENDPOINT is refused'
+
+  - it: refuses a PEM key under any config name
+    set:
+      config.SOME_KEY: "-----BEGIN RSA PRIVATE KEY-----MIIB"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'carries a PEM private key'
+
+  - it: refuses a PEM key anywhere in the values
+    set:
+      podAnnotations.note: "-----BEGIN PRIVATE KEY-----MIIB"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'carries a PEM private key'
+
+  - it: refuses a long PEM key toYaml may fold
+    set:
+      podAnnotations.note: "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word -----BEGIN ENCRYPTED PRIVATE KEY-----MIIB"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'carries a PEM private key'
+
+  - it: refuses ENV_NAME in place of ENVIRONMENT_NAME
+    set:
+      config.ENVIRONMENT_NAME: ""
+      config.ENV_NAME: production
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.ENV_NAME, the service.s deprecated alias, does not satisfy'
+
+  - it: refuses a blank ENVIRONMENT_NAME
+    set:
+      config.ENVIRONMENT_NAME: "  "
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.ENVIRONMENT_NAME is required'
+
+  - it: refuses the Pix transit with no TLS shape
+    set:
+      roles.admin.pixTransit.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: 'the Pix engines refuse plain HTTP'
+
+  - it: refuses SOAP_TLS_CERT_FILE as a value (the chart derives it)
+    set:
+      config.SOAP_TLS_CERT_FILE: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.SOAP_TLS_CERT_FILE is refused'
+
+  - it: refuses SOAP_TLS_KEY_FILE as a value (the chart derives it)
+    set:
+      config.SOAP_TLS_KEY_FILE: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.SOAP_TLS_KEY_FILE is refused'
+
+  - it: refuses SOAP_TLS_TERMINATED_UPSTREAM as a value (the chart derives it)
+    set:
+      config.SOAP_TLS_TERMINATED_UPSTREAM: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.SOAP_TLS_TERMINATED_UPSTREAM is refused'
+
+  - it: refuses PIX_TRANSIT_SERVER_ADDRESS as a value (the chart derives it)
+    set:
+      config.PIX_TRANSIT_SERVER_ADDRESS: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.PIX_TRANSIT_SERVER_ADDRESS is refused'
+
+  - it: refuses PIX_TRANSIT_TLS_CERT_FILE as a value (the chart derives it)
+    set:
+      config.PIX_TRANSIT_TLS_CERT_FILE: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.PIX_TRANSIT_TLS_CERT_FILE is refused'
+
+  - it: refuses PIX_TRANSIT_TLS_KEY_FILE as a value (the chart derives it)
+    set:
+      config.PIX_TRANSIT_TLS_KEY_FILE: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.PIX_TRANSIT_TLS_KEY_FILE is refused'
+
+  - it: refuses PIX_TRANSIT_TLS_TERMINATED_UPSTREAM as a value (the chart derives it)
+    set:
+      config.PIX_TRANSIT_TLS_TERMINATED_UPSTREAM: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.PIX_TRANSIT_TLS_TERMINATED_UPSTREAM is refused'
+
+  - it: refuses LICENSE_KEY as a value (a secret)
+    set:
+      config.LICENSE_KEY: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.LICENSE_KEY is refused'
+
+  - it: refuses DATABASE_URL as a value (a secret)
+    set:
+      config.DATABASE_URL: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.DATABASE_URL is refused'
+
+  - it: refuses POSTGRES_PASSWORD as a value (a secret)
+    set:
+      config.POSTGRES_PASSWORD: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.POSTGRES_PASSWORD is refused'
+
+  - it: refuses POSTGRES_REPLICA_PASSWORD as a value (a secret)
+    set:
+      config.POSTGRES_REPLICA_PASSWORD: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.POSTGRES_REPLICA_PASSWORD is refused'
+
+  - it: refuses REDIS_PASSWORD as a value (a secret)
+    set:
+      config.REDIS_PASSWORD: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.REDIS_PASSWORD is refused'
+
+  - it: refuses MULTI_TENANT_REDIS_PASSWORD as a value (a secret)
+    set:
+      config.MULTI_TENANT_REDIS_PASSWORD: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.MULTI_TENANT_REDIS_PASSWORD is refused'
+
+  - it: refuses MULTI_TENANT_SERVICE_API_KEY as a value (a secret)
+    set:
+      config.MULTI_TENANT_SERVICE_API_KEY: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.MULTI_TENANT_SERVICE_API_KEY is refused'
+
+  - it: refuses JD_PASSWORD as a value (a secret)
+    set:
+      config.JD_PASSWORD: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.JD_PASSWORD is refused'
+
+  - it: refuses JD_SPI_CLIENT_SECRET as a value (a secret)
+    set:
+      config.JD_SPI_CLIENT_SECRET: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.JD_SPI_CLIENT_SECRET is refused'
+
+  - it: refuses JD_PRIVATE_KEY_PEM as a value (a secret)
+    set:
+      config.JD_PRIVATE_KEY_PEM: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.JD_PRIVATE_KEY_PEM is refused'
+
+  - it: refuses IDP_M2M_CLIENT_SECRET as a value (a secret)
+    set:
+      config.IDP_M2M_CLIENT_SECRET: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.IDP_M2M_CLIENT_SECRET is refused'
+
+  - it: refuses M2M_CLIENT_SECRET as a value (a secret)
+    set:
+      config.M2M_CLIENT_SECRET: sentinel
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.M2M_CLIENT_SECRET is refused'
+---
+# The chart's own defaults carry no ENVIRONMENT_NAME, so they must refuse.
+suite: br-jd-courier refuses its own defaults
+templates:
+  - templates/admin/deployment.yaml
+release:
+  name: t
+tests:
+  - it: refuses the chart defaults for want of ENVIRONMENT_NAME
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.ENVIRONMENT_NAME is required'
+---
+# The migration Job migrates ONE database: every spelling strconv.ParseBool reads as
+# true is refused while migrations.enabled (one it does not is in renders_test.yaml).
+suite: br-jd-courier refuses the migration Job under multi-tenancy
+templates:
+  - templates/common/migrations-job.yaml
+release:
+  name: t
+values:
+  - values/ci.yaml
+tests:
+  - it: refuses a boolean MULTI_TENANT_ENABLED with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: true
+    asserts:
+      - failedTemplate:
+          errorPattern: 'MULTI_TENANT_ENABLED=true'
+
+  - it: refuses MULTI_TENANT_ENABLED="true" (a ParseBool true spelling) with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'MULTI_TENANT_ENABLED=true'
+
+  - it: refuses MULTI_TENANT_ENABLED="True" (a ParseBool true spelling) with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: "True"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'MULTI_TENANT_ENABLED=true'
+
+  - it: refuses MULTI_TENANT_ENABLED="t" (a ParseBool true spelling) with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: "t"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'MULTI_TENANT_ENABLED=true'
+
+  - it: refuses MULTI_TENANT_ENABLED="1" (a ParseBool true spelling) with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'MULTI_TENANT_ENABLED=true'
+
+  - it: refuses MULTI_TENANT_ENABLED=" true " (a ParseBool true spelling) with the migration Job
+    set:
+      config.MULTI_TENANT_ENABLED: " true "
+    asserts:
+      - failedTemplate:
+          errorPattern: 'MULTI_TENANT_ENABLED=true'

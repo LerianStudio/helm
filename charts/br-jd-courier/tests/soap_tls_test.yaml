@@ -1,0 +1,153 @@
+# Port of TestCourierSOAPTLSShapes (validate-helm-charts/br_jd_courier_test.go).
+# Each SOAP TLS shape reaches the spb-sender alone: the other roles serve no SOAP.
+suite: br-jd-courier SOAP TLS shapes
+release:
+  name: t
+values:
+  - values/ci.yaml
+tests:
+  # --- Ingress plus a mounted certificate -----------------------------------
+  - it: routes the one Ingress's host to the spb-sender's SOAP port
+    set: &ingressAndCert
+      roles.spbSender.ingress.enabled: true
+      roles.spbSender.ingress.className: alb
+      roles.spbSender.ingress.hosts:
+        - host: jd.example
+          paths:
+            - path: /
+      roles.spbSender.soapTls.existingSecret: soap-tls-cert
+    asserts:
+      - template: templates/spb-sender/ingress.yaml
+        hasDocuments:
+          count: 1
+      - template: templates/spb-sender/ingress.yaml
+        equal:
+          path: spec.ingressClassName
+          value: alb
+      - template: templates/spb-sender/ingress.yaml
+        equal:
+          path: spec.rules[0].host
+          value: jd.example
+      - template: templates/spb-sender/ingress.yaml
+        equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: t-br-jd-courier-spb-sender
+      - template: templates/spb-sender/ingress.yaml
+        equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.name
+          value: soap
+
+  - it: renders exactly one Ingress
+    set: *ingressAndCert
+    documentSelector:
+      path: kind
+      value: Ingress
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: t-br-jd-courier-spb-sender
+
+  - it: brings the Ingress and the mounted certificate to the spb-sender's SOAP listener, read-only
+    template: templates/spb-sender/deployment.yaml
+    set: *ingressAndCert
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOAP_TLS_TERMINATED_UPSTREAM
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOAP_TLS_CERT_FILE
+            value: /etc/jd-courier/soap-tls/tls.crt
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOAP_TLS_KEY_FILE
+            value: /etc/jd-courier/soap-tls/tls.key
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1
+      - equal:
+          path: spec.template.spec.volumes[0].secret.secretName
+          value: soap-tls-cert
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 1
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /etc/jd-courier/soap-tls
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].readOnly
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: keeps SOAP TLS off the roles that serve no SOAP
+    set: *ingressAndCert
+    asserts:
+      - template: templates/admin/deployment.yaml
+        notContains: &noUpstream
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOAP_TLS_TERMINATED_UPSTREAM
+          any: true
+      - template: templates/admin/deployment.yaml
+        notContains: &noCert
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOAP_TLS_CERT_FILE
+          any: true
+      - template: templates/admin/deployment.yaml
+        notExists: &noVolumes
+          path: spec.template.spec.volumes
+      - template: templates/pix-ingress/deployment.yaml
+        notContains: *noUpstream
+      - template: templates/pix-ingress/deployment.yaml
+        notContains: *noCert
+      - template: templates/pix-ingress/deployment.yaml
+        notExists: *noVolumes
+      - template: templates/spb-consumer/deployment.yaml
+        notContains: *noUpstream
+      - template: templates/spb-consumer/deployment.yaml
+        notContains: *noCert
+      - template: templates/spb-consumer/deployment.yaml
+        notExists: *noVolumes
+
+  # --- TLS terminated upstream, no certificate --------------------------------
+  - it: brings soapTls.terminatedUpstream to the spb-sender, with no certificate
+    template: templates/spb-sender/deployment.yaml
+    set:
+      roles.spbSender.soapTls.terminatedUpstream: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOAP_TLS_TERMINATED_UPSTREAM
+            value: "true"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOAP_TLS_CERT_FILE
+          any: true
+
+  - it: keeps soapTls.terminatedUpstream off the roles that serve no SOAP
+    set:
+      roles.spbSender.soapTls.terminatedUpstream: true
+    asserts:
+      - template: templates/admin/deployment.yaml
+        notContains: *noUpstream
+      - template: templates/admin/deployment.yaml
+        notContains: *noCert
+      - template: templates/pix-ingress/deployment.yaml
+        notContains: *noUpstream
+      - template: templates/pix-ingress/deployment.yaml
+        notContains: *noCert
+      - template: templates/spb-consumer/deployment.yaml
+        notContains: *noUpstream
+      - template: templates/spb-consumer/deployment.yaml
+        notContains: *noCert

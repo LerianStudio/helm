@@ -196,13 +196,14 @@ jobs:
           CHART_WORKING_DIR: ${{ matrix.chart.working_dir }}
         run: helm lint "$CHART_WORKING_DIR"
 
+      # The chart standard's render gate, from shared-workflows-public: builds the
+      # dependencies and renders the chart with its sample values under every
+      # release name the collapse rules check.
       - name: Render Helm Chart
-        working-directory: .github/scripts
-        env:
-          CHART_WORKING_DIR: ${{ matrix.chart.working_dir }}
-        run: |
-          chart_name="$(basename "$CHART_WORKING_DIR")"
-          go run ./validate-helm-charts --root ../.. --render-gate --charts "$chart_name"
+        uses: LerianStudio/shared-workflows-public/src/lint/helm-chart-standard@tier-1
+        with:
+          mode: render-gate
+          charts: ${{ matrix.chart.name }}
 
       - name: Log in to Docker Hub
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0

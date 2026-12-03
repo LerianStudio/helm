@@ -1,5 +1,26 @@
 # Plugin-access-manager Changelog
 
+## [11.3.1](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.1)
+
+🧰 Maintenance:
+- Updated the `caradhras` dependency to `caradhras@2.6.0`. (#3391, @rodrigodh)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.3.0...plugin-access-manager-v11.3.1)
+
+---
+
+## [11.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.0)
+
+✨ Features:
+- The `otp_hmac_secret` value is now passed through to the identity configuration of the plugin. (#3369, @rodrigodh)
+
+🧰 Maintenance:
+- Updated the bundled auth and identity components to `3.21.0` and added a Helm upgrade guide for `v11.2.4`. (#3360, #3279, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.2.4...plugin-access-manager-v11.3.0)
+
+---
+
 ## [11.2.4](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.2.4)
 
 Features:

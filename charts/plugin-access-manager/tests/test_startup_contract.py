@@ -110,7 +110,7 @@ class StartupContract(unittest.TestCase):
                         if c['name'] == 'migrate')['image'].rsplit(':', 1)[1]
         digest = '@sha256:' + 'a' * 64
         no_key = {'secrets': {'LICENSE_KEY': ''}}
-        self.assertEqual(migrate_image({}), '2.1.0')
+        self.assertEqual(migrate_image({}), '2.6.0')
         self.assertEqual(migrate_image({**no_key, 'image': {'tag': '1.8.6'}}), '1.8.6')
         self.assertEqual(migrate_image({'image': {'tag': '2.1.0' + digest}}), '2.1.0')
         self.assertEqual(migrate_image({**no_key, **PRE_LICENSE,
@@ -407,6 +407,59 @@ class StartupContract(unittest.TestCase):
         # An explicit false is a value too: extraEnvVars "true" must not override it silently.
         self.fails({'identity': {'configmap': {'GOOGLE_DIRECTORY_ENABLED': False},
                                  'extraEnvVars': {'GOOGLE_DIRECTORY_ENABLED': 'true'}}}, 'both')
+
+    def test_otp_hmac_secret_unset_adds_no_key(self):
+        docs = self.succeeds({})
+        for kind in ['Secret', 'ConfigMap']:
+            self.assertNotIn('OTP_HMAC_SECRET', self.identity_data(docs, kind), kind)
+
+    def test_otp_hmac_secret_set_renders_in_secret(self):
+        value = 'cmVuZGVyLW9ubHktcmVuZGVyLW9ubHktcmVuZGVyLW9ubHk='
+        docs = self.succeeds({'identity': {'secrets': {'OTP_HMAC_SECRET': value}}})
+        secret = self.identity_data(docs, 'Secret')
+        self.assertEqual(base64.b64decode(secret['OTP_HMAC_SECRET']), value.encode())
+        self.assertNotIn('OTP_HMAC_SECRET', self.identity_data(docs, 'ConfigMap'))
+
+    def test_break_glass_enabled_needs_otp_hmac_secret(self):
+        for flag in ['true', 'TRUE', 'True', '1', 't', 'T']:
+            with self.subTest(flag=flag):
+                self.fails({'identity': {'extraEnvVars': {'BREAK_GLASS_ENABLED': flag}}},
+                           'BREAK_GLASS_ENABLED=true needs a non-empty identity.secrets.OTP_HMAC_SECRET')
+        self.fails({'identity': {'extraEnvVars': {'BREAK_GLASS_ENABLED': 'true'},
+                                 'secrets': {'OTP_HMAC_SECRET': '   '}}},
+                   'BREAK_GLASS_ENABLED=true needs a non-empty identity.secrets.OTP_HMAC_SECRET')
+        # A "false" in identity.configmap does not hide a "true" in extraEnvVars.
+        self.fails({'identity': {'configmap': {'BREAK_GLASS_ENABLED': 'false'},
+                                 'extraEnvVars': {'BREAK_GLASS_ENABLED': 'true'}}},
+                   'BREAK_GLASS_ENABLED=true needs a non-empty identity.secrets.OTP_HMAC_SECRET')
+
+    def test_break_glass_enabled_accepts_vault_placeholder(self):
+        # argocd-vault-plugin replaces the placeholder after helm template, so
+        # the chart must not decode or measure the value.
+        placeholder = '<path:secret/data/example/plugin-access-manager#OTP_HMAC_SECRET>'
+        docs = self.succeeds({'identity': {'extraEnvVars': {'BREAK_GLASS_ENABLED': 'true'},
+                                           'secrets': {'OTP_HMAC_SECRET': placeholder}}})
+        secret = self.identity_data(docs, 'Secret')
+        self.assertEqual(base64.b64decode(secret['OTP_HMAC_SECRET']), placeholder.encode())
+
+    def test_break_glass_off_needs_no_secret(self):
+        for flag in ['false', 'FALSE', '0', 'f', '']:
+            with self.subTest(flag=flag):
+                self.succeeds({'identity': {'extraEnvVars': {'BREAK_GLASS_ENABLED': flag}}})
+
+    def test_break_glass_existing_secret(self):
+        values = {'identity': {'useExistingSecret': True, 'existingSecretName': 'operator-identity',
+                               'extraEnvVars': {'BREAK_GLASS_ENABLED': 'true'}}}
+        docs = self.succeeds(values)
+        self.assertIsNone(self.identity_data(docs, 'Secret'))
+        values['identity']['existingSecretName'] = ''
+        self.fails(values, 'identity.existingSecretName')
+
+    def test_otp_hmac_secret_refused_outside_secret(self):
+        for location in ['configmap', 'extraEnvVars']:
+            with self.subTest(location=location):
+                self.fails({'identity': {location: {'OTP_HMAC_SECRET': 'not-secret-here'}}},
+                           'OTP_HMAC_SECRET is sensitive')
 
     def test_existing_secret_requires_a_name(self):
         for component in ('auth', 'identity'):

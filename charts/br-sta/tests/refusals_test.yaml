@@ -552,3 +552,29 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "livenessProbe is owned by the health preset"
+  - it: refuses IDP_DECLARATION_ENABLED=1 (the image parses exactly true or false)
+    set:
+      common:
+        configmap:
+          IDP_DECLARATION_ENABLED: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "IDP_DECLARATION_ENABLED must be exactly true or false \\(got \"1\"\\)"
+  - it: refuses STREAMING_TLS_ENABLED=TRUE (no case folding)
+    set:
+      common:
+        configmap:
+          STREAMING_TLS_ENABLED: "TRUE"
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_TLS_ENABLED must be exactly true or false \\(got \"TRUE\"\\)"
+  - it: accepts an explicit false for a boolean key
+    template: templates/common/configmap.yaml
+    set:
+      common:
+        configmap:
+          STREAMING_SASL_ALLOW_PLAINTEXT: "false"
+    asserts:
+      - equal:
+          path: data.STREAMING_SASL_ALLOW_PLAINTEXT
+          value: "false"

@@ -11,6 +11,7 @@ Chart 1.1.0 moves to app `1.5.0`, which serves both tenancy modes. Review your v
 | `manager.livenessProbe`, `manager.readinessProbe`, `worker.livenessProbe`, `worker.readinessProbe` (and `startupProbe`) | Delete. The health preset owns the probes; the render fails if one is set. |
 | `manager.terminationGracePeriodSeconds`, `worker.terminationGracePeriodSeconds` | Delete. Tune `manager.health.drainSeconds` / `shutdownSeconds` (manager) and `worker.health.shutdownSeconds` (worker) instead. |
 | `manager.image.tag`, `worker.image.tag`, `migrations.image.tag` below `1.5.0-rc.6` (the old default pinned `1.4.2`) | Delete the pin, or raise it to `1.5.0` or later. The render fails on an older tag, and on a `migrations.image.tag` below the higher of the manager's and the enabled worker's tag. |
+| `MULTI_TENANT_ENABLED`, `STREAMING_TLS_ENABLED`, `STREAMING_SASL_ALLOW_PLAINTEXT`, `MULTI_TENANT_ALLOW_INSECURE_HTTP`, `MULTI_TENANT_REDIS_TLS`, `IDP_DECLARATION_ENABLED`, `STREAMING_TOPIC_AUTO_PROVISION`, `ENABLE_TELEMETRY` set to anything but `true` or `false` (`1`, `TRUE`, ...) | Write exactly `true` or `false`. The image refuses any other spelling at boot, so the render fails first. |
 
 ## Settings now ignored without a warning
 

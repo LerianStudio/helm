@@ -1,5 +1,17 @@
 # Br-sisbajud Changelog
 
+## [1.7.0](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.7.0)
+
+✨ Features:
+- br-sisbajud `1.5.0` can now be installed in both tenancy modes. (#3395, @fredcamaral)
+
+🛠️ Fixes:
+- The multi-tenant image and environment name are now gated, so they apply only where multi-tenant mode calls for them. (#3398, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.6.0...br-sisbajud-v1.7.0)
+
+---
+
 ## [1.6.0](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.6.0)
 
 Features:

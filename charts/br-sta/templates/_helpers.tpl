@@ -398,6 +398,11 @@ key off that literal.
 {{- ternary "true" "false" (has (toString .) (list "true" "1" "t" "T" "TRUE" "True")) -}}
 {{- end -}}
 
+{{- /* lib-commons commons/security.go parseBool: trim, lower-case, true|1|yes|on. For keys the image reads there. */ -}}
+{{- define "br-sta.libTrue" -}}
+{{- ternary "true" "false" (has (lower (trim (toString .))) (list "true" "1" "yes" "on")) -}}
+{{- end -}}
+
 {{- define "br-sta.multiTenantEnabled" -}}
 {{- $cm := .Values.common.configmap | default dict -}}
 {{- include "br-sta.isTrue" (include "lerian-common.globalValue" (dict "context" . "configmap" $cm "block" "multiTenant" "field" "enabled" "nativeKey" "MULTI_TENANT_ENABLED" "default" "false")) -}}
@@ -499,7 +504,10 @@ bundled (plaintext) Valkey, else "false": the image dials TLS unless it is true.
 */}}
 {{- define "br-sta.allowInsecureRedis" -}}
 {{- $cm := .Values.common.configmap | default dict -}}
+{{- $e := toString (index (include "br-sta.extraEnv" . | fromYaml) "ALLOW_INSECURE_REDIS" | default "") -}}
+{{- if and $e (ne $e "__valueFrom__") -}}{{- $e -}}{{- else -}}
 {{- include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "ALLOW_INSECURE_REDIS" "params" .Values.common.security "field" "allowInsecureRedis" "default" (include "br-sta.valkeyEnabled" .)) -}}
+{{- end -}}
 {{- end -}}
 
 {{/*
@@ -956,7 +964,7 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- end -}}
 {{- /* CORS origin "*": lib-commons' CORS middleware falls back to deny-all in silence
    unless ALLOW_CORS_WILDCARD=true. */ -}}
-{{- if and (has "*" (splitList "," (nospace (toString (index $data "CORS_ALLOWED_ORIGINS"))))) (ne (include $isTrue (index $data "ALLOW_CORS_WILDCARD" | default "")) "true") -}}
+{{- if and (has "*" (splitList "," (nospace (toString (index $data "CORS_ALLOWED_ORIGINS"))))) (ne (include "br-sta.libTrue" (index $data "ALLOW_CORS_WILDCARD" | default "")) "true") -}}
 {{- fail "\n\nERROR: br-sta: CORS_ALLOWED_ORIGINS is \"*\" without ALLOW_CORS_WILDCARD=true (lib-commons' CORS middleware would silently fall back to deny-all).\n  set: common.cors.allowedOrigins to the real origins (recommended), or common.security.allowCorsWildcard=true\n" -}}
 {{- end -}}
 {{- /* Server TLS: both files or neither. */ -}}
@@ -965,7 +973,7 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- end -}}
 {{- /* Valkey: the installation's, required in both modes; the image dials TLS unless ALLOW_INSECURE_REDIS. */ -}}
 {{- /* A 1.0.x values file that sets a retired plaintext-Valkey key (REDIS_TLS) is ignored by the image, which dials TLS. */ -}}
-{{- if ne (include "br-sta.allowInsecureRedis" .) "true" -}}
+{{- if ne (include "br-sta.libTrue" (include "br-sta.allowInsecureRedis" .)) "true" -}}
 {{- range $p := list (list "global.datastores.redis.tls" (dig "datastores" "redis" "tls" "" (.Values.global | default dict))) (list "common.datastores.redis.tls" (dig "datastores" "redis" "tls" "" (.Values.common | default dict))) (list "common.configmap.REDIS_TLS" (dig "REDIS_TLS" "" ($c.configmap | default dict))) -}}
 {{- $v := toString (index $p 1) -}}
 {{- if and $v (ne (include $isTrue $v) "true") -}}
@@ -1095,7 +1103,7 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- if ne (include $isTrue (index $data "MULTI_TENANT_REDIS_TLS" | default "")) "true" -}}
 {{- fail "\n\nERROR: br-sta: MULTI_TENANT_REDIS_TLS must be true in multi-tenant mode outside a development-class environment.\n  set: global.multiTenant.redisTls=true\n" -}}
 {{- end -}}
-{{- if eq (include $isTrue (index $data "ALLOW_INSECURE_REDIS")) "true" -}}
+{{- if eq (include "br-sta.libTrue" (index $data "ALLOW_INSECURE_REDIS")) "true" -}}
 {{- fail "\n\nERROR: br-sta: ALLOW_INSECURE_REDIS=true is refused in multi-tenant mode outside a development-class environment.\n  set: common.security.allowInsecureRedis=false (and a TLS Valkey)\n" -}}
 {{- end -}}
 {{- end -}}

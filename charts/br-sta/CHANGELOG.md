@@ -1,5 +1,17 @@
 # Br-sta Changelog
 
+## [1.1.2](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.1.2)
+
+⚠️ Breaking changes / action required:
+- br-sta now refuses loose boolean values it previously accepted. Before upgrading, check that every client sends strict boolean values, or its requests may be rejected. (#3401, @fredcamaral)
+
+✨ Features:
+- br-sta no longer applies its retired-key filter, so keys that were previously filtered out are now let through. (#3401, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.1.1...br-sta-v1.1.2)
+
+---
+
 ## [1.1.1](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.1.1)
 
 🛠️ Fixes:

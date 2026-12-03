@@ -16,6 +16,11 @@ and never moves with appVersion. Non-semver tags (digests, branch builds) pass.
 {{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (lt ((semver $tag).Compare (semver $min)) 0) -}}
 {{- fail (printf "br-sisbajud: image.tag %s is below %s, the first image that serves the health port the probes use. Roll back the chart, not only the image." $tag $min) -}}
 {{- end -}}
+{{- /* Tenant-mode streaming (LoadConfigTenantMode) first shipped in rc.4 for the rc line. */ -}}
+{{- $mtMin := "1.5.0-rc.4" -}}
+{{- if and (eq (include "br-sisbajud.multiTenantEnabled" .) "true") (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (lt ((semver $tag).Compare (semver $mtMin)) 0) -}}
+{{- fail (printf "br-sisbajud: image.tag %s is below %s, the first release candidate whose streaming runs per tenant; older images demand STREAMING_BROKERS, which multi-tenancy does not set." $tag $mtMin) -}}
+{{- end -}}
 {{- end }}
 
 {{/*
@@ -1359,14 +1364,13 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- end -}}
 {{- $unknown := "__valueFrom__" -}}
 {{- /* Multi-tenant boot: the tenant event listener reads ENVIRONMENT_NAME, then
-   ENV_NAME, and accepts only development|staging|production; outside
+   ENV_NAME only when that is blank, and accepts only development|staging|production; outside
    development (the one development-class name left) the tenant Redis needs TLS. */ -}}
 {{- if $mtOn -}}
-{{- range $k := list "ENVIRONMENT_NAME" "ENV_NAME" -}}
+{{- $k := ternary "ENV_NAME" "ENVIRONMENT_NAME" (eq (get $eff "ENVIRONMENT_NAME") "") -}}
 {{- $n := lower (get $eff $k) -}}
 {{- if and (ne (get $eff $k) $unknown) (ne $n "") (not (has $n (list "development" "staging" "production"))) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: MULTI_TENANT_ENABLED=true accepts only development, staging or production as %s, got %q (the tenant event listener refuses to start).\n  set: global.env.name\n" $k (get $eff $k)) -}}
-{{- end -}}
 {{- end -}}
 {{- if and (ne (lower $eff.ENV_NAME) "development") (ne $eff.ENV_NAME $unknown) (ne $eff.MULTI_TENANT_REDIS_TLS $unknown) (ne (include "br-sisbajud.isTrue" $eff.MULTI_TENANT_REDIS_TLS) "true") -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: MULTI_TENANT_REDIS_TLS=true is required with multi-tenancy outside development (ENV_NAME=%q, got %q; the app refuses to boot).\n  set: global.multiTenant.redisTls=true\n" $eff.ENV_NAME $eff.MULTI_TENANT_REDIS_TLS) -}}

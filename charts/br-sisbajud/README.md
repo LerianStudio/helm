@@ -86,7 +86,7 @@ Every application env key is resolved with this precedence (lerian-common):
 
 `brSisbajud.configmap` and `brSisbajud.secrets` are empty by default. Pinning a native key there shadows the grouped/global parameter for that key.
 
-`brSisbajud.secretRefs` (`{ENV_KEY: {name, key[, optional]}}`) references a key of a Secret the chart does not manage (e.g. synced by External Secrets) as an explicit `secretKeyRef` pod env entry. Credentials never need raw `extraEnvVars`, and the fail-fast gates and the migrations Job honor them. `brSisbajud.extraEnvVars` (a list of `{name, value|valueFrom}`) is still rendered as explicit pod `env:`, after `secretRefs` and winning on a name clash, and wins over the ConfigMap and the Secret. The fail-fast gates also read it for credentials and streaming TLS, but the KMS gates (key mode, ARN, role ARN, timeouts) read only the ConfigMap: an `extraEnvVars` entry such as `KMS_PROVIDER=aws` or `KMS_AWS_*` bypasses them at render, and only the app's boot validation refuses an invalid combination.
+`brSisbajud.secretRefs` (`{ENV_KEY: {name, key[, optional]}}`) references a key of a Secret the chart does not manage (e.g. synced by External Secrets) as an explicit `secretKeyRef` pod env entry. Credentials never need raw `extraEnvVars`, and the fail-fast gates and the migrations Job honor them. `brSisbajud.extraEnvVars` (a list of `{name, value|valueFrom}`) is still rendered as explicit pod `env:`, after `secretRefs` and winning on a name clash, and wins over the ConfigMap and the Secret. The fail-fast gates also read it for credentials and streaming TLS, but the KMS gates (key mode, ARN, timeouts) read only the ConfigMap: an `extraEnvVars` entry such as `KMS_PROVIDER=aws` or `KMS_AWS_*` bypasses them at render, and only the app's boot validation refuses an invalid combination.
 
 ### Global contract
 
@@ -133,7 +133,6 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 - `KMS_AWS_KEY_MODE=provided` is refused, because one key would serve every client. Use `managed` (with `awsKeyRoleArn`) or Vault; each client gets its own key.
 - Outside `development`, `global.multiTenant.redisTls` must be `true` (it defaults to `false`): the render refuses otherwise.
 - `ENV_NAME` and `ENVIRONMENT_NAME` must be `development`, `staging` or `production`: the tenant event listener refuses any other name (`local`, `dev`, `develop`, `test` and `e2e` included), and the render refuses it too.
-- The JWT verification source and issuer are required even with auth on and `ENV_NAME=local`.
 
 ### Grouped parameters and defaults
 

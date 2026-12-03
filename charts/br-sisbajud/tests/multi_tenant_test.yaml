@@ -121,19 +121,20 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: PLUGIN_AUTH_ENABLED=false is never accepted with MULTI_TENANT_ENABLED=true
-- it: refuses the JWT exemption of ENV_NAME local with multi-tenancy on
+- it: accepts ENV_NAME from a valueFrom entry with multi-tenancy on
   template: templates/configmap.yaml
   set:
-    global:
-      env:
-        name: development
     brSisbajud:
-      auth:
-        jwtIssuer: ""
-        jwtVerifyCert: ""
+      extraEnvVars:
+      - name: ENV_NAME
+        valueFrom:
+          secretKeyRef:
+            name: env
+            key: name
   asserts:
-  - failedTemplate:
-      errorPattern: AUTH_JWT_VERIFY_CERT or AUTH_JWT_VERIFY_CERT_PATH is required
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "true"
 - it: keeps the ENV_NAME local JWT exemption with auth on and single-tenant
   template: templates/configmap.yaml
   set:
@@ -245,18 +246,10 @@ tests:
     global:
       env:
         name: staging
-      kms:
-        vendor: aws
-        awsRegion: us-east-1
-        awsKeyMode: managed
-        awsKeyRoleArn: arn:aws:iam::111122223333:role/br-sisbajud
     openbao:
       enabled: false
     redpandaBundle:
       enabled: false
-    brSisbajud:
-      secrets:
-        POSTGRES_PASSWORD: it-not-a-real-password
   asserts:
   - failedTemplate:
       errorPattern: MULTI_TENANT_REDIS_TLS=true is required with multi-tenancy outside development

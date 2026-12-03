@@ -1364,7 +1364,7 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- if $mtOn -}}
 {{- range $k := list "ENVIRONMENT_NAME" "ENV_NAME" -}}
 {{- $n := lower (get $eff $k) -}}
-{{- if and (ne $n $unknown) (ne $n "") (not (has $n (list "development" "staging" "production"))) -}}
+{{- if and (ne (get $eff $k) $unknown) (ne $n "") (not (has $n (list "development" "staging" "production"))) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: MULTI_TENANT_ENABLED=true accepts only development, staging or production as %s, got %q (the tenant event listener refuses to start).\n  set: global.env.name\n" $k (get $eff $k)) -}}
 {{- end -}}
 {{- end -}}
@@ -1387,7 +1387,7 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- if not (has $auth (list "true" "false")) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED must be exactly \"true\" or \"false\" (got %q; a blank value refuses the boot).\n  set: global.auth.enabled\n" $eff.PLUGIN_AUTH_ENABLED) -}}
 {{- end -}}
-{{- if and (eq $auth "false") (ne $rawEnv $unknown) (not (has $rawEnv (list "development" "develop" "dev" "local" "test"))) -}}
+{{- if and (eq $auth "false") (ne $eff.ENV_NAME $unknown) (not (has $rawEnv (list "development" "develop" "dev" "local" "test"))) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED=false is accepted only with a development-class ENV_NAME (development|develop|dev|local|test), got ENV_NAME=%q.\n  set: global.auth.enabled=true + global.auth.host (plugin-access-manager)\n" $eff.ENV_NAME) -}}
 {{- end -}}
 {{- if and (eq $auth "false") $mtOn -}}

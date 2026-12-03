@@ -298,6 +298,22 @@ tests:
       - failedTemplate:
           errorPattern: "OBJECT_STORAGE_CCS_DISABLE_SSL must be \"false\""
 
+  - it: refuses an http:// bucket endpoint in multi-tenant mode outside development
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.OBJECT_STORAGE_STA_ENDPOINT: "http://s3.example.com"
+    asserts:
+      - failedTemplate:
+          errorPattern: "OBJECT_STORAGE_STA_ENDPOINT must be an https://"
+
+  - it: refuses an http:// PLUGIN_AUTH_HOST in multi-tenant mode outside development
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.PLUGIN_AUTH_HOST: "http://auth.example.com"
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST must be an https://"
+
   - it: refuses a plaintext tenant-event Redis in multi-tenant mode outside development
     template: templates/boot-contract.yaml
     set:

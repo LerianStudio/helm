@@ -70,7 +70,7 @@ tenant lookup accepts: `ENVIRONMENT_NAME`, else `ENV_NAME`, must be `development
 It also refuses `PLUGIN_AUTH_ENABLED=false` and fixed `REPORTER_TEMPLATE_ID_*`
 values (use `REPORTER_TEMPLATE_NAME_*`). Disable the bundled PostgreSQL subchart
 in this mode (`postgresql.enabled=false`): the image does not open it.
-The bundled Valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`): the render refuses the bundled Valkey there, so set `valkey.enabled=false` and point `REDIS_HOST` at a Valkey with TLS. Outside development the buckets default to `OBJECT_STORAGE_STA_DISABLE_SSL` and `OBJECT_STORAGE_CCS_DISABLE_SSL` `"false"` and the tenant-event Redis to `MULTI_TENANT_REDIS_TLS` `"true"`; the render refuses the plaintext values, which the app refuses at boot.
+The bundled Valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`): the render refuses the bundled Valkey there, so set `valkey.enabled=false` and point `REDIS_HOST` at a Valkey with TLS. Outside development the buckets default to `OBJECT_STORAGE_STA_DISABLE_SSL` and `OBJECT_STORAGE_CCS_DISABLE_SSL` `"false"` and the tenant-event Redis to `MULTI_TENANT_REDIS_TLS` `"true"`; the render refuses the plaintext values, an `http://` `OBJECT_STORAGE_STA_ENDPOINT` or `OBJECT_STORAGE_CCS_ENDPOINT` on a bound bucket, and an `http://` `PLUGIN_AUTH_HOST`, which the app refuses at boot.
 
 AWS credentials for the Secrets Manager come from IRSA on EKS
 (`brCcs.serviceAccount.annotations`), or from the IAM Roles Anywhere sidecar

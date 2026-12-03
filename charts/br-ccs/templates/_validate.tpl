@@ -272,14 +272,30 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 
 {{- /* 9a''. Outside a development-class ENV_NAME the app refuses a multi-tenant
-        boot whose buckets run with DISABLE_SSL on or whose tenant-event Redis has
-        TLS off (tls_enforcement.go ValidateMultiTenantTLS). The chart defaults
+        boot whose buckets run with DISABLE_SSL on or an http:// endpoint, whose
+        IdP host is not https://, or whose tenant-event Redis has TLS off (tls_enforcement.go ValidateMultiTenantTLS). The chart defaults
         both to TLS there (configmap.yaml); an explicit plaintext value fails here. */ -}}
 {{- if and $mt (not $isDev) -}}
-{{- range $p := list "OBJECT_STORAGE_STA" "OBJECT_STORAGE_CCS" -}}
+{{- range $b := list (dict "prefix" "OBJECT_STORAGE_STA" "bucket" "sta-files") (dict "prefix" "OBJECT_STORAGE_CCS" "bucket" "lerian-ccs") -}}
+{{- $p := $b.prefix -}}
 {{- if ne (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_DISABLE_SSL" $p) "default" "false")) "false" -}}
 {{- fail (printf "br-ccs: brCcs.configmap.%s_DISABLE_SSL must be \"false\" in multi-tenant mode outside a development ENV_NAME; got ENV_NAME=%q." $p $envRaw) -}}
 {{- end -}}
+{{- /* A bound bucket's endpoint must be https://; empty selects the AWS default. */ -}}
+{{- $ep := include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_ENDPOINT" $p)) -}}
+{{- if and $ep (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_BUCKET" $p) "default" $b.bucket)) (not (hasPrefix "https://" (lower $ep))) -}}
+{{- fail (printf "br-ccs: brCcs.configmap.%s_ENDPOINT must be an https:// URL in multi-tenant mode outside a development ENV_NAME; got %q." $p $ep) -}}
+{{- end -}}
+{{- end -}}
+{{- /* The IdP receives every client secret: PLUGIN_AUTH_HOST must be https://. */ -}}
+{{- $idp := "" -}}
+{{- if hasKey $extra "PLUGIN_AUTH_HOST" -}}
+{{- $idp = toString (index $extra "PLUGIN_AUTH_HOST") | trim -}}
+{{- else -}}
+{{- $idp = include "lerian-common.globalValue" (dict "context" $ctx "configmap" $cm "block" "auth" "field" "host" "nativeKey" "PLUGIN_AUTH_HOST" "default" "") | trim -}}
+{{- end -}}
+{{- if and $idp (not (hasPrefix "https://" (lower $idp))) -}}
+{{- fail (printf "br-ccs: PLUGIN_AUTH_HOST must be an https:// URL in multi-tenant mode outside a development ENV_NAME (brCcs.configmap.PLUGIN_AUTH_HOST or global.auth.host); got %q." $idp) -}}
 {{- end -}}
 {{- $gmt := (.Values.global | default dict).multiTenant | default dict -}}
 {{- $redisTls := $gmt.redisTls | default "true" | toString -}}

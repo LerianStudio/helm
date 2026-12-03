@@ -6,20 +6,13 @@ Expand the name of the chart.
 {{- end }}
 
 {{/*
-br-sisbajud.minImage — the first image that serves HEALTH_PORT (commons/health). The probes
-always target it, so the render refuses an older tag. Moves with Chart.yaml appVersion.
-*/}}
-{{- define "br-sisbajud.minImage" -}}
-1.5.0-beta.1
-{{- end }}
-
-{{/*
-br-sisbajud.imageGuard — fails the render when the app image is below minImage.
-Non-semver tags (digests, branch builds) pass.
+br-sisbajud.imageGuard — fails the render when the app image is below 1.5.0-beta.1, the first image
+that serves HEALTH_PORT (commons/health), which the probes always target. The minimum is fixed there
+and never moves with appVersion. Non-semver tags (digests, branch builds) pass.
 */}}
 {{- define "br-sisbajud.imageGuard" -}}
 {{- $tag := toString (.Values.brSisbajud.image.tag | default .Chart.AppVersion) -}}
-{{- $min := include "br-sisbajud.minImage" . -}}
+{{- $min := "1.5.0-beta.1" -}}
 {{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (lt ((semver $tag).Compare (semver $min)) 0) -}}
 {{- fail (printf "br-sisbajud: image.tag %s is below %s, the first image that serves the health port the probes use. Roll back the chart, not only the image." $tag $min) -}}
 {{- end -}}

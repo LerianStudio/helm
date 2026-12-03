@@ -247,7 +247,7 @@ The render fails with the exact value to set (mirroring `internal/bootstrap/conf
 - the execution listener has no server certificate Secret (or, with mTLS, no client CA), or `execution.tls.generate` is used outside a development-class environment;
 - `RESPONSE_DEADLINE_MARGIN` / `EXECUTION_DRAINED_HEAD_ALARM_AFTER` are not positive Go durations;
 - the br-sta consumer is on without `sta.stream` brokers, the SASL triple, or TLS + CA (or the plaintext opt-in, refused in production), with multi-tenancy off (multi-tenant asks for none of it);
-- `LICENSE_KEY` is missing in a production-like environment, or a production-like environment lacks the external Postgres password;
+- `LICENSE_KEY` is missing in any environment, or a production-like environment lacks the external Postgres password;
 - the STA transfers client, inbound auth or the declaration publisher is on without its host/client credentials (with multi-tenancy on, transfers ask for `AWS_REGION` instead of the client pair);
 - `KMS_AWS_KEY_MODE=provided` with multi-tenancy on (one key would serve every client; use `managed` or Vault);
 - multi-tenancy is on without the tenant-manager URL, its Redis host or the service API key.
@@ -304,7 +304,7 @@ It bundles, in the release namespace:
 | openbao | 0.30.0 | `openbao.enabled` | **dev mode** (in-memory, auto-unsealed, root token) |
 | redpanda | 26.2.4 | `redpandaBundle.enabled` | 1 broker, no TLS, no SASL, no external listener |
 
-It runs with `ENVIRONMENT_NAME=development`, which relaxes the app's production gates: plaintext Postgres and broker and `PLUGIN_AUTH_ENABLED=false` are allowed. A license is still required: app 1.5.0 refuses to boot without `LICENSE_KEY` in every environment, so create a Secret from a file and point `brSisbajud.secretRefs.LICENSE_KEY` at it. The bundle generates a dev execution TLS certificate (`execution.tls.generate`) and ships a **throwaway** JWT verification public key (its private half was discarded), so the app boots but no bearer verifies until you set your Access Manager's public key and issuer (`brSisbajud.auth`). Inbound auth, the access-manager declaration publisher, the br-sta consumer/transfers client and multi-tenancy are off. plugin-access-manager, br-sta and the Midaz ledger are not bundled, so institutions are still seeded via the admin API.
+It runs with `ENVIRONMENT_NAME=development`, which relaxes the app's production gates: plaintext Postgres and broker and `PLUGIN_AUTH_ENABLED=false` are allowed. A license is still required: app 1.5.0 refuses to boot without `LICENSE_KEY` or `LICENSE_FILE_PATH` in every environment, so create a Secret from a file and point `brSisbajud.secretRefs.LICENSE_KEY` at it. The bundle generates a dev execution TLS certificate (`execution.tls.generate`) and ships a **throwaway** JWT verification public key (its private half was discarded), so the app boots but no bearer verifies until you set your Access Manager's public key and issuer (`brSisbajud.auth`). Inbound auth, the access-manager declaration publisher, the br-sta consumer/transfers client and multi-tenancy are off. plugin-access-manager, br-sta and the Midaz ledger are not bundled, so institutions are still seeded via the admin API.
 
 ### With a br-sta dev bundle
 

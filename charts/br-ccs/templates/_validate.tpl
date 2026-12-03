@@ -65,13 +65,13 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 
 {{/* br-ccs.streamingValue — one streaming key the way lerian-common.streaming.env
-     resolves it: extraEnvVars, else a PRESENT, non-null brCcs.configmap key (an empty
+     resolves it: extraEnvVars, else a PRESENT brCcs.configmap key (an empty or null
      one included), else the global.streaming field. Trimmed string. */}}
 {{- define "br-ccs.streamingValue" -}}
 {{- $extra := .context.Values.brCcs.extraEnvVars | default dict -}}
 {{- $cm := .context.Values.brCcs.configmap | default dict -}}
 {{- $v := (((.context.Values.global | default dict).streaming | default dict) | dig .field "") -}}
-{{- if hasKey $extra .key -}}{{- $v = index $extra .key -}}{{- else if and (hasKey $cm .key) (not (kindIs "invalid" (index $cm .key))) -}}{{- $v = index $cm .key -}}{{- end -}}
+{{- if hasKey $extra .key -}}{{- $v = index $extra .key -}}{{- else if hasKey $cm .key -}}{{- $v = index $cm .key -}}{{- end -}}
 {{- if not (kindIs "invalid" $v) -}}{{- toString $v | trim -}}{{- end -}}
 {{- end -}}
 
@@ -301,17 +301,14 @@ secret values are skipped and the app stays the last gate for them.
 {{- fail "br-ccs: STREAMING_BROKERS is required in single-tenant mode (brCcs.configmap.STREAMING_BROKERS or global.streaming.brokers): the app has no streaming off switch." -}}
 {{- end -}}
 {{- if not $isDev -}}
-{{- if not (has (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_TLS_ENABLED" "field" "tlsEnabled")) (list "1" "t" "T" "TRUE" "true" "True")) -}}
+{{- if ne (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_TLS_ENABLED" "field" "tlsEnabled")) "true" -}}
 {{- fail (printf "br-ccs: STREAMING_TLS_ENABLED must be true outside a development ENV_NAME (brCcs.configmap.STREAMING_TLS_ENABLED or global.streaming.tlsEnabled); got ENV_NAME=%q." $envRaw) -}}
 {{- end -}}
-{{- if has (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_ALLOW_PLAINTEXT" "field" "saslAllowPlaintext")) (list "1" "t" "T" "TRUE" "true" "True") -}}
+{{- if eq (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_ALLOW_PLAINTEXT" "field" "saslAllowPlaintext")) "true" -}}
 {{- fail "br-ccs: STREAMING_SASL_ALLOW_PLAINTEXT must be false outside a development ENV_NAME." -}}
 {{- end -}}
 {{- if not (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_MECHANISM" "field" "saslMechanism")) -}}
 {{- fail "br-ccs: STREAMING_SASL_MECHANISM is required outside a development ENV_NAME (PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512; brCcs.configmap.STREAMING_SASL_MECHANISM or global.streaming.saslMechanism)." -}}
-{{- end -}}
-{{- if not (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_USERNAME" "field" "saslUsername")) -}}
-{{- fail "br-ccs: STREAMING_SASL_USERNAME is required outside a development ENV_NAME (brCcs.configmap.STREAMING_SASL_USERNAME or global.streaming.saslUsername)." -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

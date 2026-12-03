@@ -501,6 +501,13 @@ tests:
       - failedTemplate:
           errorPattern: "STREAMING_BROKERS is required in single-tenant mode"
 
+  - it: takes the brokers from global.streaming
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.STREAMING_BROKERS
+          value: kafka.example.internal:9093
+
   - it: refuses an empty STREAMING_BROKERS key even with global.streaming.brokers (it ships as "")
     template: templates/boot-contract.yaml
     set:

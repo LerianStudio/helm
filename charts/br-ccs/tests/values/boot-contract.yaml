@@ -8,10 +8,6 @@ brCcs:
     CORS_ALLOWED_ORIGINS: https://console.example.com
     POSTGRES_HOST: pg.example.internal
     REDIS_HOST: redis.example.internal:6379
-    STREAMING_BROKERS: kafka.example.internal:9093
-    STREAMING_TLS_ENABLED: "true"
-    STREAMING_SASL_MECHANISM: SCRAM-SHA-512
-    STREAMING_SASL_USERNAME: br-ccs
     REPORTER_URL: https://reporter.example.com
     REPORTER_TEMPLATE_NAME_CCS0002: ccs0002
     REPORTER_TEMPLATE_NAME_CCS0004: ccs0004
@@ -30,6 +26,11 @@ brCcs:
     STA_CLIENT_ID: sta-client
     STA_CLIENT_SECRET: placeholder
 global:
+  streaming:
+    brokers: kafka.example.internal:9093
+    tlsEnabled: "true"
+    saslMechanism: SCRAM-SHA-512
+    saslUsername: br-ccs
   # PLUGIN_AUTH_HOST through the env-wide auth block, as an umbrella sets it.
   auth:
     host: https://auth.example.com

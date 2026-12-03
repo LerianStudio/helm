@@ -96,6 +96,13 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- end -}}
 
+{{- /* 0a. The app reads the Valkey CA only from the file the chart mounts from
+       brCcs.valkeyCaSecret; a CA in the Secret never reaches it and the TLS
+       handshake fails. */ -}}
+{{- if index (.Values.brCcs.secrets | default dict) "REDIS_CA_CERT" -}}
+{{- fail "br-ccs: brCcs.secrets.REDIS_CA_CERT is not read by the app. Put the Valkey CA (PEM) in a Secret under the key valkey-ca.pem and name it in brCcs.valkeyCaSecret." -}}
+{{- end -}}
+
 {{- /* 0b. Booleans the app parses strictly (lib-commons v7.26.0 commons/os.go
         parseEnvBool): exactly "true" or "false" after trimming, so "1", "t",
         "TRUE" or "yes" render fine and are refused at boot. Empty keeps the

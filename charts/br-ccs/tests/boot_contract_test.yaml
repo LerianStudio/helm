@@ -534,3 +534,11 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "brCcs.configmap.CRM_URL is required"
+
+  - it: refuses a Valkey CA in brCcs.secrets
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.REDIS_CA_CERT: LS0tLS1CRUdJTg==
+    asserts:
+      - failedTemplate:
+          errorPattern: "brCcs.valkeyCaSecret"

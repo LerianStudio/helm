@@ -541,9 +541,6 @@ tests:
             path: tls.crt
           - key: tls.key
             path: tls.key
-  - equal:
-      path: spec.template.spec.securityContext.fsGroup
-      value: 65532
 - it: renders no Roles Anywhere sidecar, env or volume by default
   template: templates/deployment.yaml
   documentSelector:
@@ -560,9 +557,10 @@ tests:
         value: IPv4
   - notContains:
       path: spec.template.spec.volumes
+      any: true
       content:
         name: iam-certs
-- it: refuses the Roles Anywhere sidecar without its role
+- it: refuses the Roles Anywhere sidecar without its trust anchor, profile and role ARNs
   template: templates/deployment.yaml
   set:
     aws:

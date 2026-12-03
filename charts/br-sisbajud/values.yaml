@@ -127,10 +127,8 @@ securityContext:
   seccompProfile:
     type: RuntimeDefault
 
-# AWS credentials for the Secrets Manager reads of multi-tenant mode. On EKS use IRSA through
-# serviceAccount.annotations; elsewhere enable the IAM Roles Anywhere credential-helper
-# sidecar (lerian-common rolesAnywhere helpers). Disabled by default: the chart renders
-# identically to the no-AWS path when off.
+# Outside EKS, the IAM Roles Anywhere credential-helper sidecar (off by default);
+# on EKS use IRSA through serviceAccount.annotations.
 aws:
   rolesAnywhere:
     # -- Enable the IAM Roles Anywhere credential-helper sidecar

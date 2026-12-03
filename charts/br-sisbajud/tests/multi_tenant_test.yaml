@@ -135,6 +135,35 @@ tests:
   - equal:
       path: data.MULTI_TENANT_ENABLED
       value: "true"
+- it: accepts ENV_NAME from a valueFrom entry with auth off and single-tenant
+  template: templates/configmap.yaml
+  set:
+    global:
+      auth:
+        enabled: false
+      multiTenant:
+        enabled: false
+    brSisbajud:
+      extraEnvVars:
+      - name: ENV_NAME
+        valueFrom:
+          secretKeyRef:
+            name: env
+            key: name
+  asserts:
+  - equal:
+      path: data.PLUGIN_AUTH_ENABLED
+      value: "false"
+- it: refuses a development multi-tenant install without a JWT verification cert and issuer
+  template: templates/configmap.yaml
+  set:
+    brSisbajud:
+      auth:
+        jwtIssuer: ""
+        jwtVerifyCert: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: AUTH_JWT_VERIFY_CERT or AUTH_JWT_VERIFY_CERT_PATH is required
 - it: keeps the ENV_NAME local JWT exemption with auth on and single-tenant
   template: templates/configmap.yaml
   set:
@@ -290,6 +319,38 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: accepts only development, staging or production as ENVIRONMENT_NAME
+- it: ignores ENV_NAME when ENVIRONMENT_NAME is set
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        redisTls: true
+    brSisbajud:
+      configmap:
+        ENV_NAME: local
+      extraEnvVars:
+      - name: ENVIRONMENT_NAME
+        value: development
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "true"
+- it: waives the tenant Redis TLS gate for any development-class ENV_NAME
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        redisTls: false
+    brSisbajud:
+      configmap:
+        ENV_NAME: local
+      extraEnvVars:
+      - name: ENVIRONMENT_NAME
+        value: development
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "true"
 - it: leaves single-tenant installs free of the multi-tenant environment gates
   template: templates/configmap.yaml
   set:
@@ -422,3 +483,25 @@ tests:
   - equal:
       path: spec.template.spec.initContainers[2].name
       value: transit
+- it: refuses a multi-tenant image below the first one that runs tenant streaming
+  template: templates/deployment.yaml
+  set:
+    brSisbajud:
+      image:
+        tag: "1.5.0-rc.3"
+  asserts:
+  - failedTemplate:
+      errorPattern: "image.tag 1.5.0-rc.3 is below 1.5.0-rc.4"
+- it: renders a multi-tenant image that runs tenant streaming
+  template: templates/deployment.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+  set:
+    brSisbajud:
+      image:
+        tag: "1.5.0-rc.4"
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: ":1.5.0-rc.4$"

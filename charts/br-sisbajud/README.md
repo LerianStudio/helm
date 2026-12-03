@@ -132,7 +132,7 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 - `PLUGIN_AUTH_ENABLED=false` is refused: the client comes from a claim only the Access Manager checks.
 - `KMS_AWS_KEY_MODE=provided` is refused, because one key would serve every client. Use `managed` (with `awsKeyRoleArn`) or Vault; each client gets its own key.
 - Outside `development`, `global.multiTenant.redisTls` must be `true` (it defaults to `false`): the render refuses otherwise.
-- `ENV_NAME` and `ENVIRONMENT_NAME` must be `development`, `staging` or `production`: the tenant event listener refuses any other name (`local`, `dev`, `develop`, `test` and `e2e` included), and the render refuses it too.
+- `ENVIRONMENT_NAME` (or `ENV_NAME` when it is blank) must be `development`, `staging` or `production`: the tenant event listener refuses any other name (`local`, `dev`, `develop`, `test` and `e2e` included), and the render refuses it too.
 
 ### Grouped parameters and defaults
 

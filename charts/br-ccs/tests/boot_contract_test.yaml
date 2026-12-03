@@ -534,6 +534,26 @@ tests:
       - failedTemplate:
           errorPattern: "STREAMING_SASL_MECHANISM is required outside a development ENV_NAME"
 
+  - it: refuses a SASL mechanism from extraEnvVars without a username outside development
+    template: templates/boot-contract.yaml
+    set:
+      global.streaming.saslMechanism: ""
+      global.streaming.saslUsername: ""
+      brCcs.extraEnvVars.STREAMING_SASL_MECHANISM: SCRAM-SHA-512
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_SASL_USERNAME is required outside a development ENV_NAME"
+
+  - it: refuses a SASL mechanism from extraEnvVars without a password outside development
+    template: templates/boot-contract.yaml
+    set:
+      global.streaming.saslMechanism: ""
+      brCcs.extraEnvVars.STREAMING_SASL_MECHANISM: SCRAM-SHA-256
+      brCcs.secrets.STREAMING_SASL_PASSWORD: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "brCcs.secrets.STREAMING_SASL_PASSWORD is required"
+
   - it: accepts a plaintext broker in a development ENV_NAME
     template: templates/boot-contract.yaml
     set:

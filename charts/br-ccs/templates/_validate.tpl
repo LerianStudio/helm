@@ -278,7 +278,8 @@ secret values are skipped and the app stays the last gate for them.
 {{- if and $mt (not $isDev) -}}
 {{- range $b := list (dict "prefix" "OBJECT_STORAGE_STA" "bucket" "sta-files") (dict "prefix" "OBJECT_STORAGE_CCS" "bucket" "lerian-ccs") -}}
 {{- $p := $b.prefix -}}
-{{- if ne (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_DISABLE_SSL" $p) "default" "false")) "false" -}}
+{{- /* A blank value reads as the lib-commons default, false. */ -}}
+{{- if ne (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_DISABLE_SSL" $p) "default" "false") | default "false") "false" -}}
 {{- fail (printf "br-ccs: brCcs.configmap.%s_DISABLE_SSL must be \"false\" in multi-tenant mode outside a development ENV_NAME; got ENV_NAME=%q." $p $envRaw) -}}
 {{- end -}}
 {{- /* A bound bucket's endpoint must be https://; empty selects the AWS default. */ -}}
@@ -299,7 +300,8 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- $gmt := (.Values.global | default dict).multiTenant | default dict -}}
 {{- $redisTls := $gmt.redisTls | default "true" | toString -}}
-{{- if hasKey $cm "MULTI_TENANT_REDIS_TLS" -}}{{- $redisTls = toString (index $cm "MULTI_TENANT_REDIS_TLS") -}}{{- end -}}
+{{- if hasKey $extra "MULTI_TENANT_REDIS_TLS" -}}{{- $redisTls = toString (index $extra "MULTI_TENANT_REDIS_TLS") | trim -}}
+{{- else if hasKey $cm "MULTI_TENANT_REDIS_TLS" -}}{{- $redisTls = toString (index $cm "MULTI_TENANT_REDIS_TLS") -}}{{- end -}}
 {{- if ne $redisTls "true" -}}
 {{- fail (printf "br-ccs: MULTI_TENANT_REDIS_TLS must be \"true\" in multi-tenant mode outside a development ENV_NAME (the tenant-event Redis needs TLS); got ENV_NAME=%q." $envRaw) -}}
 {{- end -}}
@@ -325,6 +327,13 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- if not (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_MECHANISM" "field" "saslMechanism")) -}}
 {{- fail "br-ccs: STREAMING_SASL_MECHANISM is required outside a development ENV_NAME (PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512; brCcs.configmap.STREAMING_SASL_MECHANISM or global.streaming.saslMechanism)." -}}
+{{- end -}}
+{{- /* lib-streaming refuses a mechanism without its username and password; the password only comes from brCcs.secrets (extraEnvVars is refused by check 0). */ -}}
+{{- if not (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_USERNAME" "field" "saslUsername")) -}}
+{{- fail "br-ccs: STREAMING_SASL_USERNAME is required outside a development ENV_NAME (brCcs.configmap.STREAMING_SASL_USERNAME, brCcs.extraEnvVars or global.streaming.saslUsername)." -}}
+{{- end -}}
+{{- if and (not $useExisting) (not (include "br-ccs.secretValue" (dict "context" $ctx "key" "STREAMING_SASL_PASSWORD"))) -}}
+{{- fail "br-ccs: brCcs.secrets.STREAMING_SASL_PASSWORD is required outside a development ENV_NAME (or brCcs.useExistingSecret with the key in that Secret)." -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

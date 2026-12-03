@@ -75,10 +75,6 @@
       "type": "object",
       "additionalProperties": true
     },
-    "rabbitmq": {
-      "type": "object",
-      "additionalProperties": true
-    },
     "seaweedfs": {
       "type": "object",
       "additionalProperties": true

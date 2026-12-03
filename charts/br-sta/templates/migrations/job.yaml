@@ -1,8 +1,10 @@
 {{- /*
 Migrations Job. Runs the dedicated br-sta-migrations image, whose entrypoint
 applies the golang-migrate SQL migrations (lib-commons migrator) against the
-br_sta database and exits (one installation serves one client: app 1.2.0 has
-no multi-tenant mode, and the runner no longer reads MULTI_TENANT_ENABLED).
+br_sta database and exits. It serves both tenancy modes: in multi-tenant the
+Job still migrates the installation's database (leases, systemplane and boot
+checks); the Tenant Manager applies each client's schema from the migrations
+bucket, which this chart does not touch.
 
 Connection: migrations.postgres.* override > the app's resolved POSTGRES_*
 (br-sta.postgres: configmap > datastores > global > cloud > default), so the Job
@@ -31,6 +33,17 @@ upgrade, under Helm and ArgoCD alike.
 {{- $pgConnectTimeout := include "lerian-common.cfgValue" (dict "configmap" $cmap "nativeKey" "POSTGRES_CONNECT_TIMEOUT_SEC" "params" .Values.common.postgres "field" "connectTimeoutSec" "default" "10") -}}
 {{- if not $pgHost -}}
 {{- fail "\n\nERROR: br-sta: the migrations Job needs a Postgres host.\n  set: global.datastores.postgres.host (or migrations.postgres.host), or disable it with migrations.enabled=false\n" -}}
+{{- end -}}
+{{- /* The schema never lags the app: the migrations tag is never below the app tag. */ -}}
+{{- $mTag := toString (.Values.migrations.image.tag | default "") -}}
+{{- $ref := "" -}}
+{{- /* $ref: the higher SemVer tag of the manager and the (enabled) worker, else the AppVersion. */ -}}
+{{- range $t := list (include "br-sta.managerTag" .) (ternary (include "br-sta.workerTag" .) "" .Values.worker.enabled) -}}
+{{- if and (include "br-sta.isSemver" $t) (or (not $ref) (include "br-sta.tagBelow" (dict "tag" $ref "min" $t))) -}}{{- $ref = $t -}}{{- end -}}
+{{- end -}}
+{{- $ref = $ref | default .Chart.AppVersion -}}
+{{- if include "br-sta.tagBelow" (dict "tag" $mTag "min" $ref) -}}
+{{- fail (printf "\n\nERROR: br-sta: migrations.image.tag %s is below the app image %s: the schema must not lag the app.\n  delete migrations.image.tag, or raise it to %s or later\n" $mTag $ref $ref) -}}
 {{- end -}}
 {{- if and .Values.migrations.useExistingSecret (not .Values.migrations.existingSecretName) -}}
 {{- fail "\n\nERROR: br-sta: migrations.existingSecretName is required when migrations.useExistingSecret is true.\n" -}}
@@ -113,8 +126,6 @@ template:
             value: {{ $pgConnectTimeout | quote }}
           - name: ALLOW_INSECURE_TLS
             value: {{ $allowInsecureTLS | quote }}
-          - name: ENV_NAME
-            value: {{ include "br-sta.envName" . | quote }}
           {{- with .Values.migrations.timeoutSec }}
           - name: MIGRATIONS_TIMEOUT_SEC
             value: {{ . | toString | quote }}

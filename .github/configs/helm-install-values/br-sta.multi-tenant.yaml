@@ -1,0 +1,19 @@
+# Multi-tenant install of charts/br-sta, layered on the render values like every
+# install file. The Tenant Manager and the Access Manager are placeholders that
+# never resolve; the tenant pub/sub Redis is the bundled Valkey, reached through
+# its Service by short name (it resolves in the release's own namespace) with its
+# dev password. ENV_NAME stays development: the image refuses a non-development
+# environment without TLS on every leg, and plain HTTP to the Tenant Manager
+# needs the explicit opt-in below.
+global:
+  multiTenant:
+    enabled: true
+    url: "http://tenant-manager.example.invalid:4026"
+    redisHost: "br-sta-multi-tenant-valkey-primary"
+common:
+  multiTenant:
+    allowInsecureHttp: "true"
+  secrets:
+    LICENSE_KEY: "IT_LICENSE_KEY"
+    MULTI_TENANT_SERVICE_API_KEY: "ci-placeholder-service-api-key"
+    MULTI_TENANT_REDIS_PASSWORD: "dev-only-valkey"

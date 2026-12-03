@@ -8,14 +8,11 @@ dependencies:
 - name: valkey
   repository: oci://registry-1.docker.io/bitnamicharts
   version: 2.4.7
-- name: rabbitmq
-  repository: https://groundhog2k.github.io/helm-charts
-  version: 2.1.11
 - name: seaweedfs
   repository: https://seaweedfs.github.io/seaweedfs/helm
   version: 4.0.393
 - name: redpanda
   repository: https://charts.redpanda.com
   version: 26.2.4
-digest: sha256:d99902d364138d965192a51485c95f01463e6278d9bc85d7b69619fdc9e8e20d
-generated: "2026-11-17T12:13:45.748114-03:00"
+digest: sha256:614088809ddb7a2effcbe4dce09aea3b12075d953de1b1243aef3feb9eaa6233
+generated: "2026-11-30T22:49:19.384693663Z"

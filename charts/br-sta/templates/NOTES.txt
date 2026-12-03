@@ -13,8 +13,8 @@ Transfers API (manager): http://{{ include "br-sta.managerServiceName" . }}.{{ $
 {{- if not .Values.worker.enabled }}
 
 WARNING: worker.enabled=false. The worker is the only process that uploads to
-BACEN, polls verdicts and delivers business events: transfers accepted by the
-API are persisted but never transmitted.
+BACEN and polls verdicts: transfers accepted by the API are persisted but never
+transmitted.
 {{- end }}
 {{- if .Values.migrations.enabled }}
 {{- if eq (include "br-sta.postgresInternal" .) "true" }}
@@ -25,8 +25,11 @@ Migrations: a Job applies the SQL schema to the bundled Postgres alongside the r
 Migrations: a hook Job (Helm pre-install/pre-upgrade, ArgoCD PreSync) applies the
 SQL schema before the app boots.
 {{- end }}
+{{- if eq (include "br-sta.multiTenantEnabled" .) "true" }}
+Multi-tenant: the Job migrates the installation's database; the Tenant Manager
+applies each client's schema from the migrations bucket.
 {{- end }}
-{{- if eq (include "br-sta.isTrue" (include "br-sta.streamingEnabledRaw" .)) "true" }}
+{{- end }}
 
 Streaming: business facts go to lerian.streaming.br-sta (+ .dlq).
 {{- if eq (include "br-sta.isTrue" (include "lerian-common.globalValue" (dict "context" . "configmap" (.Values.common.configmap | default dict) "block" "streaming" "field" "topicAutoProvision" "nativeKey" "STREAMING_TOPIC_AUTO_PROVISION" "default" "true"))) "true" }}
@@ -38,7 +41,6 @@ STREAMING_TOPIC_AUTO_PROVISION=false: both topics must exist on the broker befor
 {{- if eq (include "br-sta.redpandaEnabled" .) "true" }}
 The redpanda-topics Job creates them on the bundled Redpanda.
 {{- end }}
-{{- end }}
 {{- $set := list }}
 {{- range $k := concat (keys ($.Values.common.configmap | default dict)) (keys ($.Values.common.secrets | default dict)) (keys ($.Values.worker.configmap | default dict)) | uniq | sortAlpha }}
 {{- if include "br-sta.removedKey" (dict "root" $ "key" $k) }}
@@ -47,20 +49,19 @@ The redpanda-topics Job creates them on the bundled Redpanda.
 {{- end }}
 {{- if $set }}
 
-WARNING: these keys are set but the app no longer reads them, so the chart no
+WARNING: these keys are set but the image no longer reads them, so the chart no
 longer emits them: {{ join ", " $set }}.
 {{- end }}
 {{- if ne (include "br-sta.devClass" .) "true" }}
 {{- $bundled := list }}
 {{- if eq (include "br-sta.postgresEnabled" .) "true" }}{{ $bundled = append $bundled "postgresql" }}{{ end }}
 {{- if eq (include "br-sta.valkeyEnabled" .) "true" }}{{ $bundled = append $bundled "valkey" }}{{ end }}
-{{- if eq (include "br-sta.rabbitmqEnabled" .) "true" }}{{ $bundled = append $bundled "rabbitmq" }}{{ end }}
 {{- if eq (include "br-sta.seaweedfsEnabled" .) "true" }}{{ $bundled = append $bundled "seaweedfs" }}{{ end }}
 {{- if $bundled }}
 
 WARNING: bundled {{ join ", " $bundled }} enabled outside a development-class environment.
 These single-replica, plaintext subcharts are meant for dev/evaluation; use managed
-PostgreSQL / Valkey / RabbitMQ / S3 in production (global.datastores / global.objectStorage).
+PostgreSQL / Valkey / S3 in production (global.datastores / global.objectStorage).
 {{- end }}
 {{- end }}
 {{- if eq (include "br-sta.mockStaEnabled" .) "true" }}

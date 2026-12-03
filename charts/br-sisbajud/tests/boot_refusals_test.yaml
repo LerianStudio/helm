@@ -325,3 +325,46 @@ tests:
   - equal:
       path: data.POSTGRES_REPLICA_SSLMODE
       value: verify-full
+- it: judges POSTGRES_SSLMODE on the extraEnvVars entry the pod receives
+  template: templates/configmap.yaml
+  set:
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    postgresql:
+      enabled: false
+    global:
+      env:
+        name: production
+      datastores:
+        postgres:
+          host: pg.invalid
+          ssl: disable
+    brSisbajud:
+      execution:
+        tls:
+          generate: false
+          existingSecret: execution-tls
+      extraEnvVars:
+      - name: POSTGRES_SSLMODE
+        value: require
+  asserts:
+  - equal:
+      path: data.POSTGRES_SSLMODE
+      value: disable
+- it: judges STA_TRANSFERS_ENABLED on the extraEnvVars entry the pod receives
+  template: templates/configmap.yaml
+  set:
+    seaweedfs:
+      enabled: false
+    brSisbajud:
+      sta:
+        transfersEnabled: "true"
+      extraEnvVars:
+      - name: STA_TRANSFERS_ENABLED
+        value: "false"
+  asserts:
+  - equal:
+      path: data.STA_TRANSFERS_ENABLED
+      value: "true"

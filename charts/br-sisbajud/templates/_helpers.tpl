@@ -952,21 +952,30 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- /* The app refuses STREAMING_BROKERS with STREAMING_ENABLED=false (validateStreamingEnablement). */ -}}
 {{- fail "\n\nERROR: br-sisbajud: STREAMING_BROKERS is set while STREAMING_ENABLED=false (the app refuses to boot: the Midaz balance translator would publish into a no-op).\n  set: global.streaming.enabled=true, or unset brSisbajud.configmap.STREAMING_BROKERS\n" -}}
 {{- end -}}
+{{- /* The pod receives an extraEnvVars entry over the ConfigMap value, so the gates below judge
+   that one; a valueFrom entry is undecidable at render ("__valueFrom__") and skips its check. */ -}}
+{{- $xv := include "br-sisbajud.extraEnv" . | fromYaml -}}
+{{- $ev := dict -}}
+{{- range $k := list "POSTGRES_SSLMODE" "POSTGRES_REPLICA_SSLMODE" "STA_CONSUMER_ENABLED" "STA_TRANSFERS_ENABLED" -}}
+{{- $v := toString (index $data $k | default "") -}}
+{{- if hasKey $xv $k -}}{{- $v = toString (index $xv $k) -}}{{- end -}}
+{{- $_ := set $ev $k (trim $v) -}}
+{{- end -}}
 {{- /* validateProductionConfig: outside local|development|staging|e2e|test (trimmed, any case) the app refuses sslmode=disable. */ -}}
 {{- if $prodLike -}}
-{{- if or (eq (trim (toString (index $data "POSTGRES_SSLMODE"))) "") (eq (index $data "POSTGRES_SSLMODE") "disable") -}}
+{{- if and (ne $ev.POSTGRES_SSLMODE "__valueFrom__") (or (eq $ev.POSTGRES_SSLMODE "") (eq $ev.POSTGRES_SSLMODE "disable")) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: POSTGRES_SSLMODE=disable (or blank, which the app defaults to disable) is refused outside local, development, staging, e2e and test (ENVIRONMENT_NAME=%q; the app refuses to boot). The bundled postgresql serves no TLS, so it counts as disable.\n  set: global.datastores.postgres.ssl=require (or verify-full) on external Postgres, or a development-class global.env.name\n" $envName) -}}
 {{- end -}}
-{{- if eq (lower (trim (toString (index $data "POSTGRES_REPLICA_SSLMODE")))) "disable" -}}
+{{- if eq (lower $ev.POSTGRES_REPLICA_SSLMODE) "disable" -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: POSTGRES_REPLICA_SSLMODE=disable is refused outside local, development, staging, e2e and test (ENVIRONMENT_NAME=%q; the app refuses to boot).\n  set: global.datastores.postgres.ssl=require (or verify-full), or a development-class global.env.name\n" $envName) -}}
 {{- end -}}
 {{- end -}}
 {{- /* STA object storage (validateSTAConfig): the endpoint has no default and is not derived without SeaweedFS. */ -}}
-{{- if or (eq (include "br-sisbajud.isTrue" (index $data "STA_CONSUMER_ENABLED")) "true") (eq (include "br-sisbajud.isTrue" (index $data "STA_TRANSFERS_ENABLED")) "true") -}}
+{{- if or (eq (include "br-sisbajud.isTrue" $ev.STA_CONSUMER_ENABLED) "true") (eq (include "br-sisbajud.isTrue" $ev.STA_TRANSFERS_ENABLED) "true") -}}
 {{- include $req (dict "context" $ "key" "STA_OBJECT_STORAGE_ENDPOINT" "value" (index $data "STA_OBJECT_STORAGE_ENDPOINT") "why" "when STA_CONSUMER_ENABLED=true or STA_TRANSFERS_ENABLED=true (br-sta's S3 endpoint; it defaults to SEAWEEDFS_S3_ENDPOINT, which is empty without SeaweedFS or global.objectStorage.sisbajud.endpoint)" "set" "global.objectStorage.sta.endpoint (or brSisbajud.objectStorage.sta.endpoint, or enable the bundled seaweedfs)") -}}
 {{- end -}}
 {{- /* STA transfers client (m2m to br-sta). */ -}}
-{{- if eq (include "br-sisbajud.isTrue" (index $data "STA_TRANSFERS_ENABLED")) "true" -}}
+{{- if eq (include "br-sisbajud.isTrue" $ev.STA_TRANSFERS_ENABLED) "true" -}}
 {{- include $req (dict "context" $ "key" "STA_TRANSFERS_BASE_URL" "value" (index $data "STA_TRANSFERS_BASE_URL") "why" "when STA_TRANSFERS_ENABLED=true" "set" "brSisbajud.sta.transfersBaseUrl") -}}
 {{- if $mtOn -}}
 {{- /* Each client's m2m pair comes from its own secret; AWS_REGION names the secret store's region. */ -}}

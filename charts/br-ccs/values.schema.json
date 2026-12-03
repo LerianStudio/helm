@@ -67,7 +67,7 @@
               "description": "Image pull policy"
             },
             "tag": {
-              "default": "1.2.0-beta.122",
+              "default": "1.2.0",
               "description": "Image tag used for deployment"
             }
           },

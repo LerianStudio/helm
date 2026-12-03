@@ -46,7 +46,7 @@ global:
 brCcs:
   enabled: true
   image:
-    tag: "1.2.0-beta.122"   # -- pin the br-ccs image version
+    tag: "1.2.0"   # -- pin the br-ccs image version
   ingress:
     enabled: false
     # className: "nginx"

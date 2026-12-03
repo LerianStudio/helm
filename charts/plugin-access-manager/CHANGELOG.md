@@ -1,5 +1,14 @@
 # Plugin-access-manager Changelog
 
+## [11.3.1](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.1)
+
+🧰 Maintenance:
+- Updated the `caradhras` dependency to `caradhras@2.6.0`. (#3391, @rodrigodh)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.3.0...plugin-access-manager-v11.3.1)
+
+---
+
 ## [11.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.0)
 
 ✨ Features:

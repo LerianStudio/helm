@@ -319,12 +319,28 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: accepts only development, staging or production as ENVIRONMENT_NAME
-- it: reads ENV_NAME only when ENVIRONMENT_NAME is blank
+- it: ignores ENV_NAME when ENVIRONMENT_NAME is set
   template: templates/configmap.yaml
   set:
     global:
       multiTenant:
         redisTls: true
+    brSisbajud:
+      configmap:
+        ENV_NAME: local
+      extraEnvVars:
+      - name: ENVIRONMENT_NAME
+        value: development
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "true"
+- it: waives the tenant Redis TLS gate for any development-class ENV_NAME
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        redisTls: false
     brSisbajud:
       configmap:
         ENV_NAME: local

@@ -4,7 +4,7 @@
 > pairing with br-sta, standalone, production). For operators installing the chart.
 
 > **Outdated: this runbook describes the br-sisbajud monolith (app 1.2.x).** The chart
-> now deploys the Sisbajud Mensageria (the br-sisbajud image, app 1.1.0):
+> now deploys the Sisbajud Mensageria (the br-sisbajud image, app 1.5.0):
 > main API on 4031, execution API on a TLS listener on 4032, mandatory streaming,
 > mandatory JWT verification (`brSisbajud.auth`), a license in every
 > environment, and the br-sta consumer on its own `sta.stream` cluster. The README
@@ -17,7 +17,7 @@
 
 | Field | Value |
 |---|---|
-| Product / Chart | `br-sisbajud-helm` **1.4.3** / app **1.1.0** |
+| Product / Chart | `br-sisbajud-helm` **1.4.3** / app **1.5.0** |
 | Components | one Go binary (main HTTP API `:4031`, execution API `:4032`, background workers), migrations Job |
 | Images | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations` (both public on GHCR) |
 | Upgrade guide | coming from chart 1.1.x: [`UPGRADE-1.2.md`](UPGRADE-1.2.md) |
@@ -52,7 +52,7 @@ chart fails fast until the external connections and secrets are set (section 5).
 | S3-compatible object storage | Always (encrypted seizure artifacts + the br-sta transfer bucket) | `global.objectStorage.sisbajud` / `.sta` + `SEAWEEDFS_ACCESS_KEY` / `SEAWEEDFS_SECRET_KEY` |
 | br-sta | Remittance intake (business facts on `lerian.streaming.br-sta`) and return-file submission (`POST /v1/transfers`) | `brSisbajud.sta.*`, `global.objectStorage.sta` (the same block br-sta reads) |
 | plugin-access-manager | Inbound JWT validation, the STA m2m bearer, permission declaration | `global.auth`, `brSisbajud.identity` |
-| Lerian license gateway | Always, in every environment (`LICENSE_KEY`, app 1.1.0); the pod needs egress to it | `brSisbajud.secrets.LICENSE_KEY` |
+| Lerian license gateway | Always, in every environment (`LICENSE_KEY`, app 1.5.0); the pod needs egress to it | `brSisbajud.secrets.LICENSE_KEY` |
 | Tenant manager | Only with multi-tenancy | `global.multiTenant` + `MULTI_TENANT_SERVICE_API_KEY` |
 
 The Mensageria does not call the Midaz ledger: plugin-br-sisbajud executes orders on it.
@@ -77,7 +77,7 @@ helm install br-sisbajud charts/br-sisbajud -n sisb-dev \
   --set-json 'brSisbajud.secretRefs={"LICENSE_KEY":{"name":"br-sisbajud-license","key":"LICENSE_KEY"}}'
 ```
 
-A license is required here too. App 1.1.0 requires it in every
+A license is required here too. App 1.5.0 requires it in every
 environment, `development` included (no dev bypass). `values-dev.yaml` ships no key:
 without the `secretRefs` above, the render fails and names the key.
 
@@ -154,7 +154,7 @@ default** (and off in `values-dev.yaml`):
 | `brSisbajud.sta.consumerEnabled` | `STA_CONSUMER_ENABLED` | `false` | Subscribes to br-sta's business facts (`lerian.streaming.br-sta`) and takes the remessas br-sta announces (needs the `sta.stream` brokers, SASL (`saslMechanism`, `saslUsername` + `STA_STREAM_SASL_PASSWORD`), TLS + `STA_STREAM_TLS_CA_CERT` or the plaintext opt-in outside production, and `sta.expectedTenantSt`) |
 | `brSisbajud.sta.transfersEnabled` | `STA_TRANSFERS_ENABLED` | `false` | Submits generated return files to br-sta (`POST /v1/transfers`), minting an m2m bearer from `PLUGIN_AUTH_HOST` (needs `sta.transfersBaseUrl`, `sta.clientId` + `STA_CLIENT_SECRET`) |
 
-With both off, the app receives no remessas: app 1.1.0 takes them only from br-sta's
+With both off, the app receives no remessas: app 1.5.0 takes them only from br-sta's
 business facts (`sta.consumerEnabled`).
 
 **Return files without br-sta.** The return-file crons (`workers.returnFile`,
@@ -260,13 +260,13 @@ br-sta wiring (grouped values under `brSisbajud.sta`): `consumerEnabled`, `trans
 
 ### License
 
-| Topic | Behaviour (app `1.1.0`) |
+| Topic | Behaviour (app `1.5.0`) |
 |---|---|
-| Every environment | In app 1.1.0 a license is mandatory in every `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` included: no dev bypass, no unlicensed mode. The boot fails closed when `LICENSE_KEY` is blank. Only a local `-tags licensetest` build runs unlicensed; the published image never does |
+| Every environment | In app 1.5.0 a license is mandatory in every `ENVIRONMENT_NAME`, `development`/`staging`/`e2e`/`test`/`local` included: no dev bypass, no unlicensed mode. The boot fails closed when `LICENSE_KEY` is blank. Only a local `-tags licensetest` build runs unlicensed; the published image never does |
 | At startup | A valid license boots, and so does a license in grace, including the outage grace when the gateway cannot answer. A 4xx refusal from the gateway aborts the boot |
 | One key per product | A key licenses a single product. A key issued for another product is refused with `Exiting: LCS-0012: refused by the gateway (LCS-1005)`; an unknown or altered key with `(LCS-1002)` |
 | On refusal | The process exits and the pod goes to `CrashLoopBackOff`. In a rolling update the pod that is already running keeps serving, so the rollout stalls but nothing goes down |
-| Gateway | `https://license.lerian.io`, `POST /licenses/validate`. Egress to it is mandatory and the URL is not configurable. Keys issued for staging were validated on this production gateway. The license SDK in app 1.1.0 still switches to a development gateway when the pod env carries `IS_DEVELOPMENT=true` outside production; the chart does not filter that key, so keep it out of `brSisbajud.configmap`, `brSisbajud.secrets`, `brSisbajud.extraEnvVars`, `brSisbajud.secretRefs` and the operator Secret of `useExistingSecret` |
+| Gateway | `https://license.lerian.io`, `POST /licenses/validate`. Egress to it is mandatory and the URL is not configurable. Keys issued for staging were validated on this production gateway. The license SDK in app 1.5.0 still switches to a development gateway when the pod env carries `IS_DEVELOPMENT=true` outside production; the chart does not filter that key, so keep it out of `brSisbajud.configmap`, `brSisbajud.secrets`, `brSisbajud.extraEnvVars`, `brSisbajud.secretRefs` and the operator Secret of `useExistingSecret` |
 | Refresh and grace | The key is re-validated every 6 h. When the gateway does not answer (network error or 5xx) after it has confirmed the key once, the process keeps serving through decaying grace windows (2 d, 1 d, 12 h, 6 h, so at most 3 d 18 h) and then exits. A process that was never confirmed gets 6 h only. A 4xx refusal ends the grace at once. The windows live in memory: a pod restarted during an outage starts unconfirmed |
 | Offline | No offline license mode in this app version |
 | Render gate | Every environment fails the render without `LICENSE_KEY` (a Secret value, `secretRefs`, `extraEnvVars` or `useExistingSecret`). |

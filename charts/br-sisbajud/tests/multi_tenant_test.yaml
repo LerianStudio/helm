@@ -85,7 +85,7 @@ tests:
         awsKeyMode: managed
     brSisbajud:
       image:
-        tag: 1.5.0-rc.1-amd64
+        tag: 1.5.0-amd64
       configmap:
         IS_DEVELOPMENT: "true"
   asserts:

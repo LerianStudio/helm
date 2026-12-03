@@ -22,7 +22,7 @@ version: 1.6.0
 # NOTE: appVersion is the default image tag for the app and the migrations Job
 # (ghcr.io/lerianstudio/br-sisbajud and br-sisbajud-migrations). Override via
 # brSisbajud.image.tag / migrations.image.tag when needed.
-appVersion: "1.1.0"
+appVersion: "1.5.0"
 
 keywords:
   - br-sisbajud

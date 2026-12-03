@@ -1,5 +1,14 @@
 # Br-sta Changelog
 
+## [1.1.0](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.1.0)
+
+✨ Features:
+- br-sta `1.5.0` can now be installed in both tenancy modes. (#3393, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.0.12...br-sta-v1.1.0)
+
+---
+
 ## [1.0.12](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.0.12)
 
 🛠️ Fixes:

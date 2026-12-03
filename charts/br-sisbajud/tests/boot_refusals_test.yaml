@@ -1,0 +1,327 @@
+# Boot refusals the chart mirrors from the image (render fails instead of CrashLoopBackOff),
+# and keys the image never reads. Same render fixture as the CI render values.
+suite: boot contract refusals
+templates:
+  - templates/configmap.yaml
+set:
+  global:
+    env:
+      name: development
+    auth:
+      enabled: true
+      host: http://access-manager.invalid:4000
+    kms:
+      vaultAddr: http://vault.invalid:8200
+    streaming:
+      brokers: kafka.invalid:9093
+      tlsEnabled: true
+    objectStorage:
+      sta:
+        bucket: br-sta-transfer
+  brSisbajud:
+    vault:
+      tokenRenewEnabled: false
+    auth:
+      jwtIssuer: dev-only-unverifiable-issuer
+      jwtVerifyCert: '-----BEGIN PUBLIC KEY-----
+
+        MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArhJ23YF4HU1WMEOdpN7J
+
+        /pJt3ICTEsyhSP8Q32J5fZ1bvWvCOo++f4mA+38wwrfst02KWUohfFKPLQsPoqBO
+
+        3PkdBlW4rSjY1k7gK1uwLbDavQTwiF29Q0CiiI//oqwOjXVdviQTwKAPlEh0FRMO
+
+        HQBvxGej4Yl1jgnYgv6+6JAajn2oSdSf6KohPjqnJeCAx04J57IXYWS3jsEwQl0+
+
+        HTFZcB1q0ECDYysUKVfVAXo6xeost7vXmVCamPqnX2/lFxD4r3T80QYgD7jjn/Fu
+
+        XvB9UDWf1a83M/RaJute6vdd10m9WTJZ0GwVM9no8NI8MZJ5Uiw+NbfNpUDmki9F
+
+        vQIDAQAB
+
+        -----END PUBLIC KEY-----
+
+        '
+    execution:
+      tls:
+        generate: true
+    secrets:
+      LICENSE_KEY: IT_LICENSE_KEY
+      VAULT_TOKEN: not-a-real-token
+      POSTGRES_PASSWORD: not-a-real-password
+  postgresql:
+    enabled: true
+    external: false
+  valkey:
+    enabled: true
+    external: false
+  seaweedfs:
+    enabled: true
+  openbao:
+    enabled: true
+  redpandaBundle:
+    enabled: true
+tests:
+- it: emits no ACCESS_CONTROL_* nor ALLOW_WEBHOOK_PRIVATE_NETWORK, keeps CORS_*
+  template: templates/configmap.yaml
+  set:
+    brSisbajud:
+      cors:
+        allowedOrigins: https://app.example.invalid
+      security:
+        allowWebhookPrivateNetwork: "true"
+  asserts:
+  - equal:
+      path: data.CORS_ALLOWED_ORIGINS
+      value: https://app.example.invalid
+  - exists:
+      path: data.CORS_ALLOW_CREDENTIALS
+  - notExists:
+      path: data.ACCESS_CONTROL_ALLOW_ORIGIN
+  - notExists:
+      path: data.ACCESS_CONTROL_ALLOW_METHODS
+  - notExists:
+      path: data.ACCESS_CONTROL_ALLOW_HEADERS
+  - notExists:
+      path: data.ACCESS_CONTROL_EXPOSE_HEADERS
+  - notExists:
+      path: data.ACCESS_CONTROL_ALLOW_CREDENTIALS
+  - notExists:
+      path: data.ALLOW_WEBHOOK_PRIVATE_NETWORK
+- it: refuses STA transfers without an object storage endpoint
+  template: templates/configmap.yaml
+  set:
+    seaweedfs:
+      enabled: false
+    global:
+      auth:
+        host: http://access-manager.invalid:4000
+    brSisbajud:
+      sta:
+        transfersEnabled: "true"
+        transfersBaseUrl: http://br-sta.invalid:4028
+        clientId: client
+      secrets:
+        STA_CLIENT_SECRET: not-a-real-secret
+  asserts:
+  - failedTemplate:
+      errorPattern: (?s)STA_OBJECT_STORAGE_ENDPOINT is required when STA_CONSUMER_ENABLED=true or STA_TRANSFERS_ENABLED=true.*global.objectStorage.sta.endpoint
+- it: accepts STA transfers with an explicit object storage endpoint
+  template: templates/configmap.yaml
+  set:
+    seaweedfs:
+      enabled: false
+    global:
+      auth:
+        host: http://access-manager.invalid:4000
+      objectStorage:
+        sta:
+          endpoint: http://s3.invalid:9000
+    brSisbajud:
+      sta:
+        transfersEnabled: "true"
+        transfersBaseUrl: http://br-sta.invalid:4028
+        clientId: client
+      secrets:
+        STA_CLIENT_SECRET: not-a-real-secret
+  asserts:
+  - equal:
+      path: data.STA_OBJECT_STORAGE_ENDPOINT
+      value: http://s3.invalid:9000
+- it: refuses POSTGRES_SSLMODE=disable in production
+  template: templates/configmap.yaml
+  set:
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    global:
+      env:
+        name: production
+    brSisbajud:
+      execution:
+        tls:
+          generate: false
+          existingSecret: execution-tls
+  asserts:
+  - failedTemplate:
+      errorPattern: (?s)POSTGRES_SSLMODE=disable \(or blank.*refused outside local, development, staging, e2e and test
+- it: refuses POSTGRES_SSLMODE=disable for an environment name the image does not recognize
+  template: templates/configmap.yaml
+  set:
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    global:
+      env:
+        name: homolog
+    brSisbajud:
+      execution:
+        tls:
+          generate: false
+          existingSecret: execution-tls
+  asserts:
+  - failedTemplate:
+      errorPattern: POSTGRES_SSLMODE=disable \(or blank
+- it: refuses POSTGRES_REPLICA_SSLMODE=disable in production
+  template: templates/configmap.yaml
+  set:
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    postgresql:
+      enabled: false
+    global:
+      env:
+        name: production
+      datastores:
+        postgres:
+          host: pg.invalid
+          ssl: require
+          replicaHost: pg-ro.invalid
+    brSisbajud:
+      execution:
+        tls:
+          generate: false
+          existingSecret: execution-tls
+      configmap:
+        POSTGRES_REPLICA_SSLMODE: DISABLE
+  asserts:
+  - failedTemplate:
+      errorPattern: POSTGRES_REPLICA_SSLMODE=disable is refused
+- it: keeps POSTGRES_SSLMODE=disable in staging
+  template: templates/configmap.yaml
+  set:
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    global:
+      env:
+        name: Staging
+      auth:
+        enabled: true
+        host: http://access-manager.invalid:4000
+    brSisbajud:
+      execution:
+        tls:
+          generate: false
+          existingSecret: execution-tls
+  asserts:
+  - equal:
+      path: data.POSTGRES_SSLMODE
+      value: disable
+- it: refuses a non-lowercase PLUGIN_AUTH_ENABLED
+  template: templates/configmap.yaml
+  set:
+    global:
+      auth:
+        enabled: "TRUE"
+        host: http://access-manager.invalid:4000
+  asserts:
+  - failedTemplate:
+      errorPattern: PLUGIN_AUTH_ENABLED must be exactly "true" or "false"
+- it: accepts PLUGIN_AUTH_ENABLED=true
+  template: templates/configmap.yaml
+  set:
+    global:
+      auth:
+        enabled: "true"
+        host: http://access-manager.invalid:4000
+  asserts:
+  - equal:
+      path: data.PLUGIN_AUTH_ENABLED
+      value: "true"
+- it: refuses MULTI_TENANT_ENABLED spelled True
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        enabled: "True"
+  asserts:
+  - failedTemplate:
+      errorPattern: (?s)MULTI_TENANT_ENABLED must be exactly "true" or "false" in lowercase \(got "True".*global.multiTenant.enabled
+- it: accepts a blank MULTI_TENANT_ENABLED as single-tenant
+  template: templates/configmap.yaml
+  set:
+    global:
+      multiTenant:
+        enabled: ""
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: ""
+- it: refuses STREAMING_TLS_ENABLED spelled 1
+  template: templates/configmap.yaml
+  set:
+    global:
+      streaming:
+        tlsEnabled: "1"
+  asserts:
+  - failedTemplate:
+      errorPattern: (?s)STREAMING_TLS_ENABLED must be exactly "true" or "false" in lowercase.*global.streaming.tlsEnabled
+- it: ignores MULTI_TENANT_REDIS_TLS spelled 1 in single-tenant mode
+  template: templates/configmap.yaml
+  set:
+    brSisbajud:
+      extraEnvVars:
+      - name: MULTI_TENANT_REDIS_TLS
+        value: "1"
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "false"
+- it: refuses a blank POSTGRES_SSLMODE in production
+  template: templates/configmap.yaml
+  set:
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    postgresql:
+      enabled: false
+    global:
+      env:
+        name: production
+      datastores:
+        postgres:
+          host: pg.invalid
+          ssl: ""
+    brSisbajud:
+      execution:
+        tls:
+          generate: false
+          existingSecret: execution-tls
+  asserts:
+  - failedTemplate:
+      errorPattern: POSTGRES_SSLMODE=disable \(or blank
+- it: accepts POSTGRES_SSLMODE and POSTGRES_REPLICA_SSLMODE set to require in production
+  template: templates/configmap.yaml
+  set:
+    openbao:
+      enabled: false
+    redpandaBundle:
+      enabled: false
+    postgresql:
+      enabled: false
+    global:
+      env:
+        name: production
+      datastores:
+        postgres:
+          host: pg.invalid
+          ssl: require
+          replicaHost: pg-ro.invalid
+    brSisbajud:
+      execution:
+        tls:
+          generate: false
+          existingSecret: execution-tls
+      configmap:
+        POSTGRES_REPLICA_SSLMODE: verify-full
+  asserts:
+  - equal:
+      path: data.POSTGRES_REPLICA_SSLMODE
+      value: verify-full

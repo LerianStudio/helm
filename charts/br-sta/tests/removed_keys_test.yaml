@@ -55,9 +55,8 @@ tests:
           path: data.DEFAULT_TENANT_ID
       - notExists:
           path: data.OUTBOX_BATCH_SIZE
-      - equal:
+      - notExists:
           path: data.OUTBOX_ENABLED
-          value: "true"
       - equal:
           path: data.MULTI_TENANT_MAX_TENANT_POOLS
           value: "7"
@@ -68,4 +67,4 @@ tests:
     template: templates/NOTES.txt
     asserts:
       - matchRegexRaw:
-          pattern: "DEFAULT_TENANT_ID, OUTBOX_BATCH_SIZE"
+          pattern: "DEFAULT_TENANT_ID, OUTBOX_BATCH_SIZE, OUTBOX_ENABLED"

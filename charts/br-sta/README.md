@@ -208,7 +208,7 @@ Worker-only (`worker.*`, rendered into the worker ConfigMap):
 | `auditVerifier.enabled` / `intervalHours` / `sampleRows` | `AUDIT_VERIFIER_ENABLED` / `AUDIT_VERIFIER_INTERVAL_HOURS` / `AUDIT_VERIFIER_SAMPLE_ROWS` | `true` / unset / unset |
 | `auditExportGenerator.intervalSec` / `batchSize` / `objectPrefix` | `AUDIT_EXPORT_GENERATOR_*` | unset (app defaults) |
 
-A key the image does not read is not modeled. The `common.configmap`, `common.secrets` and `worker.configmap` escape hatches emit any other key verbatim, but drop the keys the image retired (`br-sta.removedKeys`: the settings the 1.2.0 app stopped reading, the docker-compose server tuning, the `TRUST_STORE_*` knobs and every `OUTBOX_*` tuning key except `OUTBOX_ENABLED`) and NOTES lists any still set. The multi-tenant `MULTI_TENANT_*` keys are live and are never dropped. Not rendered either: the composite DSN forms (`DB_CONNECTION_STRING`, `REDIS_URL`), `LICENSE_SERVICE_ADDRESS` (reserved, not consumed) and `MIGRATIONS_PATH` (the Job sets it).
+A key the image does not read is not modeled. The `common.configmap`, `common.secrets` and `worker.configmap` escape hatches emit any other key verbatim, but drop the keys the image retired (`br-sta.removedKeys`: the settings the 1.2.0 app stopped reading, the docker-compose server tuning, the `TRUST_STORE_*` knobs and every `OUTBOX_*` key) and NOTES lists any still set. The multi-tenant `MULTI_TENANT_*` keys are live and are never dropped. Not rendered either: the composite DSN forms (`DB_CONNECTION_STRING`, `REDIS_URL`), `LICENSE_SERVICE_ADDRESS` (reserved, not consumed) and `MIGRATIONS_PATH` (the Job sets it).
 
 ### Secrets
 

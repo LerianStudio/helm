@@ -1191,10 +1191,9 @@ tag is inert).
 
 {{/*
 br-sta.removedKey — "true" when env key `key` is inert for the image: listed in
-br-sta.removedKeys, or an OUTBOX_* tuning key (the outbox is configured by the
-lib; only OUTBOX_ENABLED is read). Input: dict root, key.
+br-sta.removedKeys, or an OUTBOX_* key (the outbox is configured by the lib). Input: dict root, key.
 */}}
 {{- define "br-sta.removedKey" -}}
 {{- $k := toString .key -}}
-{{- if or (has $k (include "br-sta.removedKeys" .root | fromJsonArray)) (and (hasPrefix "OUTBOX_" $k) (ne $k "OUTBOX_ENABLED")) -}}true{{- end -}}
+{{- if or (has $k (include "br-sta.removedKeys" .root | fromJsonArray)) (hasPrefix "OUTBOX_" $k) -}}true{{- end -}}
 {{- end -}}

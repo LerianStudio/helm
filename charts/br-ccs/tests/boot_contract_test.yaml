@@ -501,11 +501,40 @@ tests:
       - failedTemplate:
           errorPattern: "STREAMING_BROKERS is required in single-tenant mode"
 
-  - it: takes the brokers from global.streaming
+  - it: refuses an empty STREAMING_BROKERS key even with global.streaming.brokers (it ships as "")
     template: templates/boot-contract.yaml
     set:
       brCcs.configmap.STREAMING_BROKERS: ""
       global.streaming.brokers: kafka.example.internal:9093
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_BROKERS is required in single-tenant mode"
+
+  - it: refuses plaintext streaming outside development
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.STREAMING_TLS_ENABLED: "false"
+      brCcs.configmap.STREAMING_SASL_MECHANISM: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_TLS_ENABLED must be true outside a development ENV_NAME"
+
+  - it: refuses a broker leg without SASL outside development
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.STREAMING_SASL_MECHANISM: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_SASL_MECHANISM is required outside a development ENV_NAME"
+
+  - it: accepts a plaintext broker in a development ENV_NAME
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.ENV_NAME: development
+      brCcs.configmap.STREAMING_TLS_ENABLED: "false"
+      brCcs.configmap.STREAMING_SASL_MECHANISM: ""
+      brCcs.configmap.STREAMING_SASL_USERNAME: ""
+      brCcs.secrets.STREAMING_SASL_PASSWORD: ""
     asserts:
       - hasDocuments:
           count: 0

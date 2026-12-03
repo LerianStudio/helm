@@ -64,6 +64,17 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- end -}}
 
+{{/* br-ccs.streamingValue — one streaming key the way lerian-common.streaming.env
+     resolves it: extraEnvVars, else a PRESENT, non-null brCcs.configmap key (an empty
+     one included), else the global.streaming field. Trimmed string. */}}
+{{- define "br-ccs.streamingValue" -}}
+{{- $extra := .context.Values.brCcs.extraEnvVars | default dict -}}
+{{- $cm := .context.Values.brCcs.configmap | default dict -}}
+{{- $v := (((.context.Values.global | default dict).streaming | default dict) | dig .field "") -}}
+{{- if hasKey $extra .key -}}{{- $v = index $extra .key -}}{{- else if and (hasKey $cm .key) (not (kindIs "invalid" (index $cm .key))) -}}{{- $v = index $cm .key -}}{{- end -}}
+{{- if not (kindIs "invalid" $v) -}}{{- toString $v | trim -}}{{- end -}}
+{{- end -}}
+
 {{- define "br-ccs.validateBootContract" -}}
 {{- $ctx := . -}}
 {{- $useExisting := .Values.brCcs.useExistingSecret -}}
@@ -260,13 +271,48 @@ secret values are skipped and the app stays the last gate for them.
 {{- fail (printf "br-ccs: the bundled valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development ENV_NAME (development, develop, dev, local, test); got ENV_NAME=%q. Use an external Valkey with TLS: set valkey.enabled=false and brCcs.configmap.REDIS_HOST." $envRaw) -}}
 {{- end -}}
 
+{{- /* 9a''. Outside a development-class ENV_NAME the app refuses a multi-tenant
+        boot whose buckets run with DISABLE_SSL on or whose tenant-event Redis has
+        TLS off (tls_enforcement.go ValidateMultiTenantTLS). The chart defaults
+        both to TLS there (configmap.yaml); an explicit plaintext value fails here. */ -}}
+{{- if and $mt (not $isDev) -}}
+{{- range $p := list "OBJECT_STORAGE_STA" "OBJECT_STORAGE_CCS" -}}
+{{- if ne (include "br-ccs.envValue" (dict "context" $ctx "key" (printf "%s_DISABLE_SSL" $p) "default" "false")) "false" -}}
+{{- fail (printf "br-ccs: brCcs.configmap.%s_DISABLE_SSL must be \"false\" in multi-tenant mode outside a development ENV_NAME; got ENV_NAME=%q." $p $envRaw) -}}
+{{- end -}}
+{{- end -}}
+{{- $gmt := (.Values.global | default dict).multiTenant | default dict -}}
+{{- $redisTls := $gmt.redisTls | default "true" | toString -}}
+{{- if hasKey $cm "MULTI_TENANT_REDIS_TLS" -}}{{- $redisTls = toString (index $cm "MULTI_TENANT_REDIS_TLS") -}}{{- end -}}
+{{- if ne $redisTls "true" -}}
+{{- fail (printf "br-ccs: MULTI_TENANT_REDIS_TLS must be \"true\" in multi-tenant mode outside a development ENV_NAME (the tenant-event Redis needs TLS); got ENV_NAME=%q." $envRaw) -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* 9b. Streaming has no off switch: single-tenant needs STREAMING_BROKERS
         (config_streaming.go); multi-tenant takes each client's brokers from
-        the Tenant Manager. */ -}}
+        the Tenant Manager. Outside a development-class ENV_NAME the broker leg
+        must be secured (validateBrokerLeg, lib-streaming ValidateSecuredLeg):
+        TLS on, a SASL mechanism and username, no plaintext SASL (the lerian-common
+        streaming blocks refuse a mechanism without its password). */ -}}
 {{- if not $mt -}}
-{{- $brokers := include "br-ccs.envValue" (dict "context" $ctx "key" "STREAMING_BROKERS" "default" (((.Values.global | default dict).streaming | default dict).brokers | default "")) -}}
+{{- $brokers := include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_BROKERS" "field" "brokers") -}}
 {{- if not $brokers -}}
 {{- fail "br-ccs: STREAMING_BROKERS is required in single-tenant mode (brCcs.configmap.STREAMING_BROKERS or global.streaming.brokers): the app has no streaming off switch." -}}
+{{- end -}}
+{{- if not $isDev -}}
+{{- if not (has (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_TLS_ENABLED" "field" "tlsEnabled")) (list "1" "t" "T" "TRUE" "true" "True")) -}}
+{{- fail (printf "br-ccs: STREAMING_TLS_ENABLED must be true outside a development ENV_NAME (brCcs.configmap.STREAMING_TLS_ENABLED or global.streaming.tlsEnabled); got ENV_NAME=%q." $envRaw) -}}
+{{- end -}}
+{{- if has (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_ALLOW_PLAINTEXT" "field" "saslAllowPlaintext")) (list "1" "t" "T" "TRUE" "true" "True") -}}
+{{- fail "br-ccs: STREAMING_SASL_ALLOW_PLAINTEXT must be false outside a development ENV_NAME." -}}
+{{- end -}}
+{{- if not (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_MECHANISM" "field" "saslMechanism")) -}}
+{{- fail "br-ccs: STREAMING_SASL_MECHANISM is required outside a development ENV_NAME (PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512; brCcs.configmap.STREAMING_SASL_MECHANISM or global.streaming.saslMechanism)." -}}
+{{- end -}}
+{{- if not (include "br-ccs.streamingValue" (dict "context" $ctx "key" "STREAMING_SASL_USERNAME" "field" "saslUsername")) -}}
+{{- fail "br-ccs: STREAMING_SASL_USERNAME is required outside a development ENV_NAME (brCcs.configmap.STREAMING_SASL_USERNAME or global.streaming.saslUsername)." -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 

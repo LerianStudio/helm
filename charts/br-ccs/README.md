@@ -36,7 +36,7 @@ The render fails, naming the variable, until every value the app needs at boot i
 | Container port / Service port | `4030` (`SERVER_ADDRESS=:4030`) |
 | Service type | `ClusterIP` |
 | Run mode | Single Deployment, `CCS_RUN_MODE=all` (API + workers) |
-| Health port | `8099`, an internal Service port named `health`, never behind the Ingress |
+| Health port | `8099`, an internal Service port named `health` (ClusterIP only: it is unauthenticated, so a LoadBalancer or NodePort Service omits it), never behind the Ingress |
 | Startup / liveness probe | `GET /health` on the health port |
 | Readiness probe | `GET /readyz` on the health port |
 | Persistence | PostgreSQL (no MongoDB); none in multi-tenant mode |
@@ -58,7 +58,7 @@ One image, two modes, chosen by `brCcs.multiTenant.enabled`.
 | Database | Installation PostgreSQL, opened at boot | None: each client's database comes from the Tenant Manager |
 | Migrations | `brCcs.migrations` Job (hook) | No Job: the Tenant Manager applies each client's migrations |
 | Init container | Waits for PostgreSQL | None |
-| Streaming | `STREAMING_BROKERS` required (global.streaming or `brCcs.configmap`), source `br-ccs`; outside development the app also requires TLS and SASL | Rendered by none: each client brings its own brokers |
+| Streaming | `STREAMING_BROKERS` required (global.streaming or `brCcs.configmap`), source `br-ccs`; outside development the app also requires TLS and SASL, and the render refuses a broker leg without them (`STREAMING_TLS_ENABLED`, `STREAMING_SASL_MECHANISM`, `STREAMING_SASL_USERNAME`, `brCcs.secrets.STREAMING_SASL_PASSWORD`) | Rendered by none: each client brings its own brokers |
 | Client credentials | `REPORTER_*`, `STA_*` and `CRM_*` pairs in `brCcs.secrets` | Read per client from the AWS Secrets Manager (`tenants/<env>/<client>/br-ccs/m2m/<target>/credentials`) |
 
 Multi-tenant mode renders the whole `MULTI_TENANT_*` group and the render
@@ -70,7 +70,7 @@ tenant lookup accepts: `ENVIRONMENT_NAME`, else `ENV_NAME`, must be `development
 It also refuses `PLUGIN_AUTH_ENABLED=false` and fixed `REPORTER_TEMPLATE_ID_*`
 values (use `REPORTER_TEMPLATE_NAME_*`). Disable the bundled PostgreSQL subchart
 in this mode (`postgresql.enabled=false`): the image does not open it.
-The bundled Valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`): the render refuses the bundled Valkey there, so set `valkey.enabled=false` and point `REDIS_HOST` at a Valkey with TLS.
+The bundled Valkey serves no TLS, and the app refuses plaintext Redis in multi-tenant mode outside a development `ENV_NAME` (`development`, `develop`, `dev`, `local`, `test`): the render refuses the bundled Valkey there, so set `valkey.enabled=false` and point `REDIS_HOST` at a Valkey with TLS. Outside development the buckets default to `OBJECT_STORAGE_STA_DISABLE_SSL` and `OBJECT_STORAGE_CCS_DISABLE_SSL` `"false"` and the tenant-event Redis to `MULTI_TENANT_REDIS_TLS` `"true"`; the render refuses the plaintext values, which the app refuses at boot.
 
 AWS credentials for the Secrets Manager come from IRSA on EKS
 (`brCcs.serviceAccount.annotations`), or from the IAM Roles Anywhere sidecar

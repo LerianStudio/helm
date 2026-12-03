@@ -39,9 +39,9 @@ global:
   #    multi-tenant clients bring their own brokers.
   streaming:
     brokers: "CHANGE_ME"   # e.g. kafka:9093
-    # saslMechanism: "SCRAM-SHA-512"
-    # saslUsername: "br-ccs"
-    # tlsEnabled: "true"
+    tlsEnabled: "true"                 # the image requires TLS and SASL outside development
+    saslMechanism: "SCRAM-SHA-512"     # PLAIN | SCRAM-SHA-256 | SCRAM-SHA-512
+    saslUsername: "CHANGE_ME"
 
 brCcs:
   enabled: true
@@ -82,12 +82,13 @@ brCcs:
     REPORTER_CLIENT_SECRET: "CHANGE_ME"
     STA_CLIENT_ID: "CHANGE_ME"
     STA_CLIENT_SECRET: "CHANGE_ME"
+    # -- Streaming SASL password. REQUIRED outside development.
+    STREAMING_SASL_PASSWORD: "CHANGE_ME"
     # -- Only for EXTERNAL infra (subchart disabled / .external=true):
     # POSTGRES_PASSWORD: "CHANGE_ME"
     # REDIS_PASSWORD: "CHANGE_ME"
     # -- Only when the matching feature is enabled:
     # MULTI_TENANT_SERVICE_API_KEY: "CHANGE_ME"   # multiTenant.enabled=true
-    # STREAMING_SASL_PASSWORD: "CHANGE_ME"        # when global.streaming sets a SASL mechanism
     # -- Object storage credentials (per bucket) — only when the endpoint is set:
     # OBJECT_STORAGE_CCS_ACCESS_KEY: "CHANGE_ME"
     # OBJECT_STORAGE_CCS_SECRET_KEY: "CHANGE_ME"

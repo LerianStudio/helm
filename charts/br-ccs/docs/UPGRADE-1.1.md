@@ -26,12 +26,16 @@ Delete these from `brCcs.configmap` (the allow-list rejects them); the image no 
 
 ## Values the image now requires
 
-- `STREAMING_BROKERS` (or `global.streaming.brokers`) in single-tenant mode: the image has no streaming off switch. `brCcs.streaming.enabled` and `brCcs.serviceDiscovery.enabled` are ignored; delete them.
-- In multi-tenant mode (`brCcs.multiTenant.enabled: true`), set `brCcs.configmap.AWS_REGION` and use an external Valkey with TLS outside a development `ENV_NAME`; the bundled Valkey is refused. Use `REPORTER_TEMPLATE_NAME_*`, never `REPORTER_TEMPLATE_ID_*`.
+- `STREAMING_BROKERS` (or `global.streaming.brokers`) in single-tenant mode: the image has no streaming off switch. Outside a development `ENV_NAME` it also requires TLS and SASL on that broker leg: `STREAMING_TLS_ENABLED=true`, `STREAMING_SASL_MECHANISM`, `STREAMING_SASL_USERNAME` and `brCcs.secrets.STREAMING_SASL_PASSWORD`. `brCcs.streaming.enabled` and `brCcs.serviceDiscovery.enabled` are ignored; delete them.
+- In multi-tenant mode (`brCcs.multiTenant.enabled: true`), set `brCcs.configmap.AWS_REGION` and use an external Valkey with TLS outside a development `ENV_NAME`; the bundled Valkey is refused. There the buckets default to `OBJECT_STORAGE_*_DISABLE_SSL=false` and the tenant-event Redis to `MULTI_TENANT_REDIS_TLS=true`; the render refuses the plaintext values. Use `REPORTER_TEMPLATE_NAME_*`, never `REPORTER_TEMPLATE_ID_*`.
 
 ## Preview and upgrade
 
+Without `-f`, `helm upgrade` reuses the values of the old release, so edit them first: export, fix the keys above, pass the file.
+
 ```bash
-helm diff upgrade br-ccs oci://registry-1.docker.io/lerianstudio/br-ccs-helm --version 1.1.0 -n br-ccs
-helm upgrade br-ccs oci://registry-1.docker.io/lerianstudio/br-ccs-helm --version 1.1.0 -n br-ccs
+helm get values br-ccs -n br-ccs -o yaml > values-br-ccs.yaml
+# edit values-br-ccs.yaml
+helm diff upgrade br-ccs oci://registry-1.docker.io/lerianstudio/br-ccs-helm --version 1.1.0 -n br-ccs -f values-br-ccs.yaml
+helm upgrade br-ccs oci://registry-1.docker.io/lerianstudio/br-ccs-helm --version 1.1.0 -n br-ccs -f values-br-ccs.yaml
 ```

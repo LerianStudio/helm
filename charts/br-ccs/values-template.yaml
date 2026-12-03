@@ -81,7 +81,9 @@ brCcs:
     # Streaming (single-tenant): the image has no off switch.
     # STREAMING_BROKERS is REQUIRED (here or in global.streaming.brokers).
     # =================================================================
-    STREAMING_BROKERS: ""  # REQUIRED in single-tenant - e.g. kafka:9093
+    # STREAMING_BROKERS: "kafka:9093"  # an empty value is NOT "unset": it ships as ""
+    # Outside development also set STREAMING_TLS_ENABLED "true", STREAMING_SASL_MECHANISM,
+    # STREAMING_SASL_USERNAME and brCcs.secrets.STREAMING_SASL_PASSWORD.
 
     # =================================================================
     # Circuit breaker. Must stay "true": the Reporter integration refuses to

@@ -71,6 +71,15 @@ tests:
           path: spec.ports
           content: {name: health, port: 8099, targetPort: 8099, protocol: TCP}
 
+  - it: keeps the unauthenticated health port off a LoadBalancer Service
+    template: templates/service.yaml
+    set:
+      brCcs.service.type: LoadBalancer
+    asserts:
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+
   - it: keeps the health port off the Ingress
     template: templates/ingress.yaml
     set:

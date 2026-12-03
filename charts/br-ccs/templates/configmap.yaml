@@ -9,6 +9,9 @@
 {{- $mt := .Values.brCcs.multiTenant | default dict }}
 {{- $extra := .Values.brCcs.extraEnvVars | default dict }}
 {{- $multiTenantEnabled := eq (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "MULTI_TENANT_ENABLED" "params" $mt "field" "enabled" "default" "false")) "true" }}
+{{- /* Outside a development-class ENV_NAME the app refuses plaintext buckets and a
+   plaintext tenant-event Redis in multi-tenant mode: default both to TLS there. */ -}}
+{{- $strictMT := and $multiTenantEnabled (not (has (lower (include "br-ccs.envValue" (dict "context" $ "key" "ENV_NAME" "default" "production"))) (list "development" "develop" "dev" "local" "test"))) }}
 {{- $pg := .Values.postgresql | default dict }}
 {{- $vk := .Values.valkey | default dict }}
 {{- $ds := .Values.brCcs.datastores | default dict }}
@@ -67,7 +70,8 @@ data:
   {{- include "lerian-common.multiTenant.env" (dict
         "context" $ "configmap" $cm "enabled" $multiTenantEnabled
         "emitRedis" true "emitPool" true "emitCache" true "emitAllowInsecure" true
-        "requiredUrl" true "requiredRedisHost" true) | nindent 2 }}
+        "requiredUrl" true "requiredRedisHost" true
+        "redisTlsDefault" (ternary "true" "false" $strictMT)) | nindent 2 }}
 
   # =====================================================================
   # POSTGRESQL (dependency — host/port/user/ssl/name/replicaHost via the
@@ -259,12 +263,12 @@ data:
   OBJECT_STORAGE_STA_REGION: {{ $cm.OBJECT_STORAGE_STA_REGION | default "us-east-1" | quote }}
   OBJECT_STORAGE_STA_BUCKET: {{ $cm.OBJECT_STORAGE_STA_BUCKET | default "sta-files" | quote }}
   OBJECT_STORAGE_STA_USE_PATH_STYLE: {{ $cm.OBJECT_STORAGE_STA_USE_PATH_STYLE | default "true" | quote }}
-  OBJECT_STORAGE_STA_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_STA_DISABLE_SSL | default "true" | quote }}
+  OBJECT_STORAGE_STA_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_STA_DISABLE_SSL | default (ternary "false" "true" $strictMT) | quote }}
   OBJECT_STORAGE_CCS_ENDPOINT: {{ $cm.OBJECT_STORAGE_CCS_ENDPOINT | default "" | quote }}
   OBJECT_STORAGE_CCS_REGION: {{ $cm.OBJECT_STORAGE_CCS_REGION | default "us-east-1" | quote }}
   OBJECT_STORAGE_CCS_BUCKET: {{ $cm.OBJECT_STORAGE_CCS_BUCKET | default "lerian-ccs" | quote }}
   OBJECT_STORAGE_CCS_USE_PATH_STYLE: {{ $cm.OBJECT_STORAGE_CCS_USE_PATH_STYLE | default "true" | quote }}
-  OBJECT_STORAGE_CCS_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_CCS_DISABLE_SSL | default "true" | quote }}
+  OBJECT_STORAGE_CCS_DISABLE_SSL: {{ $cm.OBJECT_STORAGE_CCS_DISABLE_SSL | default (ternary "false" "true" $strictMT) | quote }}
   CCS_OUTBOUND_RETENTION_DAYS: {{ $cm.CCS_OUTBOUND_RETENTION_DAYS | default "30" | quote }}
   CCS_ACCS009_RETENTION_DAYS: {{ $cm.CCS_ACCS009_RETENTION_DAYS | default "30" | quote }}
 

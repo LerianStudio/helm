@@ -276,3 +276,47 @@ tests:
       - equal:
           path: data.ALLOW_INSECURE_REDIS
           value: "false"
+
+  - it: defaults the buckets and the tenant-event Redis to TLS outside development
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.OBJECT_STORAGE_STA_DISABLE_SSL
+          value: "false"
+      - equal:
+          path: data.OBJECT_STORAGE_CCS_DISABLE_SSL
+          value: "false"
+      - equal:
+          path: data.MULTI_TENANT_REDIS_TLS
+          value: "true"
+
+  - it: refuses a plaintext bucket in multi-tenant mode outside development
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.OBJECT_STORAGE_CCS_DISABLE_SSL: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "OBJECT_STORAGE_CCS_DISABLE_SSL must be \"false\""
+
+  - it: refuses a plaintext tenant-event Redis in multi-tenant mode outside development
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.MULTI_TENANT_REDIS_TLS: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_REDIS_TLS must be \"true\""
+
+  - it: keeps the plaintext defaults in a development ENV_NAME
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.ENV_NAME: development
+      valkey.enabled: true
+      valkey.external: false
+      brCcs.configmap.REDIS_HOST: ""
+    asserts:
+      - equal:
+          path: data.OBJECT_STORAGE_CCS_DISABLE_SSL
+          value: "true"
+      - equal:
+          path: data.MULTI_TENANT_REDIS_TLS
+          value: "false"

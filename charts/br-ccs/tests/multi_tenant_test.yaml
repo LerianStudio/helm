@@ -322,6 +322,15 @@ tests:
       - failedTemplate:
           errorPattern: "MULTI_TENANT_REDIS_TLS must be \"true\""
 
+  - it: refuses extraEnvVars MULTI_TENANT_REDIS_TLS false over a configmap true
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.MULTI_TENANT_REDIS_TLS: "true"
+      brCcs.extraEnvVars.MULTI_TENANT_REDIS_TLS: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_REDIS_TLS must be \"true\""
+
   - it: keeps the plaintext defaults in a development ENV_NAME
     template: templates/configmap.yaml
     set:

@@ -234,8 +234,8 @@ common:
   # POSTGRES_PASSWORD, POSTGRES_REPLICA_PASSWORD, REDIS_PASSWORD, MASTER_KEYS,
   # LICENSE_KEY, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, IDP_M2M_CLIENT_SECRET,
   # STREAMING_SASL_PASSWORD, STREAMING_TLS_CA_CERT, MULTI_TENANT_SERVICE_API_KEY,
-  # MULTI_TENANT_REDIS_PASSWORD. Any other key is emitted verbatim, except the keys
-  # the image no longer reads (br-sta.removedKeys; NOTES lists any still set).
+  # MULTI_TENANT_REDIS_PASSWORD. A key the image does not read is not modeled: any other
+  # key is emitted verbatim, and a retired key left here is inert.
   secrets: {}
   # -- Per-key references to Secrets the chart does not manage (e.g. a Vault/ESO
   # synced Secret): {ENV_KEY: {name, key[, optional]}} renders an explicit

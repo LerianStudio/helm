@@ -1,5 +1,14 @@
 # Br-sta Changelog
 
+## [1.1.1](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.1.1)
+
+🛠️ Fixes:
+- Boolean settings that come from the shared common configuration are now read using br-sta's own set of values that count as true, so these settings are interpreted consistently with br-sta's other boolean settings. (#3397, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.1.0...br-sta-v1.1.1)
+
+---
+
 ## [1.1.0](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.1.0)
 
 ✨ Features:

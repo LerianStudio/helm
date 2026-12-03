@@ -1,5 +1,14 @@
 # Br-sta Changelog
 
+## [1.0.12](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.0.12)
+
+🛠️ Fixes:
+- Settings that the settings app `1.2.0` no longer reads have been dropped from br-sta. (#3012, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.0.11...br-sta-v1.0.12)
+
+---
+
 ## [1.0.11](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.0.11)
 
 Features:

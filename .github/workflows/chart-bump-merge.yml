@@ -26,6 +26,7 @@ on:
       - Chart Image Refs
       - Markdown Liquid Guard
       - Sanitizacao de dado regulado
+      - PR Validation
     types: [completed]
   check_run:
     types: [completed]
@@ -44,13 +45,14 @@ jobs:
     # check runs are left out: workflow_run already reports them, and this workflow's own
     # completion would otherwise trigger it again.
     if: >-
-      vars.AUTOMERGE_ENABLED == 'true'
+      (vars.AUTOMERGE_ENABLED == 'true' || vars.DOCS_AUTOMERGE_ENABLED == 'true')
       && ((github.event_name == 'workflow_run'
            && github.event.workflow_run.event == 'pull_request'
            && startsWith(github.event.workflow_run.head_branch, 'update/'))
           || (github.event_name == 'check_run'
               && github.event.check_run.app.slug != 'github-actions'
-              && startsWith(github.event.check_run.check_suite.head_branch, 'update/')))
+              && (startsWith(github.event.check_run.check_suite.head_branch, 'update/')
+                  || startsWith(github.event.check_run.check_suite.head_branch, 'release/upgrade-doc-'))))
     permissions:
       contents: read
       checks: read
@@ -61,16 +63,23 @@ jobs:
       mode: merge
       head_sha: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
       automerge_enabled: ${{ vars.AUTOMERGE_ENABLED == 'true' }}
+      # Doc PRs run none of the chart CI: their merge runs come from Socket's check_run,
+      # and they have their own checks.
+      docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
+      docs_required_checks: |-
+        Socket Security: Pull Request Alerts
+      # Label bot PR (pr-validation.yml) completes on its own schedule; a PR Validation
+      # completion starts no merge run on an upgrade-doc branch, so it is not waited on.
+      docs_non_blocking_pending: '["Socket Security: Project Report","Label bot PR"]'
       bot_login: lerian-studio-midaz-push-bot[bot]
       ci_committer: lerian-studio
+      # A called workflow's check is named "<caller job> / <job>"; required_checks
+      # matches names exactly, so every check from a shared workflow carries its prefix.
       required_checks: |-
-        Install + upgrade (kind)
-        Validate Helm chart standard
-        Chart Image Refs
+        install-test / Install + upgrade (kind)
+        standard / Validate Helm chart standard
+        image-refs / Chart Image Refs
         Markdown Liquid Guard
-      # pull_request_target checks (Lint PR, PR Labeling): no event of theirs reaches this
-      # workflow, so pending is not waited on. A failure still blocks.
-      non_blocking_pending: '["Validate PR title","triage"]'
       merge_method: merge
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
     secrets:
@@ -90,13 +99,14 @@ jobs:
     uses: LerianStudio/shared-workflows-public/.github/workflows/chart-bump-merge.yml@tier-1
     with:
       mode: sweep
+      docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
       bot_login: lerian-studio-midaz-push-bot[bot]
       ci_committer: lerian-studio
       # Required input; the sweep does not read it.
       required_checks: |-
-        Install + upgrade (kind)
-        Validate Helm chart standard
-        Chart Image Refs
+        install-test / Install + upgrade (kind)
+        standard / Validate Helm chart standard
+        image-refs / Chart Image Refs
         Markdown Liquid Guard
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
     secrets:

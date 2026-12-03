@@ -1,0 +1,368 @@
+# Port of TestCourierDefaultRender (validate-helm-charts/br_jd_courier_test.go).
+# The default render: four role Deployments and the migration Job off one image,
+# three Services (the spb-consumer exposes none), one ConfigMap that turns
+# authentication on, and no Secret, Ingress or ServiceAccount.
+#
+# A documentSelector that matches nothing passes vacuously, so every "each
+# Deployment" test below is paired with a per-template test that the Deployment
+# exists.
+suite: br-jd-courier default render
+release:
+  name: t
+values:
+  - values/ci.yaml
+tests:
+  # --- What renders, and what does not ------------------------------------
+  - it: renders no Secret
+    documentSelector:
+      path: kind
+      value: Secret
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no Ingress
+    documentSelector:
+      path: kind
+      value: Ingress
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no ServiceAccount
+    documentSelector:
+      path: kind
+      value: ServiceAccount
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the admin, pix-ingress and spb-sender Services
+    asserts:
+      - template: templates/admin/service.yaml
+        hasDocuments:
+          count: 1
+      - template: templates/admin/service.yaml
+        isKind:
+          of: Service
+      - template: templates/admin/service.yaml
+        equal:
+          path: metadata.name
+          value: t-br-jd-courier-admin
+      - template: templates/pix-ingress/service.yaml
+        hasDocuments:
+          count: 1
+      - template: templates/pix-ingress/service.yaml
+        isKind:
+          of: Service
+      - template: templates/pix-ingress/service.yaml
+        equal:
+          path: metadata.name
+          value: t-br-jd-courier-pix-ingress
+      - template: templates/spb-sender/service.yaml
+        hasDocuments:
+          count: 1
+      - template: templates/spb-sender/service.yaml
+        isKind:
+          of: Service
+      - template: templates/spb-sender/service.yaml
+        equal:
+          path: metadata.name
+          value: t-br-jd-courier-spb-sender
+
+  - it: renders only those three Services (the spb-consumer exposes none)
+    documentSelector:
+      path: kind
+      value: Service
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^t-br-jd-courier-(admin|pix-ingress|spb-sender)$
+
+  # --- The one ConfigMap ----------------------------------------------------
+  - it: renders exactly one ConfigMap
+    documentSelector:
+      path: kind
+      value: ConfigMap
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: t-br-jd-courier
+      - template: templates/common/configmap.yaml
+        hasDocuments:
+          count: 1
+
+  - it: turns authentication on and carries no OTLP endpoint in the ConfigMap
+    template: templates/common/configmap.yaml
+    asserts:
+      - equal:
+          path: data.PLUGIN_AUTH_ENABLED
+          value: "true"
+      - notExists:
+          path: data.OTEL_EXPORTER_OTLP_ENDPOINT
+
+  # A cluster install is never local, and telemetry names the environment the service runs as.
+  - it: defaults DEPLOYMENT_MODE to byoc and the OTEL environment to ENVIRONMENT_NAME
+    template: templates/common/configmap.yaml
+    asserts:
+      - equal:
+          path: data.DEPLOYMENT_MODE
+          value: byoc
+      - equal:
+          path: data.ENVIRONMENT_NAME
+          value: ci
+      - equal:
+          path: data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT
+          value: ci
+
+  - it: moves the OTEL environment with ENVIRONMENT_NAME
+    template: templates/common/configmap.yaml
+    set:
+      config.ENVIRONMENT_NAME: production
+    asserts:
+      - equal:
+          path: data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT
+          value: production
+
+  # --- Four role Deployments and the migration Job ------------------------
+  - it: renders one Deployment per role, named after the role it carries
+    asserts:
+      - template: templates/admin/deployment.yaml
+        hasDocuments:
+          count: 1
+      - template: templates/admin/deployment.yaml
+        isKind:
+          of: Deployment
+      - template: templates/admin/deployment.yaml
+        equal:
+          path: metadata.name
+          value: t-br-jd-courier-admin
+      - template: templates/admin/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COURIER_ROLES
+            value: admin
+      - template: templates/pix-ingress/deployment.yaml
+        hasDocuments:
+          count: 1
+      - template: templates/pix-ingress/deployment.yaml
+        isKind:
+          of: Deployment
+      - template: templates/pix-ingress/deployment.yaml
+        equal:
+          path: metadata.name
+          value: t-br-jd-courier-pix-ingress
+      - template: templates/pix-ingress/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COURIER_ROLES
+            value: pix-ingress
+      - template: templates/spb-consumer/deployment.yaml
+        hasDocuments:
+          count: 1
+      - template: templates/spb-consumer/deployment.yaml
+        isKind:
+          of: Deployment
+      - template: templates/spb-consumer/deployment.yaml
+        equal:
+          path: metadata.name
+          value: t-br-jd-courier-spb-consumer
+      - template: templates/spb-consumer/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COURIER_ROLES
+            value: spb-consumer
+      - template: templates/spb-sender/deployment.yaml
+        hasDocuments:
+          count: 1
+      - template: templates/spb-sender/deployment.yaml
+        isKind:
+          of: Deployment
+      - template: templates/spb-sender/deployment.yaml
+        equal:
+          path: metadata.name
+          value: t-br-jd-courier-spb-sender
+      - template: templates/spb-sender/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COURIER_ROLES
+            value: spb-sender
+
+  - it: renders no Deployment beyond the four roles
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^t-br-jd-courier-(admin|pix-ingress|spb-consumer|spb-sender)$
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+
+  - it: renders the migration Job as the fifth pod template
+    template: templates/common/migrations-job.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Job
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+
+  # No literal tag: the release dispatch rewrites jd-courier.image.tag on every
+  # bump. Pinning both image keys to a sentinel proves every role and the Job read
+  # the same keys, so they run one image.
+  - it: runs every role and the migration Job off one image
+    set:
+      jd-courier.image.repository: example.test/courier
+      jd-courier.image.tag: one-image
+    asserts:
+      - template: templates/admin/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: example.test/courier:one-image
+      - template: templates/pix-ingress/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: example.test/courier:one-image
+      - template: templates/spb-consumer/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: example.test/courier:one-image
+      - template: templates/spb-sender/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: example.test/courier:one-image
+      - template: templates/common/migrations-job.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: example.test/courier:one-image
+
+  - it: pins every role pod to numeric non-root user 65532
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+
+  - it: pins the migration Job pod to numeric non-root user 65532
+    template: templates/common/migrations-job.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+
+  # --- Rollout strategy -------------------------------------------------------
+  # A rolling update runs two single writers during every rollout.
+  - it: runs the spb-consumer as one replica with the Recreate strategy
+    template: templates/spb-consumer/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+
+  - it: rolls the other roles with RollingUpdate
+    asserts:
+      - template: templates/admin/deployment.yaml
+        equal:
+          path: spec.strategy.type
+          value: RollingUpdate
+      - template: templates/pix-ingress/deployment.yaml
+        equal:
+          path: spec.strategy.type
+          value: RollingUpdate
+      - template: templates/spb-sender/deployment.yaml
+        equal:
+          path: spec.strategy.type
+          value: RollingUpdate
+
+  # --- What every role's pod carries -----------------------------------------
+  - it: runs every role as the namespace default ServiceAccount with no API token
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: default
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  # contains is an exact match on the entry, so it also refuses `optional`.
+  - it: takes LICENSE_KEY from a required secretKeyRef on the release Secret
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LICENSE_KEY
+            valueFrom:
+              secretKeyRef:
+                name: t-br-jd-courier
+                key: LICENSE_KEY
+
+  # $(NODE_IP) expands only in an env value defined below NODE_IP. The Go test
+  # pinned NODE_IP before OTEL_EXPORTER_OTLP_ENDPOINT; helm-unittest has no
+  # relative-order assertion, so this pins their positions (env[3], env[4]).
+  - it: sends OTLP to the node's collector, NODE_IP defined first, exempted from the production gate
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[3]
+          value:
+            name: NODE_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
+      - equal:
+          path: spec.template.spec.containers[0].env[4]
+          value:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: $(NODE_IP):4317
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOW_INSECURE_OTEL
+            value: node-local collector on the pod's own node

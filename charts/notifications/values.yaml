@@ -208,8 +208,6 @@ config:
   SWAGGER_TITLE: "Notifications"
   SWAGGER_VERSION: "1.0.0"
   SWAGGER_BASE_PATH: "/"
-  SWAGGER_LEFT_DELIM: "{{"
-  SWAGGER_RIGHT_DELIM: "}}"
 
   # ---- OpenTelemetry ----
   ENABLE_TELEMETRY: "false"

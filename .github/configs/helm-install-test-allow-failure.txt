@@ -10,6 +10,8 @@
 # permanent exemption.
 #
 # Format: <chart> [class]   # reason
+#         <chart>.<mode> [class]   # reason   (one mode variant; see helm-install-values/README.md)
+#   A line without a mode covers the chart's default install only, never its variants.
 #   class `any` (default when omitted): every failure is absorbed — for a chart with
 #   a real, triaged defect.
 #   class `readiness`: only the install script's exit 2 is absorbed — every manifest

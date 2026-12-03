@@ -374,5 +374,5 @@ indistinguishable from an idle one.
 ```bash
 helm lint charts/br-jd-courier
 helm template t charts/br-jd-courier -f .github/configs/helm-render-values/br-jd-courier.yaml
-cd .github/scripts && go test ./validate-helm-charts -run Courier   # the render contract above
+helm unittest charts/br-jd-courier                                   # the render contract above
 ```

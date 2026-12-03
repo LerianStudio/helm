@@ -9,14 +9,14 @@ Chart 1.1.0 moves to app `1.5.0`, which serves both tenancy modes. Review your v
 |---|---|
 | `rabbitmq` (the whole block) | Delete. The schema refuses it; the app has no RabbitMQ. |
 | `manager.livenessProbe`, `manager.readinessProbe`, `worker.livenessProbe`, `worker.readinessProbe` (and `startupProbe`) | Delete. The health preset owns the probes; the render fails if one is set. |
-| `manager.terminationGracePeriodSeconds`, `worker.terminationGracePeriodSeconds` | Delete. Tune `manager.health.drainSeconds` / `shutdownSeconds` instead. |
-| `manager.image.tag`, `worker.image.tag`, `migrations.image.tag` below `1.5.0-rc.6` (the old default pinned `1.4.2`) | Delete the pin, or raise it to `1.5.0` or later. The render fails on an older tag. |
+| `manager.terminationGracePeriodSeconds`, `worker.terminationGracePeriodSeconds` | Delete. Tune `manager.health.drainSeconds` / `shutdownSeconds` (manager) and `worker.health.shutdownSeconds` (worker) instead. |
+| `manager.image.tag`, `worker.image.tag`, `migrations.image.tag` below `1.5.0-rc.6` (the old default pinned `1.4.2`) | Delete the pin, or raise it to `1.5.0` or later. The render fails on an older tag, and on a `migrations.image.tag` below the manager's. |
 
 ## Settings now ignored without a warning
 
 The chart no longer reads these; delete them, they have no effect:
 
-- `global.datastores.redis.tls` and `.caCert` (`REDIS_TLS`, `REDIS_CA_CERT`): the app dials TLS unless `ALLOW_INSECURE_REDIS` is true. A Valkey CA goes in `common.redis.caSecret`.
+- `global.datastores.redis.tls` and `.caCert` (`REDIS_TLS`, `REDIS_CA_CERT`): the app dials TLS unless `ALLOW_INSECURE_REDIS` is true (a `tls` set to false is refused while `ALLOW_INSECURE_REDIS` is false). A Valkey CA goes in `common.redis.caSecret`.
 - `global.datastores.broker.*` and `common.datastores.broker.*` (RabbitMQ host, port, scheme, user).
 - `common.rateLimit.*`.
 - `common.app.deploymentMode` (`DEPLOYMENT_MODE`).

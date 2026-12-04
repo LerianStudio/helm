@@ -163,7 +163,7 @@ system-facts:
   otel: {enabled: true}              # also gates the OTLP podEnv (local-collector sidecar via HOST_IP); global.observability.enabled independently controls ENABLE_TELEMETRY/endpoint
 ```
 
-`aws.rolesAnywhere` adds the IAM Roles Anywhere sidecar and the IMDS env for workloads outside EKS.
+`aws.rolesAnywhere` adds the IAM Roles Anywhere sidecar and the IMDS env for workloads outside EKS, to the API only. The worker has its own block, `worker.aws.rolesAnywhere` (see [AWS credentials for the worker](#aws-credentials-for-the-worker-iam-roles-anywhere)).
 
 ## Schema migrations
 
@@ -234,7 +234,8 @@ The consumer switch (`STREAMING_CONSUMER_ENABLED=true`) is always rendered. The 
 - `worker.health.shutdownSeconds` is below 50 (grace = shutdown + 10 must cover the 30 s consumer close plus the 30 s `SHUTDOWN_TIMEOUT`);
 - `WORKER_PRODUCTS` (from `worker.products`, `worker.configmap` or `worker.extraEnvVars`) has an empty entry, a duplicate, an unknown product, or `plugin-br-pix-jd` without `midaz` (its manifest mirrors `lerian.midaz.transaction_id`);
 - `SYSTEM_FACTS_URL` or `SYSTEM_FACTS_AUTH_URL` is plain `http://` while `SYSTEM_FACTS_ALLOW_INSECURE_HTTP` is not `true`. There is no loopback exception: a pod never reaches the API on its own loopback;
-- `SYSTEM_FACTS_ALLOW_INSECURE_HTTP` (through `worker.configmap` or `worker.extraEnvVars`) is not a Go boolean (`true`/`false`, `1`/`0`, `t`/`f`, `T`/`F`, `TRUE`/`FALSE`, `True`/`False`): the binary refuses it at boot.
+- `SYSTEM_FACTS_ALLOW_INSECURE_HTTP` (through `worker.configmap` or `worker.extraEnvVars`) is not a Go boolean (`true`/`false`, `1`/`0`, `t`/`f`, `T`/`F`, `TRUE`/`FALSE`, `True`/`False`): the binary refuses it at boot;
+- `worker.aws.rolesAnywhere.enabled` is `true` without `trustAnchorArn`, `profileArn` or `roleArn`.
 
 The image tag tracks `appVersion` when `worker.image.tag` is empty; the app release writes `.worker.image.tag`. The chart refuses a tag below `1.2.0-beta.4`, the first image that serves the health port.
 
@@ -245,6 +246,24 @@ The image tag tracks `appVersion` when `worker.image.tag` is empty; the app rele
 `worker.systemFacts.allowInsecureHttp` is for cluster-local URLs inside a namespace whose pod-to-pod traffic is already encrypted (for example `istio.io/dataplane-mode: ambient`) only. The worker logs it as a WARN at every boot, production included.
 
 Both values need a worker image that carries the matching binary change. An older image ignores the unknown variables: it still refuses to boot on a plain `http://` URL and still consumes every product.
+
+### AWS credentials for the worker (IAM Roles Anywhere)
+
+In multi-tenant mode the worker reads each tenant's M2M credential from AWS Secrets Manager. Outside EKS it reaches AWS through IAM Roles Anywhere: `worker.aws.rolesAnywhere.enabled=true` adds the `aws-signing-helper` sidecar to the worker pod, points the worker at it (`AWS_EC2_METADATA_SERVICE_ENDPOINT`, `AWS_EC2_METADATA_SERVICE_ENDPOINT_MODE`), mounts the client certificate from `worker.aws.rolesAnywhere.certificateSecretName` (default `system-facts-worker-iam-tls`) and sets the pod `fsGroup` to `65532` in place of `worker.podSecurityContext`.
+
+```yaml
+worker:
+  aws:
+    rolesAnywhere:
+      enabled: true
+      trustAnchorArn: "arn:aws:rolesanywhere:<region>:<account>:trust-anchor/<id>"
+      profileArn: "arn:aws:rolesanywhere:<region>:<account>:profile/<id>"
+      roleArn: "arn:aws:iam::<account>:role/<worker-role>"
+```
+
+- This block is the worker's own, separate from the API's top-level `aws.rolesAnywhere`: the worker assumes its own role with its own certificate, the API gets no Secrets Manager grant, and enabling one never adds a sidecar to the other.
+- The certificate Secret is provisioned outside the chart (cert-manager `Certificate` issued by the cluster's Roles Anywhere issuer). Its CN must be the one the worker role trusts (`internal-facts-worker`).
+- The chart also renders `AWS_REGION` (= `worker.aws.rolesAnywhere.region`, default `us-east-2`) into the worker ConfigMap, because the AWS SDK does not take the region from the sidecar. `worker.configmap.AWS_REGION` or an `AWS_REGION` entry in `worker.extraEnvVars` wins over it.
 
 ## Permission declaration (RI)
 

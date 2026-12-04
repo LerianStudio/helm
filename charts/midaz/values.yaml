@@ -358,7 +358,8 @@ ledger:
       ttlSecondsAfterFinished: 259200
     convert:
       # -- Render a suspended CronJob that runs one `partition convert` step per Job
-      # (ledger tags >= 4.7.0-beta.77); turn it on only while a conversion is open
+      # (ledger tags >= 4.7.0-beta.77 except 4.7.0-rc.1, which has no convert command);
+      # turn it on only while a conversion is open
       enabled: false
       # -- Step each Job runs: check, prepare, swap, abort or status
       step: check

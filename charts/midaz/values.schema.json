@@ -396,7 +396,7 @@
                 "enabled": {
                   "type": "boolean",
                   "default": false,
-                  "description": "Render the suspended partition convert CronJob"
+                  "description": "Render the suspended partition convert CronJob (ledger tags >= 4.7.0-beta.77 except 4.7.0-rc.1, which has no convert command)"
                 },
                 "step": {
                   "type": "string",

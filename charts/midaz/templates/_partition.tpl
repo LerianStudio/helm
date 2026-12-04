@@ -16,11 +16,12 @@ true
 {{- end -}}
 {{- end -}}
 
-{{/* The convert verb ships from 4.7.0-beta.77, the first ledger tag with every `/partition convert` step. */}}
+{{/* The convert verb ships from 4.7.0-beta.77, the first ledger tag with every `/partition convert` step;
+     4.7.0-rc.1 sorts after it but was cut before the verb and has none. */}}
 {{- define "midaz.partitionConvertSupported" -}}
 {{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
 {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
-{{- if semverCompare ">=4.7.0-beta.77" $tag -}}true{{- end -}}
+{{- if semverCompare ">=4.7.0-beta.77, != 4.7.0-rc.1" $tag -}}true{{- end -}}
 {{- end -}}
 {{- end -}}
 

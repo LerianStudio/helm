@@ -446,6 +446,38 @@ tests:
       - hasDocuments:
           count: 1
         template: templates/ledger/partition-convert-cronjob.yaml
+  - it: renders no convert CronJob on 4.7.0-rc.1, cut before the command
+    set:
+      ledger.image.tag: 4.7.0-rc.1
+      ledger.partition.convert.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/ledger/partition-convert-cronjob.yaml
+  - it: renders no convert CronJob on v4.7.0-rc.1
+    set:
+      ledger.image.tag: v4.7.0-rc.1
+      ledger.partition.convert.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/ledger/partition-convert-cronjob.yaml
+  - it: renders the convert CronJob on 4.7.0-rc.2
+    set:
+      ledger.image.tag: 4.7.0-rc.2
+      ledger.partition.convert.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/ledger/partition-convert-cronjob.yaml
+  - it: renders the convert CronJob on 4.7.0
+    set:
+      ledger.image.tag: 4.7.0
+      ledger.partition.convert.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/ledger/partition-convert-cronjob.yaml
   - it: renders a suspended convert CronJob with no deadline
     set:
       ledger.image.tag: 4.8.0

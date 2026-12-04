@@ -1,5 +1,14 @@
 # Br-sisbajud Changelog
 
+## [1.8.0](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.8.0)
+
+✨ Features:
+- br-sisbajud can now mount a credential sidecar for IAM Roles Anywhere. (#3407, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.7.1...br-sisbajud-v1.8.0)
+
+---
+
 ## [1.7.1](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.7.1)
 
 🛠️ Fixes:

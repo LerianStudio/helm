@@ -585,3 +585,160 @@ tests:
             name: license-file
             mountPath: /etc/lerian/license
             readOnly: true
+
+  # IAM Roles Anywhere: the worker's own block (worker.aws), never the API's aws.
+  - it: renders no Roles Anywhere sidecar, IMDS env, cert volume or AWS_REGION by default
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+        template: templates/worker-deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AWS_EC2_METADATA_SERVICE_ENDPOINT, value: "http://127.0.0.1:9911"}
+        template: templates/worker-deployment.yaml
+      - notExists:
+          path: spec.template.spec.volumes
+        template: templates/worker-deployment.yaml
+      - notExists:
+          path: spec.template.spec.securityContext
+        template: templates/worker-deployment.yaml
+      - notExists:
+          path: data.AWS_REGION
+        template: templates/worker-configmap.yaml
+
+  - it: keeps the worker podSecurityContext when Roles Anywhere is off
+    template: templates/worker-deployment.yaml
+    set:
+      worker.podSecurityContext.runAsNonRoot: true
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: {runAsNonRoot: true}
+
+  - it: adds the sidecar, IMDS env, cert volume, fsGroup and AWS_REGION with Roles Anywhere on
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: stg
+      worker.aws.rolesAnywhere.enabled: true
+      worker.aws.rolesAnywhere.trustAnchorArn: arn:aws:rolesanywhere:us-east-2:111111111111:trust-anchor/ta
+      worker.aws.rolesAnywhere.profileArn: arn:aws:rolesanywhere:us-east-2:111111111111:profile/p
+      worker.aws.rolesAnywhere.roleArn: arn:aws:iam::111111111111:role/internal-facts-worker
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 2
+        template: templates/worker-deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: aws-signing-helper
+        template: templates/worker-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: arn:aws:iam::111111111111:role/internal-facts-worker
+        template: templates/worker-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AWS_EC2_METADATA_SERVICE_ENDPOINT, value: "http://127.0.0.1:9911"}
+        template: templates/worker-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AWS_EC2_METADATA_SERVICE_ENDPOINT_MODE, value: IPv4}
+        template: templates/worker-deployment.yaml
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: iam-certs
+              secret:
+                secretName: system-facts-worker-iam-tls
+                defaultMode: 0440
+                items:
+                  - {key: tls.crt, path: tls.crt}
+                  - {key: tls.key, path: tls.key}
+        template: templates/worker-deployment.yaml
+      - equal:
+          path: spec.template.spec.securityContext
+          value: {fsGroup: 65532}
+        template: templates/worker-deployment.yaml
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+        template: templates/worker-deployment.yaml
+      - equal:
+          path: data.AWS_REGION
+          value: us-east-2
+        template: templates/worker-configmap.yaml
+
+  - it: mounts both the IAM cert and the licence file with Roles Anywhere on
+    template: templates/worker-deployment.yaml
+    set:
+      worker.licenseFile.existingSecret: sf-license
+      worker.aws.rolesAnywhere.enabled: true
+      worker.aws.rolesAnywhere.trustAnchorArn: arn:ta
+      worker.aws.rolesAnywhere.profileArn: arn:p
+      worker.aws.rolesAnywhere.roleArn: arn:r
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 2
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: iam-certs
+      - equal:
+          path: spec.template.spec.volumes[1].secret.secretName
+          value: sf-license
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: license-file
+            mountPath: /etc/lerian/license
+            readOnly: true
+
+  - it: lets worker.configmap AWS_REGION win over the Roles Anywhere region
+    template: templates/worker-configmap.yaml
+    set:
+      worker.configmap.AWS_REGION: sa-east-1
+      worker.aws.rolesAnywhere.enabled: true
+      worker.aws.rolesAnywhere.trustAnchorArn: arn:ta
+      worker.aws.rolesAnywhere.profileArn: arn:p
+      worker.aws.rolesAnywhere.roleArn: arn:r
+      worker.aws.rolesAnywhere.region: us-west-2
+    asserts:
+      - equal:
+          path: data.AWS_REGION
+          value: sa-east-1
+
+  - it: lets a worker.extraEnvVars AWS_REGION win over the Roles Anywhere region
+    template: templates/worker-configmap.yaml
+    set:
+      worker.extraEnvVars:
+        - {name: AWS_REGION, value: eu-west-1}
+      worker.aws.rolesAnywhere.enabled: true
+      worker.aws.rolesAnywhere.trustAnchorArn: arn:ta
+      worker.aws.rolesAnywhere.profileArn: arn:p
+      worker.aws.rolesAnywhere.roleArn: arn:r
+    asserts:
+      - equal:
+          path: data.AWS_REGION
+          value: eu-west-1
+
+  - it: refuses Roles Anywhere without the role ARN
+    template: templates/worker-deployment.yaml
+    set:
+      worker.aws.rolesAnywhere.enabled: true
+      worker.aws.rolesAnywhere.trustAnchorArn: arn:ta
+      worker.aws.rolesAnywhere.profileArn: arn:p
+    asserts:
+      - failedTemplate:
+          errorPattern: "worker.aws.rolesAnywhere.enabled=true needs worker.aws.rolesAnywhere.roleArn"
+
+  - it: refuses Roles Anywhere with a blank trust anchor ARN
+    template: templates/worker-deployment.yaml
+    set:
+      worker.aws.rolesAnywhere.enabled: true
+      worker.aws.rolesAnywhere.trustAnchorArn: "  "
+      worker.aws.rolesAnywhere.profileArn: arn:p
+      worker.aws.rolesAnywhere.roleArn: arn:r
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs worker.aws.rolesAnywhere.trustAnchorArn"

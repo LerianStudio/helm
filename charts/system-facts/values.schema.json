@@ -90,6 +90,51 @@
               "type": "boolean"
             }
           }
+        },
+        "aws": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "rolesAnywhere": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "trustAnchorArn": {
+                  "type": "string"
+                },
+                "profileArn": {
+                  "type": "string"
+                },
+                "roleArn": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": "string"
+                },
+                "sessionDuration": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "certificateSecretName": {
+                  "type": "string"
+                },
+                "sidecar": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "port": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

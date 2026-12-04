@@ -20,12 +20,10 @@ on:
         required: false
         type: string
         default: ''
-      dry_run:
-        description: Run every gate and semantic-release without tagging or pushing (ignored with release_run_id)
-        type: boolean
-        default: true
+      # A dispatch without release_run_id is always a dry run: a real release only
+      # ever comes from a push.
       charts:
-        description: Comma-separated chart directories to dry-run, e.g. midaz (needs dry_run; empty takes the last commit's charts)
+        description: Comma-separated chart directories to dry-run, e.g. midaz (empty takes the last commit's charts)
         type: string
         default: ''
   push:
@@ -69,7 +67,7 @@ jobs:
       releaserc_source: committed
       enable_image_refs: true
       enable_prerelease_refusal: true
-      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' }}
       charts: ${{ github.event_name == 'workflow_dispatch' && inputs.charts || '' }}
     secrets:
       APP_ID: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_APP_ID }}

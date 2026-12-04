@@ -289,8 +289,7 @@ brSisbajud:
   # "node-local collector on the pod's own node". "" or "false" refuses (the app then
   # will not boot on the node-local hop in production); null is unset. See the README.
   # -- lib-commons security toggles: allowInsecureTls (defaults to "true" only when
-  # a bundled subchart is enabled), allowCorsWildcard, allowInsecureOtel,
-  # allowWebhookPrivateNetwork.
+  # a bundled subchart is enabled), allowCorsWildcard, allowInsecureOtel.
   security: {}
   # -- Postgres pool tuning: maxOpenConns, maxIdleConns, connMaxLifetimeMins,
   # connMaxIdleTimeMins, connectTimeoutSec. Connection identity lives in datastores.

@@ -192,9 +192,6 @@ spec:
             {{- if and $telemetry (not $explicitEndpoint) }}
             {{- include "lerian-common.otel.podEnv" (dict "context" $ "configmap" $otelCm "port" 4317 "allowInsecure" (not $legacyAllow)) | nindent 12 }}
             {{- end }}
-            {{- with (include "br-sisbajud.corsExtraEnv" . | trim) }}
-            {{- . | nindent 12 }}
-            {{- end }}
             {{- with (include "br-sisbajud.podEnvList" . | fromYamlArray) }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

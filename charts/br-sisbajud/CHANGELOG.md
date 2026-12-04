@@ -1,5 +1,14 @@
 # Br-sisbajud Changelog
 
+## [1.7.1](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.7.1)
+
+🛠️ Fixes:
+- Configuration values that the image already refuses at boot are now also refused at render time. Invalid settings are caught before deployment instead of when the image starts. (#3402, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.7.0...br-sisbajud-v1.7.1)
+
+---
+
 ## [1.7.0](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.7.0)
 
 ✨ Features:

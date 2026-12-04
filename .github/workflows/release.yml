@@ -177,7 +177,13 @@ jobs:
             # longer parses) fails the job.
             rc=0
             "${RUNNER_TEMP}/update-chart-version-readme" --chart "${name}" --version "${version}" || rc=$?
-            git checkout -q HEAD -- "charts/${name}"
+            # Back to the branch tip exactly: drop what the tag added or the tip
+            # deleted, and the whole directory if the tip no longer has the chart.
+            git rm -rq --cached --ignore-unmatch -- "charts/${name}"
+            rm -rf -- "charts/${name}"
+            if git cat-file -e "HEAD:charts/${name}" 2>/dev/null; then
+              git checkout -q HEAD -- "charts/${name}"
+            fi
             if [ "${rc}" -eq 3 ]; then
               echo "::warning::README.md has no section for ${name}; not synced"
               continue
@@ -194,7 +200,7 @@ jobs:
           fi
 
           git add README.md
-          git commit -S -q -m "chore(readme): sync version matrix to $(IFS=,; echo "${synced[*]}") [skip ci]"
+          git commit -S -q -m "chore(readme): sync version matrix to $(IFS=,; echo "${synced[*]}") [skip ci]" -- README.md
 
           # The token reaches git through an env-scoped credential helper, never the
           # remote URL, which would sit in every git process's argv.

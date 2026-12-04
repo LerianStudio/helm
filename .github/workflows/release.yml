@@ -93,10 +93,12 @@ jobs:
       && github.event_name == 'push'
       && github.ref == 'refs/heads/main'
       && needs.release.outputs.has_published == 'true'
-    # Every sync pushes to main; one at a time, and a push that lands while another
-    # waits queues instead of cancelling the waiting one.
+    # The reusable's release group (helm-chart-release.yml's release job): the README
+    # push never lands while a release leg of the same branch is between its catch-up
+    # and semantic-release's push. Queued, so a waiting sync is never cancelled.
+    # Change it together with the reusable's group name.
     concurrency:
-      group: readme-version-matrix-${{ github.repository }}
+      group: helm-chart-release-${{ github.repository }}-${{ github.ref }}
       cancel-in-progress: false
       queue: max
     # Holds the GPG key and the App token that bypasses the main ruleset.
@@ -121,6 +123,7 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
           persist-credentials: false
+          fetch-depth: 0 # the chart tags: each row is read from its release tag
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -156,12 +159,25 @@ jobs:
           set -euo pipefail
           synced=()
           while IFS=$'\t' read -r name version; do
+            tag="${name}-v${version}"
+            # Two runs can publish the same chart and finish out of order; only the
+            # chart's newest stable tag may move its row, so an older run never writes
+            # its version over a newer one.
+            latest=$(git tag -l "${name}-v*" --sort=-v:refname | grep -vE -- '-(alpha|beta|rc)' | head -1 || true)
+            if [ "${tag}" != "${latest}" ]; then
+              echo "::notice::${tag} is not ${name}'s newest release (${latest:-none}); row left as is"
+              continue
+            fi
+            # The updater reads the app versions from charts/<chart>; give it the tree
+            # that was published, not the branch tip, then put the tip back.
+            git checkout -q "${tag}" -- "charts/${name}"
             # A chart without a section in the README has no row to move (the updater
             # exits 3); the release already shipped, so that is a warning. Any other
             # failure (README unreadable or unwritable, or a section whose matrix no
             # longer parses) fails the job.
             rc=0
             "${RUNNER_TEMP}/update-chart-version-readme" --chart "${name}" --version "${version}" || rc=$?
+            git checkout -q HEAD -- "charts/${name}"
             if [ "${rc}" -eq 3 ]; then
               echo "::warning::README.md has no section for ${name}; not synced"
               continue

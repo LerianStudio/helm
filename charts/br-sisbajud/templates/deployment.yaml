@@ -35,6 +35,11 @@
 {{- $ex := include "br-sisbajud.execution" . | fromYaml -}}
 {{- $appVolumes := include "br-sisbajud.appVolumes" . | fromYamlArray -}}
 {{- $appMounts := include "br-sisbajud.appVolumeMounts" . | fromYamlArray -}}
+{{- $rolesAnywhereEnabled := and .Values.aws .Values.aws.rolesAnywhere .Values.aws.rolesAnywhere.enabled -}}
+{{- /* The Roles Anywhere certificate volume joins the app volumes, so the fsGroup injection below covers it. */ -}}
+{{- if $rolesAnywhereEnabled -}}
+{{- $appVolumes = concat $appVolumes ((include "lerian-common.rolesAnywhere.volume" (dict "aws" .Values.aws "iamTlsDefault" "br-sisbajud-iam-tls") | fromYaml).volumes) -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -195,6 +200,9 @@ spec:
             {{- with (include "br-sisbajud.podEnvList" . | fromYamlArray) }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+            {{- if $rolesAnywhereEnabled }}
+            {{- include "lerian-common.rolesAnywhere.imdsEnv" (dict "aws" .Values.aws) | nindent 12 }}
+            {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.brSisbajud.service.port | default 4031 }}
@@ -232,6 +240,9 @@ spec:
             failureThreshold: {{ .Values.brSisbajud.readinessProbe.failureThreshold | default 3 }}
           resources:
             {{- toYaml .Values.brSisbajud.resources | nindent 12 }}
+        {{- if $rolesAnywhereEnabled }}
+        {{- include "lerian-common.rolesAnywhere.sidecar" (dict "aws" .Values.aws) | nindent 8 }}
+        {{- end }}
       {{- $bundleTmp := eq (include "br-sisbajud.openbaoEnabled" .) "true" }}
       {{- if or $bundleTmp $appVolumes }}
       volumes:

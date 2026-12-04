@@ -127,6 +127,42 @@ securityContext:
   seccompProfile:
     type: RuntimeDefault
 
+# Outside EKS, the IAM Roles Anywhere credential-helper sidecar (off by default);
+# on EKS use IRSA through serviceAccount.annotations.
+aws:
+  rolesAnywhere:
+    # -- Enable the IAM Roles Anywhere credential-helper sidecar
+    enabled: false
+    # -- IAM Roles Anywhere trust anchor ARN (required when enabled)
+    trustAnchorArn: ""
+    # -- IAM Roles Anywhere profile ARN (required when enabled)
+    profileArn: ""
+    # -- IAM role ARN to assume (required when enabled)
+    roleArn: ""
+    # -- AWS region for the credential exchange
+    region: "us-east-2"
+    # -- Session duration (seconds) for issued credentials
+    sessionDuration: 3600
+    # -- Name of the Secret holding the X.509 client cert (tls.crt/tls.key)
+    certificateSecretName: "br-sisbajud-iam-tls"
+    sidecar:
+      image:
+        # -- Credential-helper image repository
+        repository: public.ecr.aws/rolesanywhere/credential-helper
+        # -- Credential-helper image tag
+        tag: "latest-amd64"
+        # -- Image pull policy
+        pullPolicy: IfNotPresent
+      # -- Local IMDS port the sidecar listens on
+      port: 9911
+      resources:
+        limits:
+          cpu: 100m
+          memory: 128Mi
+        requests:
+          cpu: 10m
+          memory: 64Mi
+
 # =============================================================================
 # brSisbajud — the Sisbajud Mensageria service component.
 # =============================================================================

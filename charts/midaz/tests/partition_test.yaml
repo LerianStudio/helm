@@ -814,7 +814,7 @@ tests:
                 name: ledger-owner
                 key: password
         template: templates/ledger/partition-build-cronjob.yaml
-  - it: keeps the reconcile hook on the transaction credentials under the owner override
+  - it: runs the reconcile hook as the owner role when set
     set:
       ledger.partition.ownerCredentials.user: ledger_owner
       ledger.partition.ownerCredentials.existingSecret: ledger-owner
@@ -823,9 +823,24 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: DB_TRANSACTION_USER
-            value: midaz
+            value: ledger_owner
         template: templates/ledger/partition-reconcile-job.yaml
       - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: ledger-owner
+                key: password
+        template: templates/ledger/partition-reconcile-job.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+        template: templates/ledger/partition-reconcile-job.yaml
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: DB_TRANSACTION_PASSWORD
@@ -857,7 +872,7 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "ownerCredentials"
-        template: templates/ledger/partition-cronjob.yaml
+        template: templates/ledger/partition-reconcile-job.yaml
   - it: refuses the owner override in multi-tenant mode
     set:
       ledger.partition.ownerCredentials.user: ledger_owner
@@ -868,7 +883,7 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "ownerCredentials.*multi-tenant"
-        template: templates/ledger/partition-cronjob.yaml
+        template: templates/ledger/partition-reconcile-job.yaml
   - it: keeps the convert CronJob name within 52 characters under a 56-character nameOverride
     set:
       nameOverride: acme-banking-core-platform-production-eu1-sao-paulo-blue

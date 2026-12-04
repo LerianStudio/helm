@@ -383,8 +383,10 @@ ledger:
       activeDeadlineSeconds:
       # -- How long a finished convert Job and its log are kept (30 days)
       ttlSecondsAfterFinished: 2592000
-    # -- Role that owns transaction and operation, for the ensure, build and convert
-    # runs (single-tenant only); empty keeps the transaction database credentials
+    # -- Role that owns transaction and operation, for every ledger partition run: the
+    # reconcile hook and the ensure, build and convert Jobs (single-tenant only); empty
+    # keeps the transaction database credentials. Create existingSecret before the
+    # install or upgrade that sets it: the reconcile hook reads it
     ownerCredentials:
       # -- Owner role name; set together with existingSecret
       user: ""

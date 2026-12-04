@@ -274,7 +274,7 @@ spec:
       labels:
         {{- include $podLabelsFn $labels | nindent 8 }}
     spec:
-      {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes" "--tolerate-unavailable") "licenseHook" $hookSecret "maxBuildBytes" (dig "maxBuildBytes" 2147483648 $reconcile) "buildWindowSeconds" (dig "buildWindowSeconds" 60 $reconcile) "boundsPath" (printf "%s.partition.reconcile" .product)) | nindent 6 }}
+      {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes" "--tolerate-unavailable") "owner" true "licenseHook" $hookSecret "maxBuildBytes" (dig "maxBuildBytes" 2147483648 $reconcile) "buildWindowSeconds" (dig "buildWindowSeconds" 60 $reconcile) "boundsPath" (printf "%s.partition.reconcile" .product)) | nindent 6 }}
 {{- end -}}
 
 {{/* Every partition workload uses the product's connections and migration credentials. */}}
@@ -416,7 +416,7 @@ MULTI_TENANT_ENABLED: {{ $cm.MULTI_TENANT_ENABLED | default "false" | quote }}
 {{- end }}
 {{- end -}}
 
-{{/* Owner role of transaction and operation for the ensure, build and convert passes; empty keeps the transaction credentials. */}}
+{{/* Owner role of transaction and operation for every ledger partition run; empty keeps the transaction credentials. */}}
 {{- define "midaz-ledger.partitionOwner" -}}
 {{- $o := dig "partition" "ownerCredentials" dict .Values.ledger -}}
 {{- if or $o.user $o.existingSecret -}}

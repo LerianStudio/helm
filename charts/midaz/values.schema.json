@@ -390,6 +390,98 @@
               },
               "additionalProperties": true
             },
+            "convert": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Render five suspended CronJobs, <fullname>-partition-convert-<step> for check, prepare, swap, status and abort (ledger tags >= 4.7.0-beta.77 except 4.7.0-rc.1, which has no convert command). PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES is set through ledger.extraEnvVars, not here"
+                },
+                "tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Tenant whose database each step runs on (every step); required in multi-tenant mode"
+                },
+                "cut": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Cut of the range, a UTC midnight in RFC 3339, for prepare only; empty takes the runner's default"
+                },
+                "freeBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": null,
+                  "description": "Free disk of the database volume, in bytes, for prepare; empty leaves --free-bytes out"
+                },
+                "allowUnidentifiedSessions": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-unidentified-sessions to prepare and swap"
+                },
+                "allowEnsureNotSeen": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-ensure-not-seen to prepare"
+                },
+                "allowOldPending": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-old-pending to swap"
+                },
+                "swapLockWait": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Lock wait of one swap attempt, a Go duration, for swap only; empty takes the runner's default"
+                },
+                "swapExecution": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Execution limit of one swap attempt, a Go duration, for swap only; empty takes the runner's default"
+                },
+                "activeDeadlineSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Hard timeout for one step, in seconds; empty sets no deadline"
+                },
+                "ttlSecondsAfterFinished": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 2592000,
+                  "description": "How long a finished convert Job is kept"
+                }
+              },
+              "additionalProperties": true
+            },
+            "ownerCredentials": {
+              "type": "object",
+              "description": "Role that owns transaction and operation, for every ledger partition run: the reconcile hook and the ensure, build and convert Jobs (single-tenant only); empty keeps the transaction database credentials. Create existingSecret before the install or upgrade that sets it: the reconcile hook reads it",
+              "properties": {
+                "user": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Owner role name; set together with existingSecret"
+                },
+                "existingSecret": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Existing Secret holding the owner role's password"
+                },
+                "passwordKey": {
+                  "type": "string",
+                  "default": "password",
+                  "description": "Key of the password in existingSecret"
+                }
+              },
+              "additionalProperties": true
+            },
             "resources": {
               "type": "object",
               "properties": {

@@ -16,6 +16,15 @@ true
 {{- end -}}
 {{- end -}}
 
+{{/* The convert verb ships from 4.7.0-beta.77, the first ledger tag with every `/partition convert` step;
+     4.7.0-rc.1 sorts after it but was cut before the verb and has none. */}}
+{{- define "midaz.partitionConvertSupported" -}}
+{{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
+{{- if semverCompare ">=4.7.0-beta.77, != 4.7.0-rc.1" $tag -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Argo CD gates a sync on a resource's health only while a later wave, or a hook in the same wave, is
      still pending: both products' CronJobs go after every hook and Deployment so a Degraded one cannot stop them. */}}
 {{- define "midaz.partitionLastWave" -}}
@@ -47,6 +56,10 @@ true
 
 {{- define "midaz.partitionBuildCronJobName" -}}
 {{- include "midaz.partitionCronJobNameWithSuffix" (dict "context" .context "product" .product "suffix" "partition-build") -}}
+{{- end -}}
+
+{{- define "midaz.partitionConvertCronJobName" -}}
+{{- include "midaz.partitionCronJobNameWithSuffix" (dict "context" .context "product" .product "suffix" (printf "partition-convert-%s" .step)) -}}
 {{- end -}}
 
 {{/* One index build bound as a quoted integer. */}}
@@ -109,7 +122,7 @@ spec:
           labels:
             {{- include $podLabelsFn $labels | nindent 12 }}
         spec:
-          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "ensure" "--reconcile-indexes") "maxBuildBytes" (dig "maxBuildBytes" 12884901888 $partition) "buildWindowSeconds" (dig "buildWindowSeconds" 600 $partition) "boundsPath" (printf "%s.partition" .product)) | nindent 10 }}
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "ensure" "--reconcile-indexes") "owner" true "maxBuildBytes" (dig "maxBuildBytes" 12884901888 $partition) "buildWindowSeconds" (dig "buildWindowSeconds" 600 $partition) "boundsPath" (printf "%s.partition" .product)) | nindent 10 }}
 {{- end -}}
 
 {{/* Suspended: an operator starts it with kubectl create job --from=cronjob/<name>. */}}
@@ -153,7 +166,66 @@ spec:
           labels:
             {{- include $podLabelsFn $labels | nindent 12 }}
         spec:
-          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes") "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.build" .product)) | nindent 10 }}
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes") "owner" true "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.build" .product)) | nindent 10 }}
+{{- end -}}
+
+{{/* Suspended, one CronJob per convert step: an operator starts a step with kubectl create job --from=cronjob/<name>.
+     The runner validates every flag it is given on every step (--cut against the clock), so each step gets only its own. */}}
+{{- define "midaz.partitionConvertCronJob" -}}
+{{- $ctx := .context -}}
+{{- $step := .step -}}
+{{- $partition := (index $ctx.Values .product).partition | default dict -}}
+{{- $convert := dig "convert" dict $partition -}}
+{{- $component := printf "%s-partition-convert-%s" (index $ctx.Values .product).name $step -}}
+{{- $labels := dict "context" $ctx "component" $component "name" $component "fit" true }}
+{{- $args := list "convert" "--step" $step -}}
+{{- with $convert.tenant }}{{ $args = concat $args (list "--tenant" (toString .)) }}{{ end -}}
+{{- if eq $step "prepare" -}}
+{{- with $convert.cut }}{{ $args = concat $args (list "--cut" (toString .)) }}{{ end -}}
+{{- if not (kindIs "invalid" $convert.freeBytes) }}{{ $args = concat $args (list "--free-bytes" (int64 $convert.freeBytes | toString)) }}{{ end -}}
+{{- end -}}
+{{- if and (has $step (list "prepare" "swap")) (eq (toString $convert.allowUnidentifiedSessions) "true") }}{{ $args = append $args "--allow-unidentified-sessions" }}{{ end -}}
+{{- if and (eq $step "prepare") (eq (toString $convert.allowEnsureNotSeen) "true") }}{{ $args = append $args "--allow-ensure-not-seen" }}{{ end -}}
+{{- if eq $step "swap" -}}
+{{- if eq (toString $convert.allowOldPending) "true" }}{{ $args = append $args "--allow-old-pending" }}{{ end -}}
+{{- with $convert.swapLockWait }}{{ $args = concat $args (list "--swap-lock-wait" (toString .)) }}{{ end -}}
+{{- with $convert.swapExecution }}{{ $args = concat $args (list "--swap-execution" (toString .)) }}{{ end -}}
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "midaz.partitionConvertCronJobName" (dict "context" $ctx "product" .product "step" $step) }}
+  labels:
+    {{- include "midaz.labels" $labels | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ include "midaz.partitionLastWave" . | quote }}
+spec:
+  suspend: true
+  schedule: {{ $partition.schedule | default "0 6 * * *" | quote }}
+  {{- with $partition.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: Forbid
+  {{- /* Jobs from kubectl create job --from carry this CronJob as controller, so these limits
+         also prune them: keep them high and let ttlSecondsAfterFinished decide. */}}
+  successfulJobsHistoryLimit: 100
+  failedJobsHistoryLimit: 100
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "midaz.labels" $labels | nindent 8 }}
+    spec:
+      backoffLimit: 0
+      {{- with dig "activeDeadlineSeconds" nil $convert }}
+      activeDeadlineSeconds: {{ . | int64 }}
+      {{- end }}
+      ttlSecondsAfterFinished: {{ dig "ttlSecondsAfterFinished" 2592000 $convert | int64 }}
+      template:
+        metadata:
+          labels:
+            {{- include "midaz.podLabels" $labels | nindent 12 }}
+        spec:
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" $args "owner" true "extraEnv" (list (dict "name" "PARTITION_CONVERT_ENABLED" "value" "true")) "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.convert" .product)) | nindent 10 }}
 {{- end -}}
 
 {{/* Run after migrations; the daily pass retries unavailable databases or indexes. */}}
@@ -208,7 +280,7 @@ spec:
       labels:
         {{- include $podLabelsFn $labels | nindent 8 }}
     spec:
-      {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes" "--tolerate-unavailable") "licenseHook" $hookSecret "maxBuildBytes" (dig "maxBuildBytes" 2147483648 $reconcile) "buildWindowSeconds" (dig "buildWindowSeconds" 60 $reconcile) "boundsPath" (printf "%s.partition.reconcile" .product)) | nindent 6 }}
+      {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes" "--tolerate-unavailable") "owner" true "licenseHook" $hookSecret "maxBuildBytes" (dig "maxBuildBytes" 2147483648 $reconcile) "buildWindowSeconds" (dig "buildWindowSeconds" 60 $reconcile) "boundsPath" (printf "%s.partition.reconcile" .product)) | nindent 6 }}
 {{- end -}}
 
 {{/* Every partition workload uses the product's connections and migration credentials. */}}
@@ -222,6 +294,10 @@ spec:
 {{- $p := index $ctx.Values .product -}}
 {{- $partition := $p.partition | default dict -}}
 {{- $secretName := ternary $p.existingSecretName (include (printf "midaz-%s.fullname" .product) $ctx) $p.useExistingSecret -}}
+{{- $owner := dict -}}
+{{- if and .owner (eq .product "ledger") -}}
+{{- $owner = include "midaz-ledger.partitionOwner" $ctx | fromYaml -}}
+{{- end -}}
 restartPolicy: Never
 automountServiceAccountToken: false
 {{- with $p.imagePullSecrets }}
@@ -256,13 +332,27 @@ containers:
             optional: true
       {{- end }}
       {{- if eq .product "ledger" }}
-      {{- range $name, $value := include "midaz-ledger.partitionInlineEnv" $ctx | fromYaml }}
+      {{- $inline := include "midaz-ledger.partitionInlineEnv" $ctx | fromYaml }}
+      {{- with $owner.user }}{{ $_ := set $inline "DB_TRANSACTION_USER" . }}{{ end }}
+      {{- range $name, $value := $inline }}
       - name: {{ $name }}
         value: {{ $value | toString | quote }}
       {{- end }}
       {{- end }}
+      {{- if $owner.user }}
+      - name: DB_TRANSACTION_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: {{ $owner.existingSecret }}
+            key: {{ $owner.passwordKey }}
+      {{- else }}
       {{- with include (printf "midaz-%s.partitionSecretEnv" .product) (dict "context" $ctx "secretName" $secretName) }}
       {{- . | nindent 6 }}
+      {{- end }}
+      {{- end }}
+      {{- range .extraEnv }}
+      - name: {{ .name }}
+        value: {{ .value | quote }}
       {{- end }}
       - name: PARTITION_INDEX_BUILD_MAX_BYTES
         value: {{ $maxBuildBytes }}
@@ -330,6 +420,22 @@ MULTI_TENANT_ENABLED: {{ $cm.MULTI_TENANT_ENABLED | default "false" | quote }}
 {{- include "midaz.infraSecretRef" (dict "context" $ctx "subchart" "valkey" "key" "valkey-password" "envName" "REDIS_PASSWORD") }}
 {{- end }}
 {{- end }}
+{{- end -}}
+
+{{/* Owner role of transaction and operation for every ledger partition run; empty keeps the transaction credentials. */}}
+{{- define "midaz-ledger.partitionOwner" -}}
+{{- $o := dig "partition" "ownerCredentials" dict .Values.ledger -}}
+{{- if or $o.user $o.existingSecret -}}
+{{- if eq (include "midaz.isTrue" (.Values.ledger.configmap.MULTI_TENANT_ENABLED | default "false")) "true" -}}
+{{- fail "midaz: ledger.partition.ownerCredentials cannot be set in multi-tenant mode (MULTI_TENANT_ENABLED=true): the runner takes each tenant's credentials from the tenant manager" -}}
+{{- end -}}
+{{- if not (and $o.user $o.existingSecret) -}}
+{{- fail "midaz: ledger.partition.ownerCredentials needs both user and existingSecret" -}}
+{{- end }}
+user: {{ $o.user | toString | quote }}
+existingSecret: {{ $o.existingSecret | toString | quote }}
+passwordKey: {{ $o.passwordKey | default "password" | toString | quote }}
+{{- end -}}
 {{- end -}}
 
 {{/* Password env: single-tenant runners read the bundled PostgreSQL Secret here (an external password arrives through envFrom); multi-tenant ones add nothing (the Tracer Secret carries the tenant settings). */}}

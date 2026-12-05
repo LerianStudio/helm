@@ -356,6 +356,46 @@ ledger:
       activeDeadlineSeconds:
       # -- How long a finished on-demand build Job is kept for inspection
       ttlSecondsAfterFinished: 259200
+    convert:
+      # -- Render five suspended CronJobs, `<fullname>-partition-convert-<step>` for check,
+      # prepare, swap, status and abort; each runs its `partition convert` step when started
+      # with `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.7.0-beta.77 except
+      # 4.7.0-rc.1, which has no convert command); turn it on only while a conversion is open.
+      # The plain build limit, PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES, is deliberately not a
+      # key here: set it in `ledger.extraEnvVars`, which lands in the ledger ConfigMap every
+      # partition Job reads, so check, status and prepare read one limit
+      enabled: false
+      # -- Tenant whose database each step runs on (every step); required in multi-tenant mode, refused in single-tenant mode
+      tenant: ""
+      # -- Cut of the range, a UTC midnight in RFC 3339 (quote it), for prepare only; empty takes the runner's default
+      cut: ""
+      # -- Free disk of the database volume, in bytes, for prepare's `--free-bytes`; empty leaves the flag out
+      freeBytes:
+      # -- Pass `--allow-unidentified-sessions` to prepare and swap
+      allowUnidentifiedSessions: false
+      # -- Pass `--allow-ensure-not-seen` to prepare
+      allowEnsureNotSeen: false
+      # -- Pass `--allow-old-pending` to swap
+      allowOldPending: false
+      # -- Lock wait of one swap attempt, a Go duration (e.g. "2s"), for swap only; empty takes the runner's default
+      swapLockWait: ""
+      # -- Execution limit of one swap attempt, a Go duration (e.g. "15s"), for swap only; empty takes the runner's default
+      swapExecution: ""
+      # -- Hard timeout for one step, in seconds; empty sets none (a deadline that cuts a key build loses it)
+      activeDeadlineSeconds:
+      # -- How long a finished convert Job and its log are kept (30 days)
+      ttlSecondsAfterFinished: 2592000
+    # -- Role that owns transaction and operation, for every ledger partition run: the
+    # reconcile hook and the ensure, build and convert Jobs (single-tenant only); empty
+    # keeps the transaction database credentials. Create existingSecret before the
+    # install or upgrade that sets it: the reconcile hook reads it
+    ownerCredentials:
+      # -- Owner role name; set together with existingSecret
+      user: ""
+      # -- Existing Secret holding the owner role's password
+      existingSecret: ""
+      # -- Key of the password in existingSecret
+      passwordKey: password
     resources:
       # -- CPU and memory limits for the partition runner
       limits:

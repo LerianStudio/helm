@@ -357,27 +357,29 @@ ledger:
       # -- How long a finished on-demand build Job is kept for inspection
       ttlSecondsAfterFinished: 259200
     convert:
-      # -- Render a suspended CronJob that runs one `partition convert` step per Job
-      # (ledger tags >= 4.7.0-beta.77 except 4.7.0-rc.1, which has no convert command);
-      # turn it on only while a conversion is open
+      # -- Render five suspended CronJobs, `<fullname>-partition-convert-<step>` for check,
+      # prepare, swap, status and abort; each runs its `partition convert` step when started
+      # with `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.7.0-beta.77 except
+      # 4.7.0-rc.1, which has no convert command); turn it on only while a conversion is open.
+      # The plain build limit, PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES, is deliberately not a
+      # key here: set it in `ledger.extraEnvVars`, which lands in the ledger ConfigMap every
+      # partition Job reads, so check, status and prepare read one limit
       enabled: false
-      # -- Step each Job runs: check, prepare, swap, abort or status
-      step: check
-      # -- Tenant whose database the step runs on; required in multi-tenant mode, refused in single-tenant mode
+      # -- Tenant whose database each step runs on (every step); required in multi-tenant mode, refused in single-tenant mode
       tenant: ""
-      # -- Cut of the range, a UTC midnight in RFC 3339 (quote it); empty takes the runner's default
+      # -- Cut of the range, a UTC midnight in RFC 3339 (quote it), for prepare only; empty takes the runner's default
       cut: ""
-      # -- Free disk of the database volume, in bytes, for `--free-bytes`; empty leaves the flag out
+      # -- Free disk of the database volume, in bytes, for prepare's `--free-bytes`; empty leaves the flag out
       freeBytes:
-      # -- Pass `--allow-unidentified-sessions`
+      # -- Pass `--allow-unidentified-sessions` to prepare and swap
       allowUnidentifiedSessions: false
-      # -- Pass `--allow-ensure-not-seen`
+      # -- Pass `--allow-ensure-not-seen` to prepare
       allowEnsureNotSeen: false
-      # -- Pass `--allow-old-pending`
+      # -- Pass `--allow-old-pending` to swap
       allowOldPending: false
-      # -- Lock wait of one swap attempt, a Go duration (e.g. "2s"); empty takes the runner's default
+      # -- Lock wait of one swap attempt, a Go duration (e.g. "2s"), for swap only; empty takes the runner's default
       swapLockWait: ""
-      # -- Execution limit of one swap attempt, a Go duration (e.g. "15s"); empty takes the runner's default
+      # -- Execution limit of one swap attempt, a Go duration (e.g. "15s"), for swap only; empty takes the runner's default
       swapExecution: ""
       # -- Hard timeout for one step, in seconds; empty sets none (a deadline that cuts a key build loses it)
       activeDeadlineSeconds:

@@ -317,11 +317,22 @@ Midaz deploys the following core services:
 | `ledger.partition.build.enabled` | Render the suspended `<fullname>-partition-build` CronJob, which runs `reconcile-indexes` with no bounds; start it with `kubectl create job --from=cronjob/<name>` (see [docs/UPGRADE-11.5.md](docs/UPGRADE-11.5.md)). | `false` |
 | `ledger.partition.build.activeDeadlineSeconds` | Hard timeout for the on-demand build, in seconds; empty sets none. | empty |
 | `ledger.partition.build.ttlSecondsAfterFinished` | How long a finished on-demand build Job is kept. | `259200` |
+| `ledger.partition.convert.enabled` | Ledger only. Render five suspended CronJobs, `<fullname>-partition-convert-<step>` for `check`, `prepare`, `swap`, `status` and `abort`, that convert a populated unpartitioned database; ledger tags from `4.7.0-beta.77` except `4.7.0-rc.1`. Turn it on only while a conversion is open (see [Converting a Populated Database](#converting-a-populated-database)). | `false` |
+| `ledger.partition.convert.tenant` | Tenant whose database every step runs on (`--tenant`); required in multi-tenant mode, refused in single-tenant mode. | `""` |
+| `ledger.partition.convert.cut` | Cut of the range, a quoted UTC midnight in RFC 3339 (`--cut`), passed to `prepare` only; empty takes the runner's default. | `""` |
+| `ledger.partition.convert.freeBytes` | Free disk of the database volume, in bytes (`--free-bytes`), passed to `prepare` only; empty leaves the flag out. | empty |
+| `ledger.partition.convert.allowUnidentifiedSessions` | Pass `--allow-unidentified-sessions` to `prepare` and `swap`. | `false` |
+| `ledger.partition.convert.allowEnsureNotSeen` | Pass `--allow-ensure-not-seen` to `prepare`. | `false` |
+| `ledger.partition.convert.allowOldPending` | Pass `--allow-old-pending` to `swap`. | `false` |
+| `ledger.partition.convert.swapLockWait` | Lock wait of one swap attempt, a Go duration (`--swap-lock-wait`), passed to `swap` only; empty takes the runner's default. | `""` |
+| `ledger.partition.convert.swapExecution` | Execution limit of one swap attempt, a Go duration (`--swap-execution`), passed to `swap` only; empty takes the runner's default. | `""` |
+| `ledger.partition.convert.activeDeadlineSeconds` | Hard timeout for one step, in seconds; empty sets none (a deadline that cuts a key build loses it). | empty |
+| `ledger.partition.convert.ttlSecondsAfterFinished` | How long a finished convert Job and its log are kept. | `2592000` |
 | `ledger.partition.resources.*` | CPU/Memory requests/limits of the partition runner pods. | See `values.yaml` |
 
 #### Partition Runner
 
-Both products run the same two workloads from their own image, ConfigMap, Secret and scheduling settings, and `tracer.partition.*` takes exactly the keys and defaults of `ledger.partition.*`, so the key table above applies to both:
+Both products run the same two workloads from their own image, ConfigMap, Secret and scheduling settings, and `tracer.partition.*` takes exactly the keys and defaults of `ledger.partition.*` except `convert`, which only the ledger has, so the key table above applies to both:
 
 | | Ledger | Tracer |
 |---|---|---|
@@ -343,6 +354,14 @@ From `4.5.0-beta.220` on, both ledger workloads check the license before they op
 Signals to watch: the exit code of the CronJob (`kube_job_status_failed{job_name=~".*-partition-.*"} > 0` with kube-state-metrics); on a partitioned single-tenant database the ledger gauges `ledger_partition_future_buffer_depth` (warn when below the table's horizon for more than a day), `ledger_partition_default_rows` and `ledger_partition_default_inserts_total` (any value above zero is act-now); the Tracer exports the same gauges as `tracer_partition_*`; in multi-tenant mode the ledger's `tenant_dependency_up_ratio{dependency="partition"} == 0` for a tenant whose partitions are unhealthy. To check a database without waiting for the schedule, run `kubectl -n <namespace> create job partition-manual --from=cronjob/midaz-ledger-partition` (the Tracer's is `midaz-tracer-partition`).
 
 Without this chart, run the same two steps from the ledger image with the ledger's own `DB_TRANSACTION_*` variables (or `MULTI_TENANT_*` and `APPLICATION_NAME` in multi-tenant mode): `/partition reconcile-indexes --tolerate-unavailable` after every migration run, alongside the rollout, and `/partition ensure --reconcile-indexes` once a day, off-peak.
+
+##### Converting a Populated Database
+
+With `ledger.partition.convert.enabled=true` the chart renders five suspended CronJobs that never run on their own, one per `/partition convert` step: `midaz-ledger-partition-convert-check`, `-prepare`, `-swap`, `-status` and `-abort`. Start a step with `kubectl -n <namespace> create job <job-name> --from=cronjob/midaz-ledger-partition-convert-<step>`; changing step needs no values change. Each Job runs as the owner role when `ledger.partition.ownerCredentials` is set, reads the ledger ConfigMap and Secret, and sets `PARTITION_CONVERT_ENABLED=true`. A finished Job and its log stay for `ttlSecondsAfterFinished` (30 days).
+
+Each step gets only its own flags, because the runner validates every flag it receives on every step (`--cut` against the clock, so a cut already past would break `check`, `status` and `swap`): `check`, `status` and `abort` get `--tenant` only; `prepare` adds `--cut`, `--free-bytes`, `--allow-unidentified-sessions` and `--allow-ensure-not-seen`; `swap` adds `--allow-unidentified-sessions`, `--allow-old-pending`, `--swap-lock-wait` and `--swap-execution`. The table above says which value feeds which flag.
+
+The size limit of the plain index build (`PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES`, default 512 MiB, read from ledger images `4.7.0-beta.82` on) is deliberately not a `convert` value. To change it, set it in `ledger.extraEnvVars`: it lands in the ledger ConfigMap that every partition Job reads, so `check`, `status` and `prepare` read one limit.
 
 #### Creating Ledger Secret Manually
 

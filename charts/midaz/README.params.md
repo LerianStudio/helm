@@ -97,6 +97,17 @@
 | `ledger.partition.build.enabled` | bool | `false` | Render `<fullname>-partition-build`, a suspended CronJob that runs `partition reconcile-indexes` with both build bounds at `0` (no limit, no window), for an index the bounded runs deferred. It never runs by itself: start it with `kubectl create job --from=cronjob/<name> <job-name> -n <namespace>`, then set this back to false. |
 | `ledger.partition.build.activeDeadlineSeconds` | int | `nil` | Hard timeout for the on-demand build, in seconds. Empty sets no deadline. |
 | `ledger.partition.build.ttlSecondsAfterFinished` | int | `259200` | How long a finished on-demand build Job is kept for inspection |
+| `ledger.partition.convert.enabled` | bool | `false` | Ledger only. Render five suspended CronJobs, `<fullname>-partition-convert-<step>` for `check`, `prepare`, `swap`, `status` and `abort`, that convert a populated unpartitioned database (ledger tags from `4.7.0-beta.77` except `4.7.0-rc.1`). They never run by themselves: start a step with `kubectl create job --from=cronjob/<fullname>-partition-convert-<step> <job-name> -n <namespace>`. Turn it on only while a conversion is open. `PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES` is deliberately not a key here: set it in `ledger.extraEnvVars`, so every step reads one limit from the ledger ConfigMap. |
+| `ledger.partition.convert.tenant` | string | `""` | Tenant whose database every step runs on (`--tenant`). Required in multi-tenant mode, refused in single-tenant mode. |
+| `ledger.partition.convert.cut` | string | `""` | Cut of the range, a quoted UTC midnight in RFC 3339 (`--cut`), passed to `prepare` only. Empty takes the runner's default. |
+| `ledger.partition.convert.freeBytes` | int | `nil` | Free disk of the database volume, in bytes (`--free-bytes`), passed to `prepare` only. Empty leaves the flag out. |
+| `ledger.partition.convert.allowUnidentifiedSessions` | bool | `false` | Pass `--allow-unidentified-sessions` to `prepare` and `swap` |
+| `ledger.partition.convert.allowEnsureNotSeen` | bool | `false` | Pass `--allow-ensure-not-seen` to `prepare` |
+| `ledger.partition.convert.allowOldPending` | bool | `false` | Pass `--allow-old-pending` to `swap` |
+| `ledger.partition.convert.swapLockWait` | string | `""` | Lock wait of one swap attempt, a Go duration (`--swap-lock-wait`), passed to `swap` only. Empty takes the runner's default. |
+| `ledger.partition.convert.swapExecution` | string | `""` | Execution limit of one swap attempt, a Go duration (`--swap-execution`), passed to `swap` only. Empty takes the runner's default. |
+| `ledger.partition.convert.activeDeadlineSeconds` | int | `nil` | Hard timeout for one step, in seconds. Empty sets no deadline (a deadline that cuts a key build loses it). |
+| `ledger.partition.convert.ttlSecondsAfterFinished` | int | `2592000` | How long a finished convert Job and its log are kept (30 days) |
 | `ledger.partition.resources.limits` | object | See `values.yaml` | CPU and memory limits for the partition runner |
 | `ledger.partition.resources.requests` | object | See `values.yaml` | Minimum CPU and memory requests for the partition runner |
 | `ledger.imagePullSecrets` | list | `[]` | Secrets for pulling images from a private registry |

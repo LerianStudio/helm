@@ -430,21 +430,21 @@ tests:
       - hasDocuments:
           count: 0
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: renders the convert CronJob from the first tag with the command
+  - it: renders the five convert CronJobs from the first tag with the command
     set:
       ledger.image.tag: 4.7.0-beta.77
       ledger.partition.convert.enabled: true
     asserts:
       - hasDocuments:
-          count: 1
+          count: 5
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: renders the convert CronJob on a later pre-release
+  - it: renders the five convert CronJobs on a later pre-release
     set:
       ledger.image.tag: 4.9.0-beta.2
       ledger.partition.convert.enabled: true
     asserts:
       - hasDocuments:
-          count: 1
+          count: 5
         template: templates/ledger/partition-convert-cronjob.yaml
   - it: renders no convert CronJob on 4.7.0-rc.1, cut before the command
     set:
@@ -462,33 +462,32 @@ tests:
       - hasDocuments:
           count: 0
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: renders the convert CronJob on 4.7.0-rc.2
+  - it: renders the five convert CronJobs on 4.7.0-rc.2
     set:
       ledger.image.tag: 4.7.0-rc.2
       ledger.partition.convert.enabled: true
     asserts:
       - hasDocuments:
-          count: 1
+          count: 5
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: renders the convert CronJob on 4.7.0
+  - it: renders the five convert CronJobs on 4.7.0
     set:
       ledger.image.tag: 4.7.0
       ledger.partition.convert.enabled: true
     asserts:
       - hasDocuments:
-          count: 1
+          count: 5
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: renders a suspended convert CronJob with no deadline
+  - it: renders one suspended convert CronJob per step with no deadline
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.convert.enabled: true
     asserts:
+      - hasDocuments:
+          count: 5
+        template: templates/ledger/partition-convert-cronjob.yaml
       - isKind:
           of: CronJob
-        template: templates/ledger/partition-convert-cronjob.yaml
-      - equal:
-          path: metadata.name
-          value: midaz-ledger-partition-convert
         template: templates/ledger/partition-convert-cronjob.yaml
       - equal:
           path: spec.suspend
@@ -524,10 +523,6 @@ tests:
       - equal:
           path: spec.jobTemplate.spec.template.spec.containers[0].command
           value: [/partition]
-        template: templates/ledger/partition-convert-cronjob.yaml
-      - equal:
-          path: spec.jobTemplate.spec.template.spec.containers[0].args
-          value: [convert, --step, check]
         template: templates/ledger/partition-convert-cronjob.yaml
       - contains:
           path: spec.jobTemplate.spec.template.spec.containers[0].env
@@ -568,6 +563,186 @@ tests:
             configMapRef:
               name: midaz-ledger
         template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, check]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, prepare]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, swap]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, status]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, abort]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
+        template: templates/ledger/partition-convert-cronjob.yaml
+  - it: gives each convert CronJob its own component and name labels
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.convert.enabled: true
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-check
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-check
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-check
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: midaz-ledger-partition-convert-check
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-prepare
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-prepare
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-prepare
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: midaz-ledger-partition-convert-prepare
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-swap
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-swap
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-swap
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: midaz-ledger-partition-convert-swap
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-status
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-status
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-status
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: midaz-ledger-partition-convert-status
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-abort
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-abort
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: ledger-partition-convert-abort
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: midaz-ledger-partition-convert-abort
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
+        template: templates/ledger/partition-convert-cronjob.yaml
   - it: sets the convert deadline and retention from values
     set:
       ledger.image.tag: 4.8.0
@@ -575,6 +750,9 @@ tests:
       ledger.partition.convert.activeDeadlineSeconds: 172800
       ledger.partition.convert.ttlSecondsAfterFinished: 604800
     asserts:
+      - hasDocuments:
+          count: 5
+        template: templates/ledger/partition-convert-cronjob.yaml
       - equal:
           path: spec.jobTemplate.spec.activeDeadlineSeconds
           value: 172800
@@ -583,51 +761,10 @@ tests:
           path: spec.jobTemplate.spec.ttlSecondsAfterFinished
           value: 604800
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: runs the prepare step
+  - it: passes the tenant to every step in multi-tenant mode
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.convert.enabled: true
-      ledger.partition.convert.step: prepare
-    asserts:
-      - equal:
-          path: spec.jobTemplate.spec.template.spec.containers[0].args
-          value: [convert, --step, prepare]
-        template: templates/ledger/partition-convert-cronjob.yaml
-  - it: runs the swap step
-    set:
-      ledger.image.tag: 4.8.0
-      ledger.partition.convert.enabled: true
-      ledger.partition.convert.step: swap
-    asserts:
-      - equal:
-          path: spec.jobTemplate.spec.template.spec.containers[0].args
-          value: [convert, --step, swap]
-        template: templates/ledger/partition-convert-cronjob.yaml
-  - it: runs the abort step
-    set:
-      ledger.image.tag: 4.8.0
-      ledger.partition.convert.enabled: true
-      ledger.partition.convert.step: abort
-    asserts:
-      - equal:
-          path: spec.jobTemplate.spec.template.spec.containers[0].args
-          value: [convert, --step, abort]
-        template: templates/ledger/partition-convert-cronjob.yaml
-  - it: runs the status step
-    set:
-      ledger.image.tag: 4.8.0
-      ledger.partition.convert.enabled: true
-      ledger.partition.convert.step: status
-    asserts:
-      - equal:
-          path: spec.jobTemplate.spec.template.spec.containers[0].args
-          value: [convert, --step, status]
-        template: templates/ledger/partition-convert-cronjob.yaml
-  - it: passes the tenant in multi-tenant mode
-    set:
-      ledger.image.tag: 4.8.0
-      ledger.partition.convert.enabled: true
-      ledger.partition.convert.step: status
       ledger.partition.convert.tenant: tenant-a
       ledger.configmap.MULTI_TENANT_ENABLED: "true"
       ledger.configmap.MULTI_TENANT_URL: http://tenant-manager
@@ -635,7 +772,38 @@ tests:
     asserts:
       - equal:
           path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, check, --tenant, tenant-a]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, prepare, --tenant, tenant-a]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, swap, --tenant, tenant-a]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
           value: [convert, --step, status, --tenant, tenant-a]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, abort, --tenant, tenant-a]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
         template: templates/ledger/partition-convert-cronjob.yaml
       - contains:
           path: spec.jobTemplate.spec.template.spec.containers[0].env
@@ -643,11 +811,10 @@ tests:
             name: MULTI_TENANT_ENABLED
             value: "true"
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: passes every flag that is set, in order
+  - it: passes each step only its own flags, in order (--cut and --free-bytes on prepare alone)
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.convert.enabled: true
-      ledger.partition.convert.step: prepare
       ledger.partition.convert.tenant: tenant-a
       ledger.partition.convert.cut: "2027-01-04T00:00:00Z"
       ledger.partition.convert.freeBytes: 500000000000
@@ -659,55 +826,144 @@ tests:
     asserts:
       - equal:
           path: spec.jobTemplate.spec.template.spec.containers[0].args
-          value:
-            - convert
-            - --step
-            - prepare
-            - --tenant
-            - tenant-a
-            - --cut
-            - "2027-01-04T00:00:00Z"
-            - --free-bytes
-            - "500000000000"
-            - --allow-unidentified-sessions
-            - --allow-ensure-not-seen
-            - --allow-old-pending
-            - --swap-lock-wait
-            - 5s
-            - --swap-execution
-            - 10s
+          value: [convert, --step, check, --tenant, tenant-a]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: declares zero free bytes
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, prepare, --tenant, tenant-a, --cut, "2027-01-04T00:00:00Z", --free-bytes, "500000000000", --allow-unidentified-sessions, --allow-ensure-not-seen]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, swap, --tenant, tenant-a, --allow-unidentified-sessions, --allow-old-pending, --swap-lock-wait, 5s, --swap-execution, 10s]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, status, --tenant, tenant-a]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, abort, --tenant, tenant-a]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
+        template: templates/ledger/partition-convert-cronjob.yaml
+  - it: declares zero free bytes on prepare only
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.convert.enabled: true
-      ledger.partition.convert.step: prepare
       ledger.partition.convert.freeBytes: 0
     asserts:
       - equal:
           path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, check]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
           value: [convert, --step, prepare, --free-bytes, "0"]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, swap]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, status]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, abort]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
         template: templates/ledger/partition-convert-cronjob.yaml
   - it: leaves out the release flags that are false
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.convert.enabled: true
-      ledger.partition.convert.step: swap
       ledger.partition.convert.allowUnidentifiedSessions: false
       ledger.partition.convert.allowOldPending: true
     asserts:
       - equal:
           path: spec.jobTemplate.spec.template.spec.containers[0].args
-          value: [convert, --step, swap, --allow-old-pending]
+          value: [convert, --step, prepare]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: refuses an unknown convert step
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, swap, --allow-old-pending]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+  - it: ignores a step key left in the values
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.convert.enabled: true
       ledger.partition.convert.step: finish
     asserts:
-      - failedTemplate:
-          errorPattern: "ledger/partition/convert/step"
+      - hasDocuments:
+          count: 5
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, check]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, prepare]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, swap]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, status]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, abort]
+        documentSelector:
+          path: metadata.name
+          value: midaz-ledger-partition-convert-abort
         template: templates/ledger/partition-convert-cronjob.yaml
   - it: keeps the transaction credentials of every partition workload by default
     set:
@@ -884,13 +1140,47 @@ tests:
       - failedTemplate:
           errorPattern: "ownerCredentials.*multi-tenant"
         template: templates/ledger/partition-reconcile-job.yaml
-  - it: keeps the convert CronJob name within 52 characters under a 56-character nameOverride
+  - it: keeps every convert CronJob name within 52 characters under a 56-character nameOverride
     set:
       nameOverride: acme-banking-core-platform-production-eu1-sao-paulo-blue
       ledger.image.tag: 4.8.0
       ledger.partition.convert.enabled: true
     asserts:
+      - hasDocuments:
+          count: 5
+        template: templates/ledger/partition-convert-cronjob.yaml
       - equal:
           path: metadata.name
-          value: acme-banking-core-platform-product-partition-convert
+          value: acme-banking-core-platform-p-partition-convert-check
+        documentSelector:
+          path: metadata.name
+          value: acme-banking-core-platform-p-partition-convert-check
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.name
+          value: acme-banking-core-platform-partition-convert-prepare
+        documentSelector:
+          path: metadata.name
+          value: acme-banking-core-platform-partition-convert-prepare
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.name
+          value: acme-banking-core-platform-pr-partition-convert-swap
+        documentSelector:
+          path: metadata.name
+          value: acme-banking-core-platform-pr-partition-convert-swap
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.name
+          value: acme-banking-core-platform-partition-convert-status
+        documentSelector:
+          path: metadata.name
+          value: acme-banking-core-platform-partition-convert-status
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: metadata.name
+          value: acme-banking-core-platform-p-partition-convert-abort
+        documentSelector:
+          path: metadata.name
+          value: acme-banking-core-platform-p-partition-convert-abort
         template: templates/ledger/partition-convert-cronjob.yaml

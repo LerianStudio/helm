@@ -1,3 +1,6 @@
 {{- if and .Values.ledger.enabled (include "midaz.partitionEnabled" (dict "context" . "product" "ledger")) (include "midaz.partitionConvertSupported" .) (eq (toString (dig "partition" "convert" "enabled" false .Values.ledger)) "true") }}
-{{ include "midaz.partitionConvertCronJob" (dict "context" . "product" "ledger") | trim }}
+{{- range $step := list "check" "prepare" "swap" "status" "abort" }}
+---
+{{ include "midaz.partitionConvertCronJob" (dict "context" $ "product" "ledger" "step" $step) | trim }}
+{{- end }}
 {{- end }}

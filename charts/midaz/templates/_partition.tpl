@@ -59,7 +59,7 @@ true
 {{- end -}}
 
 {{- define "midaz.partitionConvertCronJobName" -}}
-{{- include "midaz.partitionCronJobNameWithSuffix" (dict "context" .context "product" .product "suffix" "partition-convert") -}}
+{{- include "midaz.partitionCronJobNameWithSuffix" (dict "context" .context "product" .product "suffix" (printf "partition-convert-%s" .step)) -}}
 {{- end -}}
 
 {{/* One index build bound as a quoted integer. */}}
@@ -169,26 +169,32 @@ spec:
           {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes") "owner" true "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.build" .product)) | nindent 10 }}
 {{- end -}}
 
-{{/* Suspended, one convert step per Job: an operator starts it with kubectl create job --from=cronjob/<name>. */}}
+{{/* Suspended, one CronJob per convert step: an operator starts a step with kubectl create job --from=cronjob/<name>.
+     The runner validates every flag it is given on every step (--cut against the clock), so each step gets only its own. */}}
 {{- define "midaz.partitionConvertCronJob" -}}
 {{- $ctx := .context -}}
+{{- $step := .step -}}
 {{- $partition := (index $ctx.Values .product).partition | default dict -}}
 {{- $convert := dig "convert" dict $partition -}}
-{{- $component := printf "%s-partition-convert" (index $ctx.Values .product).name -}}
+{{- $component := printf "%s-partition-convert-%s" (index $ctx.Values .product).name $step -}}
 {{- $labels := dict "context" $ctx "component" $component "name" $component "fit" true }}
-{{- $args := list "convert" "--step" ($convert.step | default "check" | toString) -}}
+{{- $args := list "convert" "--step" $step -}}
 {{- with $convert.tenant }}{{ $args = concat $args (list "--tenant" (toString .)) }}{{ end -}}
+{{- if eq $step "prepare" -}}
 {{- with $convert.cut }}{{ $args = concat $args (list "--cut" (toString .)) }}{{ end -}}
 {{- if not (kindIs "invalid" $convert.freeBytes) }}{{ $args = concat $args (list "--free-bytes" (int64 $convert.freeBytes | toString)) }}{{ end -}}
-{{- if eq (toString $convert.allowUnidentifiedSessions) "true" }}{{ $args = append $args "--allow-unidentified-sessions" }}{{ end -}}
-{{- if eq (toString $convert.allowEnsureNotSeen) "true" }}{{ $args = append $args "--allow-ensure-not-seen" }}{{ end -}}
+{{- end -}}
+{{- if and (has $step (list "prepare" "swap")) (eq (toString $convert.allowUnidentifiedSessions) "true") }}{{ $args = append $args "--allow-unidentified-sessions" }}{{ end -}}
+{{- if and (eq $step "prepare") (eq (toString $convert.allowEnsureNotSeen) "true") }}{{ $args = append $args "--allow-ensure-not-seen" }}{{ end -}}
+{{- if eq $step "swap" -}}
 {{- if eq (toString $convert.allowOldPending) "true" }}{{ $args = append $args "--allow-old-pending" }}{{ end -}}
 {{- with $convert.swapLockWait }}{{ $args = concat $args (list "--swap-lock-wait" (toString .)) }}{{ end -}}
-{{- with $convert.swapExecution }}{{ $args = concat $args (list "--swap-execution" (toString .)) }}{{ end }}
+{{- with $convert.swapExecution }}{{ $args = concat $args (list "--swap-execution" (toString .)) }}{{ end -}}
+{{- end }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "midaz.partitionConvertCronJobName" . }}
+  name: {{ include "midaz.partitionConvertCronJobName" (dict "context" $ctx "product" .product "step" $step) }}
   labels:
     {{- include "midaz.labels" $labels | nindent 4 }}
   annotations:

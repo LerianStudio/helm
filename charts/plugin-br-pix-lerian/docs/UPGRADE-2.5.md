@@ -56,7 +56,7 @@ That is 27 routes: 13 on SPI, 7 on Pix Automatico and 7 on the COB hub (the `/co
 
 New in Pix 1.7.0, not moved: `POST /spi/v1/settlement-reports/sweep`.
 
-Through this chart the Pix Automatico execution routes were never reachable before (the chart refused `/pixauto/internal` since 2.1.0); since Pix 1.7.0 they are served under `/pixauto/v1`, which the default route already publishes; this chart version does not change the pixauto routes.
+Through this chart the Pix Automatico execution routes were never reachable before (the chart refused `/pixauto/internal` since 2.1.0); since Pix 1.7.0 they are served under `/pixauto/v1`, which the default route already publishes; this chart version only adds the Exact `/pixauto/version` route to the pixauto defaults.
 
 **Who is affected:**
 

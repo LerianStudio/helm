@@ -313,7 +313,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.2.2` | 3.5.0 |
+| `2.2.3` | 3.5.1 |
 -----------------
 
 ### Matcher

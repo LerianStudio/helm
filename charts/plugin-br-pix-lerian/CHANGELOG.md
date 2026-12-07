@@ -1,5 +1,17 @@
 # Plugin-br-pix-lerian Changelog
 
+## [2.4.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.4.0)
+
+⚠️ Breaking changes / action required:
+- This release updates the Helm chart components to `1.7.0` and introduces new environment variables that may require configuration. Before upgrading, review your deployment values and set any new variables your environment needs. (#3418, @lerian-studio-midaz-push-bot)
+
+🧰 Maintenance:
+- Added Helm upgrade guides to the documentation for plugin-br-pix-lerian `v2.3.0` and `v2.2.2`. (#3340, #3308, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-lerian-v2.3.0...plugin-br-pix-lerian-v2.4.0)
+
+---
+
 ## [2.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.3.0)
 
 ✨ Features:

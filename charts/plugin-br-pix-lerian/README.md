@@ -560,6 +560,8 @@ Three independent ingress surfaces, all `enabled: false` by default:
 
 Each route names a component by its `values.yaml` key, which is the single source of the enabled flag, the Service name, and the backend port. Routes whose component is disabled are skipped. If you also set `serviceName`, it must name the same component, or the render fails.
 
+`appsIngress` publishes only the client API (`/spi/v1`, `/dict-hub/v1`, `/dict-proxy`, `/cob-hub/v1`, `/cob-proxy`, `/pixauto/v1`, the canonical streaming manifest and the Exact health routes), and a route that would publish an app's `/internal` group fails the render.
+
 The chart fails the render for one workload published without authentication and renders successfully for every other — **do not read a successful render as proof that the published surface is protected.** The check is also blind when `<component>.useExistingSecret: true`, since the chart cannot read your Secret. In that configuration the external Secret **must** carry `PLUGIN_AUTH_ENABLED` set to a true value; setting the key in `<component>.extraEnvVars` instead keeps the check effective.
 
 ### In-cluster URLs

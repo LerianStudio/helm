@@ -1273,17 +1273,28 @@ appsIngress:
   #                     the render fails. The two spellings always describe the
   #                     same component — letting them diverge would pair one
   #                     component's Service with another component's port.
+  #
+  # A route that would publish an app's `/internal` group (an `/internal` segment,
+  # or a non-Exact route at `/<app>` or `/`) fails the render.
   routes:
-    - path: /spi
+    - path: /spi/v1
       pathType: Prefix
+      component: spi
+      serviceName: spi
+    - path: /spi/health
+      pathType: Exact
       component: spi
       serviceName: spi
     - path: /v1/streaming/manifest
       pathType: Exact
       component: spi
       serviceName: spi
-    - path: /dict-hub
+    - path: /dict-hub/v1
       pathType: Prefix
+      component: dictHub
+      serviceName: dict-hub
+    - path: /dict-hub/health
+      pathType: Exact
       component: dictHub
       serviceName: dict-hub
     # The two proxy routes below stay listed but render nothing while dictProxy /
@@ -1292,8 +1303,12 @@ appsIngress:
       pathType: Prefix
       component: dictProxy
       serviceName: dict-proxy
-    - path: /cob-hub
+    - path: /cob-hub/v1
       pathType: Prefix
+      component: cobHub
+      serviceName: cob-hub
+    - path: /cob-hub/health
+      pathType: Exact
       component: cobHub
       serviceName: cob-hub
     - path: /cob-proxy
@@ -1302,13 +1317,14 @@ appsIngress:
       serviceName: cob-proxy
     # -- Pix Automatico is published as TWO narrow routes instead of the bare
     # /pixauto prefix it used to carry. The bare prefix also published the M2M
-    # group /pixauto/internal/v1/* — the inbound BACEN-derived recurrence
-    # callbacks and the scheduler execution sweep — on the apps host.
+    # group /pixauto/internal/v1/* on the apps host. Since Pix 1.7.0 that group
+    # holds only the adapter callbacks and /apix/blocks.
     #
     # /pixauto/v1 covers everything a client needs: the payer surface
     # (authorization requests, authorizations, scheduled payments), the
-    # notification-outbox reprocess endpoint, and the streaming manifest, which
-    # the app mounts at {prefix}/v1/streaming/manifest.
+    # execution routes (/pixauto/v1/executions/*), the notification-outbox
+    # reprocess endpoint, and the streaming manifest, which the app mounts at
+    # {prefix}/v1/streaming/manifest.
     #
     # /pixauto/health: Exact liveness route on the main port; readiness is on 8099,
     # which no Ingress routes to.

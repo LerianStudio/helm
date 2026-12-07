@@ -347,6 +347,79 @@ postgresql:
       - name: POSTGRESQL_TCP_KEEPALIVES_COUNT
         value: "5"
 # ==============================================================================
+# VALKEY SUB-CHART (Bitnami)
+# Holds only the rate limiter's counters (ADR-003 as amended), shared by every
+# replica. The limiter is fail-closed: with Valkey unreachable the API answers
+# 503 and the readiness check `valkey` fails; in production the app does not
+# boot without REDIS_HOST. Counters expire with their window, so nothing here
+# needs to survive a restart: no persistence.
+# Default: enabled, standalone, plaintext inside the cluster (ALLOW_INSECURE_TLS
+# is "true" by default in app.configmap).
+# External Valkey: set valkey.enabled=false and app.configmap.REDIS_HOST
+# (host:port), REDIS_USER, REDIS_TLS / REDIS_CA_CERT, and app.secrets.REDIS_PASSWORD.
+# ==============================================================================
+valkey:
+  enabled: true
+  # Kept for parity with the other charts' subchart blocks; external Valkey is
+  # valkey.enabled=false.
+  external: false
+  global:
+    security:
+      allowInsecureImages: true
+  image:
+    repository: bitnamisecure/valkey
+    tag: "latest"
+    # latest (Valkey 9.1.2), pinned: the same digest the midaz chart runs.
+    digest: "sha256:4dc6511a8a9d4d4cbf3ccf1270ddcc6929819a1e0f4005462cf782cc96d1c3b6"
+  architecture: standalone
+  auth:
+    enabled: true
+    # The subchart has no ACL users of its own, so this chart renders the Secret
+    # <release>-valkey-acl (templates/valkey-acl-secret.yaml): the default user's
+    # password (key valkey-password, used by the subchart's probes), the app
+    # user's password (key app-password) and the ACL file (key users.acl). Both
+    # passwords are generated once and kept across upgrades. To pin them (for a
+    # renderer without cluster access, such as Argo CD), set valkey.auth.password
+    # (default user) and app.secrets.REDIS_PASSWORD (app user) from an overlay.
+    password: ""
+    existingSecret: "{{ .Release.Name }}-valkey-acl"
+    existingSecretPasswordKey: "valkey-password"
+    # The ACL user the app logs in as (REDIS_USER). Allowed every command but
+    # the @dangerous ones (FLUSHALL, KEYS, CONFIG, DEBUG...).
+    username: "plugin_br_payments"
+  # Persistence is off, so the default appendonly is turned off too. The ACL
+  # file replaces every user, the default one included, at startup.
+  commonConfiguration: |-
+    appendonly no
+    save ""
+    aclfile /opt/bitnami/valkey/acl/users.acl
+  primary:
+    kind: Deployment
+    resourcesPreset: "small"
+    persistence:
+      enabled: false
+    extraVolumes:
+      - name: valkey-acl
+        secret:
+          secretName: "{{ .Release.Name }}-valkey-acl"
+          # Readable by any UID: the OpenShift adaptation may drop fsGroup. The
+          # file holds only SHA-256 hashes of the passwords.
+          defaultMode: 0444
+          items:
+            - key: users.acl
+              path: users.acl
+    extraVolumeMounts:
+      - name: valkey-acl
+        mountPath: /opt/bitnami/valkey/acl
+        readOnly: true
+    extraFlags:
+      # Counters only; the "small" preset leaves headroom above this.
+      - "--maxmemory 256mb"
+      # Every counter carries a TTL (its window), so when full the counters
+      # closest to expiry go first. noeviction would refuse writes and answer
+      # 503 on every route.
+      - "--maxmemory-policy volatile-ttl"
+# ==============================================================================
 # OPTIONAL OTEL COLLECTOR INTEGRATION
 # Setting otel-collector-lerian.enabled=true causes the deployment to inject
 # HOST_IP/OTEL_EXPORTER_OTLP_ENDPOINT pointing at the host node's collector.

@@ -1,0 +1,126 @@
+suite: valkey (rate limiter)
+templates:
+  - templates/secrets.yaml
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/valkey-acl-secret.yaml
+release:
+  name: pbp
+  namespace: payments
+set:
+  postgresql.enabled: true
+  app.configmap.BTG_API_BASE_URL: https://btg.example.test
+  app.configmap.BTG_AUTH_URL: https://btg.example.test/token
+  app.configmap.MIDAZ_LEDGER_URL: http://midaz:3000
+  app.configmap.ORGANIZATION_IDS: global
+  app.secrets.PROVIDER_CLIENT_ID: x
+  app.secrets.PROVIDER_CLIENT_SECRET: x
+  app.secrets.PLUGIN_AUTH_CLIENT_ID: x
+  app.secrets.PLUGIN_AUTH_CLIENT_SECRET: x
+  app.secrets.LICENSE_KEY: x
+  app.secrets.CONSULT_AUDIT_HMAC_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.BTG_WEBHOOK_HMAC_SECRET: "0123456789abcdef0123456789abcdef"
+  app.secrets.INTERNAL_API_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.CREDENTIAL_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+tests:
+  - it: points REDIS_HOST and REDIS_USER at the bundled Valkey by default
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.REDIS_HOST
+          value: pbp-valkey-primary.payments.svc.cluster.local:6379
+      - equal:
+          path: data.REDIS_USER
+          value: plugin_br_payments
+      - equal:
+          path: data.REDIS_TLS
+          value: "false"
+      - notExists:
+          path: data.REDIS_CA_CERT
+  - it: reads REDIS_PASSWORD from the ACL Secret by default
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: pbp-valkey-acl
+                key: app-password
+  - it: renders both users in the ACL Secret from the pinned passwords
+    template: templates/valkey-acl-secret.yaml
+    set:
+      valkey.auth.password: admin-pw
+      app.secrets.REDIS_PASSWORD: app-pw
+    asserts:
+      - equal:
+          path: metadata.name
+          value: pbp-valkey-acl
+      - equal:
+          path: data.valkey-password
+          value: YWRtaW4tcHc=
+      - equal:
+          path: data.app-password
+          value: YXBwLXB3
+      - equal:
+          path: data["users.acl"]
+          value: dXNlciBkZWZhdWx0IG9uICNmNjMwMjI5NmI5MzRmZDIzNjI5ZWYyMjUyYTc0NmMxZjJiNTdhN2QwNDQ2ZjA2OTIzMmEwMDdmZTBhMWYwNDZlIH4qICYqICtAYWxsCnVzZXIgcGx1Z2luX2JyX3BheW1lbnRzIG9uICMwNTU0N2RkMTFiMjk4ZTA0YjQ5MzdkYzYyYThkOTRiMjZlMjJhOGI1NjIxMjM5Yjc5NWZhODg0ZTJhMWE0Yzg2IH4qICYqICtAYWxsIC1AZGFuZ2Vyb3VzCg==
+  - it: refuses the default user as the app's ACL user
+    template: templates/valkey-acl-secret.yaml
+    set:
+      valkey.auth.username: default
+    asserts:
+      - failedTemplate:
+          errorPattern: valkey.auth.username cannot be "default"
+  - it: renders no ACL Secret and no Valkey keys when Valkey is disabled
+    set:
+      valkey.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/valkey-acl-secret.yaml
+      - notExists:
+          path: data.REDIS_HOST
+        template: templates/configmap.yaml
+      - notExists:
+          path: data.REDIS_USER
+        template: templates/configmap.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: pbp-valkey-acl
+                key: app-password
+        template: templates/deployment.yaml
+  - it: wires an external Valkey from the overlay
+    set:
+      valkey.enabled: false
+      app.configmap.REDIS_HOST: valkey.example.internal:6380
+      app.configmap.REDIS_USER: payments
+      app.configmap.REDIS_TLS: true
+      app.configmap.REDIS_CA_CERT: Q0EK
+      app.secrets.REDIS_PASSWORD: ext-pw
+    asserts:
+      - equal:
+          path: data.REDIS_HOST
+          value: valkey.example.internal:6380
+        template: templates/configmap.yaml
+      - equal:
+          path: data.REDIS_USER
+          value: payments
+        template: templates/configmap.yaml
+      - equal:
+          path: data.REDIS_TLS
+          value: "true"
+        template: templates/configmap.yaml
+      - equal:
+          path: data.REDIS_CA_CERT
+          value: Q0EK
+        template: templates/configmap.yaml
+      - equal:
+          path: stringData.REDIS_PASSWORD
+          value: ext-pw
+        template: templates/secrets.yaml

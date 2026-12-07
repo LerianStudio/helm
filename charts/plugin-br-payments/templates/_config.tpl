@@ -88,3 +88,56 @@ The single gate every guard and Job reads.
 {{- $raw := include "lerian-common.globalValue" (dict "context" . "configmap" $cm "block" "multiTenant" "field" "enabled" "nativeKey" "MULTI_TENANT_ENABLED" "default" "") -}}
 {{- if eq (toString $raw | trim | lower) "true" }}true{{ end -}}
 {{- end -}}
+
+{{/*
+plugin-br-payments.valkeyBundled — "true" when the bundled valkey subchart is in
+play: valkey.enabled is not explicitly "false" and valkey.external is not set.
+Compared as a string for the reason "postgresql.enabled" documents.
+*/}}
+{{- define "plugin-br-payments.valkeyBundled" -}}
+{{- $vk := .Values.valkey | default dict -}}
+{{- if and (ne (toString $vk.enabled) "false") (not $vk.external) -}}
+true
+{{- else -}}
+false
+{{- end -}}
+{{- end -}}
+
+{{/*
+plugin-br-payments.valkeyAclSecretName — the Secret the bundled Valkey reads its
+default-user password from (valkey.auth.existingSecret, rendered with tpl as
+the subchart does) and that carries the app user's password and the ACL file.
+*/}}
+{{- define "plugin-br-payments.valkeyAclSecretName" -}}
+{{- $auth := (.Values.valkey | default dict).auth | default dict -}}
+{{- tpl (default "{{ .Release.Name }}-valkey-acl" $auth.existingSecret) . -}}
+{{- end -}}
+
+{{/*
+plugin-br-payments.bundledValkeyHost — host:port of the bundled Valkey's primary
+Service ("" when it is not bundled). Derived from the subchart's own name helper,
+so it honours release-name collapse, nameOverride and fullnameOverride.
+*/}}
+{{- define "plugin-br-payments.bundledValkeyHost" -}}
+{{- if eq (include "plugin-br-payments.valkeyBundled" .) "true" -}}
+{{- $vkFullname := include "common.names.dependency.fullname" (dict "chartName" "valkey" "chartValues" (index .Values "valkey") "context" .) -}}
+{{- printf "%s-primary.%s.svc.cluster.local:6379" $vkFullname .Release.Namespace -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+plugin-br-payments.redisHost / redisUser — REDIS_HOST and REDIS_USER: the overlay
+value when set, else the bundled Valkey's Service and ACL user, else "" (the key
+is then not rendered; in production the app refuses to boot without REDIS_HOST).
+*/}}
+{{- define "plugin-br-payments.redisHost" -}}
+{{- include "plugin-br-payments.cfg" (dict "root" . "key" "REDIS_HOST" "default" (include "plugin-br-payments.bundledValkeyHost" .)) -}}
+{{- end -}}
+
+{{- define "plugin-br-payments.redisUser" -}}
+{{- $default := "" -}}
+{{- if eq (include "plugin-br-payments.valkeyBundled" .) "true" -}}
+{{- $default = (.Values.valkey.auth | default dict).username | default "" -}}
+{{- end -}}
+{{- include "plugin-br-payments.cfg" (dict "root" . "key" "REDIS_USER" "default" $default) -}}
+{{- end -}}

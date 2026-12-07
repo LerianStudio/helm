@@ -78,7 +78,9 @@
           "type": "object",
           "description": "Optional signed licence file: an existing Secret mounted as a directory; replaces secrets.LICENSE_KEY.",
           "properties": {
-            "existingSecret": { "type": "string" }
+            "existingSecret": {
+              "type": "string"
+            }
           },
           "additionalProperties": false
         },
@@ -99,6 +101,7 @@
               "ACCOUNT_VALIDATION_DISABLED",
               "AGGRESSIVE_RATE_LIMIT_MAX",
               "AGGRESSIVE_RATE_LIMIT_WINDOW_SEC",
+              "ALLOW_INSECURE_REDIS",
               "ALLOW_INSECURE_TLS",
               "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS",
               "ANTIFRAUD_PARTNER_HOSTS",
@@ -265,6 +268,7 @@
               "RATE_LIMIT_ENABLED",
               "RATE_LIMIT_MAX",
               "RATE_LIMIT_READ",
+              "RATE_LIMIT_REDIS_TIMEOUT_MS",
               "RATE_LIMIT_WINDOW_SEC",
               "RATE_LIMIT_WRITE",
               "RECONCILIATION_BATCH_RECOVERY_ALERT_AGE",
@@ -288,6 +292,20 @@
               "RECONCILIATION_PAYMENT_GRACE_PERIOD",
               "RECONCILIATION_WEBHOOK_CLAIM_LEASE",
               "RECONCILIATION_WEBHOOK_SILENCE_WINDOW",
+              "REDIS_CA_CERT",
+              "REDIS_DB",
+              "REDIS_DIAL_TIMEOUT",
+              "REDIS_HOST",
+              "REDIS_MASTER_NAME",
+              "REDIS_MAX_RETRIES",
+              "REDIS_MIN_IDLE_CONNS",
+              "REDIS_POOL_SIZE",
+              "REDIS_POOL_TIMEOUT",
+              "REDIS_PROTOCOL",
+              "REDIS_READ_TIMEOUT",
+              "REDIS_TLS",
+              "REDIS_USER",
+              "REDIS_WRITE_TIMEOUT",
               "RELAXED_RATE_LIMIT_MAX",
               "RELAXED_RATE_LIMIT_WINDOW_SEC",
               "REQUEST_TIMEOUT_SEC",
@@ -346,6 +364,7 @@
               "POSTGRES_REPLICA_PASSWORD",
               "PROVIDER_CLIENT_ID",
               "PROVIDER_CLIENT_SECRET",
+              "REDIS_PASSWORD",
               "SANDBOX_FAKEBTG_ADMIN_KEY"
             ]
           }
@@ -354,6 +373,10 @@
       "additionalProperties": true
     },
     "postgresql": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "valkey": {
       "type": "object",
       "additionalProperties": true
     },

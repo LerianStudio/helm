@@ -77,6 +77,27 @@ data:
   {{- if hasKey $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC" }}
   CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC: {{ index $cm "CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC" | quote }}
   {{- end }}
+  {{- if hasKey $cm "RATE_LIMIT_REDIS_TIMEOUT_MS" }}
+  RATE_LIMIT_REDIS_TIMEOUT_MS: {{ index $cm "RATE_LIMIT_REDIS_TIMEOUT_MS" | quote }}
+  {{- end }}
+  # ====================================================================
+  # VALKEY (rate limiter counters; ADR-003 as amended)
+  # ====================================================================
+  {{- /* REDIS_HOST / REDIS_USER default to the bundled Valkey's Service and ACL
+     user; with valkey.enabled=false they render only when set. REDIS_PASSWORD
+     comes from the Valkey ACL Secret (bundled) or app.secrets (external). */}}
+  {{- with (include "plugin-br-payments.redisHost" .) }}
+  REDIS_HOST: {{ . | quote }}
+  {{- end }}
+  {{- with (include "plugin-br-payments.redisUser" .) }}
+  REDIS_USER: {{ . | quote }}
+  {{- end }}
+  REDIS_TLS: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "REDIS_TLS" "default" "false") | quote }}
+  {{- range $key := list "REDIS_CA_CERT" "REDIS_MASTER_NAME" "REDIS_DB" "REDIS_PROTOCOL" "REDIS_POOL_SIZE" "REDIS_MIN_IDLE_CONNS" "REDIS_POOL_TIMEOUT" "REDIS_READ_TIMEOUT" "REDIS_WRITE_TIMEOUT" "REDIS_DIAL_TIMEOUT" "REDIS_MAX_RETRIES" "ALLOW_INSECURE_REDIS" }}
+  {{- if hasKey $cm $key }}
+  {{ $key }}: {{ index $cm $key | quote }}
+  {{- end }}
+  {{- end }}
   # ====================================================================
   # MULTI-TENANCY
   # ====================================================================

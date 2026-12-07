@@ -82,6 +82,10 @@ jobs:
         Markdown Liquid Guard
       merge_method: merge
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
+      # In the ticket's thread, once Severino confirms the card, Helmilton sends the label and tags Noro
+      # (U0CJ1U7KDFW), who hands the review to the domain agent (shared severino-ticket composite).
+      ticket_classification: operational-excellence
+      ticket_agent: U0CJ1U7KDFW
     secrets:
       APP_ID: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_PRIVATE_KEY }}
@@ -109,6 +113,10 @@ jobs:
         image-refs / Chart Image Refs
         Markdown Liquid Guard
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
+      # In the ticket's thread, once Severino confirms the card, Helmilton sends the label and tags Noro
+      # (U0CJ1U7KDFW), who hands the review to the domain agent (shared severino-ticket composite).
+      ticket_classification: operational-excellence
+      ticket_agent: U0CJ1U7KDFW
     secrets:
       SLACK_BOT_TOKEN_HELM: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
       SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}

@@ -29,12 +29,14 @@ Inputs (dict):
 {{- $cloudBlk := include "lerian-common.cloud.block" (dict "context" .context "kind" .block) | fromYaml -}}
 {{/* Use presence checks (not sprig `default`/`empty`) at every tier so an explicit
      boolean `false` (native key, global block, cloud preset, or default) wins
-     instead of falling through to a lower-priority value. */}}
-{{- if hasKey $cm .nativeKey -}}
+     instead of falling through to a lower-priority value. A present-but-null key
+     (`field:` with no value) is treated as unset via `kindIs "invalid"`, so the
+     lower-priority tier or the default still applies (#2503). */}}
+{{- if and (hasKey $cm .nativeKey) (not (kindIs "invalid" (index $cm .nativeKey))) -}}
 {{- index $cm .nativeKey -}}
-{{- else if hasKey $blk .field -}}
+{{- else if and (hasKey $blk .field) (not (kindIs "invalid" (index $blk .field))) -}}
 {{- index $blk .field -}}
-{{- else if hasKey $cloudBlk .field -}}
+{{- else if and (hasKey $cloudBlk .field) (not (kindIs "invalid" (index $cloudBlk .field))) -}}
 {{- index $cloudBlk .field -}}
 {{- else if hasKey . "default" -}}
 {{- .default -}}
@@ -61,9 +63,10 @@ Inputs (dict):
 {{- define "lerian-common.cfgValue" -}}
 {{- $cm := .configmap | default dict -}}
 {{- $p := .params | default dict -}}
-{{- if hasKey $cm .nativeKey -}}
+{{/* Present-but-null keys fall through (same contract as globalValue, #2503). */}}
+{{- if and (hasKey $cm .nativeKey) (not (kindIs "invalid" (index $cm .nativeKey))) -}}
 {{- index $cm .nativeKey -}}
-{{- else if hasKey $p .field -}}
+{{- else if and (hasKey $p .field) (not (kindIs "invalid" (index $p .field))) -}}
 {{- index $p .field -}}
 {{- else if hasKey . "default" -}}
 {{- .default -}}

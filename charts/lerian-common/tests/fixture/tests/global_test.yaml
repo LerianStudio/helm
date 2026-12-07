@@ -1,0 +1,33 @@
+suite: lerian-common globalValue / cfgValue null handling (#2503)
+templates:
+  - templates/globalvalue.yaml
+tests:
+  - it: a present-but-null global value falls through to the default
+    values:
+      - testdata/nulls.yaml
+    asserts:
+      - equal: {path: data.authEnabled, value: "true"}
+
+  - it: a present-but-null clean param falls through to the default (cfgValue)
+    values:
+      - testdata/nulls.yaml
+    asserts:
+      - equal: {path: data.auditEnabled, value: "true"}
+
+  - it: an explicit false global value wins over the default
+    set:
+      global: {auth: {enabled: false}}
+    asserts:
+      - equal: {path: data.authEnabled, value: "false"}
+
+  - it: an explicit true global value wins over the default
+    set:
+      global: {auth: {enabled: true}}
+    asserts:
+      - equal: {path: data.authEnabled, value: "true"}
+
+  - it: an explicit false clean param wins over the default (cfgValue)
+    set:
+      app: {ledger: {audit: {enabled: false}}}
+    asserts:
+      - equal: {path: data.auditEnabled, value: "false"}

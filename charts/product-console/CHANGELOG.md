@@ -1,5 +1,14 @@
 # Product-console Changelog
 
+## [4.5.12](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.12)
+
+🧰 Maintenance:
+- Routine automated dependency update that bumps the product-console component to `3.11.0`. (#3429, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.11...product-console-v4.5.12)
+
+---
+
 ## [4.5.11](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.11)
 
 🧰 Maintenance:

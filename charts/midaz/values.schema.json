@@ -460,6 +460,46 @@
               },
               "additionalProperties": true
             },
+            "convertIntention": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Render four suspended CronJobs, <fullname>-partition-convert-intention-<step> for check, run, status and abort, that move a populated transaction_intention to the partitioned layout (ledger tags >= 4.7.0-beta.97 except 4.7.0-rc.1 to 4.7.0-rc.3, which have no convert-intention command)"
+                },
+                "tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Tenant whose database each step runs on (every step); required in multi-tenant mode"
+                },
+                "freeBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": null,
+                  "description": "Free disk of the database volume, in bytes, for check and run; empty leaves --free-bytes out"
+                },
+                "activeDeadlineSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Hard timeout for one step, in seconds; empty sets no deadline"
+                },
+                "ttlSecondsAfterFinished": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 2592000,
+                  "description": "How long a finished convert-intention Job is kept"
+                }
+              },
+              "additionalProperties": true
+            },
             "ownerCredentials": {
               "type": "object",
               "description": "Role that owns transaction and operation, for every ledger partition run: the reconcile hook and the ensure, build and convert Jobs (single-tenant only); empty keeps the transaction database credentials. Create existingSecret before the install or upgrade that sets it: the reconcile hook reads it",

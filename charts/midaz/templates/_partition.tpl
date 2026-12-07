@@ -25,6 +25,15 @@ true
 {{- end -}}
 {{- end -}}
 
+{{/* The convert-intention verb ships from 4.7.0-beta.97; 4.7.0-rc.1 to rc.3 sort after it but were cut before it.
+     A later 4.7.0 release candidate or the 4.7.0 release carries it only when cut after that beta. */}}
+{{- define "midaz.partitionConvertIntentionSupported" -}}
+{{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
+{{- if semverCompare ">=4.7.0-beta.97, != 4.7.0-rc.1, != 4.7.0-rc.2, != 4.7.0-rc.3" $tag -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Argo CD gates a sync on a resource's health only while a later wave, or a hook in the same wave, is
      still pending: both products' CronJobs go after every hook and Deployment so a Degraded one cannot stop them. */}}
 {{- define "midaz.partitionLastWave" -}}
@@ -59,7 +68,7 @@ true
 {{- end -}}
 
 {{- define "midaz.partitionConvertCronJobName" -}}
-{{- include "midaz.partitionCronJobNameWithSuffix" (dict "context" .context "product" .product "suffix" (printf "partition-convert-%s" .step)) -}}
+{{- include "midaz.partitionCronJobNameWithSuffix" (dict "context" .context "product" .product "suffix" (printf "partition-%s-%s" (.verb | default "convert") .step)) -}}
 {{- end -}}
 
 {{/* One index build bound as a quoted integer. */}}
@@ -169,17 +178,23 @@ spec:
           {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes") "owner" true "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.build" .product)) | nindent 10 }}
 {{- end -}}
 
-{{/* Suspended, one CronJob per convert step: an operator starts a step with kubectl create job --from=cronjob/<name>.
+{{/* Suspended, one CronJob per step of a convert verb (`convert`, or `convert-intention` with its values under
+     convertIntention): an operator starts a step with kubectl create job --from=cronjob/<name>.
      The runner validates every flag it is given on every step (--cut against the clock), so each step gets only its own. */}}
 {{- define "midaz.partitionConvertCronJob" -}}
 {{- $ctx := .context -}}
 {{- $step := .step -}}
+{{- $verb := .verb | default "convert" -}}
+{{- $key := ternary "convertIntention" "convert" (eq $verb "convert-intention") -}}
 {{- $partition := (index $ctx.Values .product).partition | default dict -}}
-{{- $convert := dig "convert" dict $partition -}}
-{{- $component := printf "%s-partition-convert-%s" (index $ctx.Values .product).name $step -}}
+{{- $convert := dig $key dict $partition -}}
+{{- $component := printf "%s-partition-%s-%s" (index $ctx.Values .product).name $verb $step -}}
 {{- $labels := dict "context" $ctx "component" $component "name" $component "fit" true }}
-{{- $args := list "convert" "--step" $step -}}
+{{- $args := list $verb "--step" $step -}}
 {{- with $convert.tenant }}{{ $args = concat $args (list "--tenant" (toString .)) }}{{ end -}}
+{{- if eq $verb "convert-intention" -}}
+{{- if and (has $step (list "check" "run")) (not (kindIs "invalid" $convert.freeBytes)) }}{{ $args = concat $args (list "--free-bytes" (int64 $convert.freeBytes | toString)) }}{{ end -}}
+{{- else -}}
 {{- if eq $step "prepare" -}}
 {{- with $convert.cut }}{{ $args = concat $args (list "--cut" (toString .)) }}{{ end -}}
 {{- if not (kindIs "invalid" $convert.freeBytes) }}{{ $args = concat $args (list "--free-bytes" (int64 $convert.freeBytes | toString)) }}{{ end -}}
@@ -190,11 +205,12 @@ spec:
 {{- if eq (toString $convert.allowOldPending) "true" }}{{ $args = append $args "--allow-old-pending" }}{{ end -}}
 {{- with $convert.swapLockWait }}{{ $args = concat $args (list "--swap-lock-wait" (toString .)) }}{{ end -}}
 {{- with $convert.swapExecution }}{{ $args = concat $args (list "--swap-execution" (toString .)) }}{{ end -}}
+{{- end -}}
 {{- end }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "midaz.partitionConvertCronJobName" (dict "context" $ctx "product" .product "step" $step) }}
+  name: {{ include "midaz.partitionConvertCronJobName" (dict "context" $ctx "product" .product "verb" $verb "step" $step) }}
   labels:
     {{- include "midaz.labels" $labels | nindent 4 }}
   annotations:
@@ -225,7 +241,7 @@ spec:
           labels:
             {{- include "midaz.podLabels" $labels | nindent 12 }}
         spec:
-          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" $args "owner" true "extraEnv" (list (dict "name" "PARTITION_CONVERT_ENABLED" "value" "true")) "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.convert" .product)) | nindent 10 }}
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" $args "owner" true "extraEnv" (list (dict "name" "PARTITION_CONVERT_ENABLED" "value" "true")) "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.%s" .product $key)) | nindent 10 }}
 {{- end -}}
 
 {{/* Run after migrations; the daily pass retries unavailable databases or indexes. */}}

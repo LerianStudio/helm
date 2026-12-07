@@ -328,11 +328,16 @@ Midaz deploys the following core services:
 | `ledger.partition.convert.swapExecution` | Execution limit of one swap attempt, a Go duration (`--swap-execution`), passed to `swap` only; empty takes the runner's default. | `""` |
 | `ledger.partition.convert.activeDeadlineSeconds` | Hard timeout for one step, in seconds; empty sets none (a deadline that cuts a key build loses it). | empty |
 | `ledger.partition.convert.ttlSecondsAfterFinished` | How long a finished convert Job and its log are kept. | `2592000` |
+| `ledger.partition.convertIntention.enabled` | Ledger only. Render four suspended CronJobs, `<fullname>-partition-convert-intention-<step>` for `check`, `run`, `status` and `abort`, that move a populated `transaction_intention` to the partitioned layout; ledger tags from `4.7.0-beta.97` except `4.7.0-rc.1` to `4.7.0-rc.3`. Turn it on only while a conversion is open (see [Converting a Populated transaction_intention](#converting-a-populated-transaction_intention)). | `false` |
+| `ledger.partition.convertIntention.tenant` | Tenant whose database every step runs on (`--tenant`); required in multi-tenant mode, refused in single-tenant mode. | `""` |
+| `ledger.partition.convertIntention.freeBytes` | Free disk of the database volume, in bytes (`--free-bytes`), passed to `check` and `run` only; empty leaves the flag out. | empty |
+| `ledger.partition.convertIntention.activeDeadlineSeconds` | Hard timeout for one step, in seconds; empty sets none (a deadline that cuts the key build loses it). | empty |
+| `ledger.partition.convertIntention.ttlSecondsAfterFinished` | How long a finished convert-intention Job and its log are kept. | `2592000` |
 | `ledger.partition.resources.*` | CPU/Memory requests/limits of the partition runner pods. | See `values.yaml` |
 
 #### Partition Runner
 
-Both products run the same two workloads from their own image, ConfigMap, Secret and scheduling settings, and `tracer.partition.*` takes exactly the keys and defaults of `ledger.partition.*` except `convert`, which only the ledger has, so the key table above applies to both:
+Both products run the same two workloads from their own image, ConfigMap, Secret and scheduling settings, and `tracer.partition.*` takes exactly the keys and defaults of `ledger.partition.*` except `convert` and `convertIntention`, which only the ledger has, so the key table above applies to both:
 
 | | Ledger | Tracer |
 |---|---|---|
@@ -362,6 +367,12 @@ With `ledger.partition.convert.enabled=true` the chart renders five suspended Cr
 Each step gets only its own flags, because the runner validates every flag it receives on every step (`--cut` against the clock, so a cut already past would break `check`, `status` and `swap`): `check`, `status` and `abort` get `--tenant` only; `prepare` adds `--cut`, `--free-bytes`, `--allow-unidentified-sessions` and `--allow-ensure-not-seen`; `swap` adds `--allow-unidentified-sessions`, `--allow-old-pending`, `--swap-lock-wait` and `--swap-execution`. The table above says which value feeds which flag.
 
 The size limit of the plain index build (`PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES`, default 512 MiB, read from ledger images `4.7.0-beta.82` on) is deliberately not a `convert` value. To change it, set it in `ledger.extraEnvVars`: it lands in the ledger ConfigMap that every partition Job reads, so `check`, `status` and `prepare` read one limit.
+
+##### Converting a Populated transaction_intention
+
+Migration `000090` partitions an empty `transaction_intention` at migrate time and leaves a populated one as it is; the daily `ensure` pass then reports it as `unpartitioned`. With `ledger.partition.convertIntention.enabled=true` the chart renders four suspended CronJobs, one per `/partition convert-intention` step: `midaz-ledger-partition-convert-intention-check`, `-run`, `-status` and `-abort`. Start a step with `kubectl -n <namespace> create job <job-name> --from=cronjob/midaz-ledger-partition-convert-intention-<step>`. Each Job runs as the owner role when `ledger.partition.ownerCredentials` is set, reads the ledger ConfigMap and Secret, and sets `PARTITION_CONVERT_ENABLED=true`. A finished Job and its log stay for `ttlSecondsAfterFinished` (30 days).
+
+`check` and `status` change nothing. `run` builds the `(id, received_at)` key online, adds and validates a range below the next UTC month turn and attaches the table as the floor partition in one short transaction; it refuses within 120 hours of that turn. `abort` removes the range and the key before the swap. Every step gets `--tenant`; `check` and `run` also get `--free-bytes`, which they need while the key is left to build. The verb leaves `transaction` and `operation` as they are and shares their conversion lock, so it does not run while a `convert` of the pair is in progress.
 
 #### Creating Ledger Secret Manually
 

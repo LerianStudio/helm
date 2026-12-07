@@ -108,6 +108,11 @@
 | `ledger.partition.convert.swapExecution` | string | `""` | Execution limit of one swap attempt, a Go duration (`--swap-execution`), passed to `swap` only. Empty takes the runner's default. |
 | `ledger.partition.convert.activeDeadlineSeconds` | int | `nil` | Hard timeout for one step, in seconds. Empty sets no deadline (a deadline that cuts a key build loses it). |
 | `ledger.partition.convert.ttlSecondsAfterFinished` | int | `2592000` | How long a finished convert Job and its log are kept (30 days) |
+| `ledger.partition.convertIntention.enabled` | bool | `false` | Ledger only. Render four suspended CronJobs, `<fullname>-partition-convert-intention-<step>` for `check`, `run`, `status` and `abort`, that move a populated `transaction_intention` to the partitioned layout (ledger tags from `4.7.0-beta.97` except `4.7.0-rc.1` to `4.7.0-rc.3`). They never run by themselves: start a step with `kubectl create job --from=cronjob/<fullname>-partition-convert-intention-<step> <job-name> -n <namespace>`. Turn it on only while a conversion is open. |
+| `ledger.partition.convertIntention.tenant` | string | `""` | Tenant whose database every step runs on (`--tenant`). Required in multi-tenant mode, refused in single-tenant mode. |
+| `ledger.partition.convertIntention.freeBytes` | int | `nil` | Free disk of the database volume, in bytes (`--free-bytes`), passed to `check` and `run` only. Empty leaves the flag out. |
+| `ledger.partition.convertIntention.activeDeadlineSeconds` | int | `nil` | Hard timeout for one step, in seconds. Empty sets no deadline (a deadline that cuts the key build loses it). |
+| `ledger.partition.convertIntention.ttlSecondsAfterFinished` | int | `2592000` | How long a finished convert-intention Job and its log are kept (30 days) |
 | `ledger.partition.resources.limits` | object | See `values.yaml` | CPU and memory limits for the partition runner |
 | `ledger.partition.resources.requests` | object | See `values.yaml` | Minimum CPU and memory requests for the partition runner |
 | `ledger.imagePullSecrets` | list | `[]` | Secrets for pulling images from a private registry |

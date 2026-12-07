@@ -18,10 +18,9 @@ configmap_key_waivers:
   - plugin-br-pix-lerian:ANTIFRAUD_SECRETS_BACKEND
   - plugin-br-pix-indirect-btg:ANTIFRAUD_SECRETS_BACKEND
   - plugin-br-ted-lerian:ANTIFRAUD_SECRETS_BACKEND
-  # Flowker's secrets-backend settings: the reader to use (unset, or "tenant-manager" for
-  # the AWS Secrets Manager reader), how long read values are cached, and the application
-  # name they are filed under. None is a credential; what is read never passes through
-  # the chart.
+  # Flowker's secrets-backend settings, passed through as the chart documents them: the
+  # reader selector (unset, or "tenant-manager"), a cache TTL and an application name.
+  # None is a credential, and not every Flowker release reads them.
   - flowker:FLOWKER_SECRETS_BACKEND
   - flowker:FLOWKER_SECRETS_CACHE_TTL_SEC
   - flowker:FLOWKER_SECRETS_APPLICATION_NAME

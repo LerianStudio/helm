@@ -1,5 +1,5 @@
 <!-- {% raw %} -->
-# Helm Upgrade from v2.4.0 to v2.4.1
+# Helm Upgrade from v2.4.0 to v2.5.0
 
 ## Topics
 
@@ -16,11 +16,11 @@
 
 The default `appsIngress.routes` now publish the client API prefixes only, and the render fails for any route that would publish an app's `/internal` group. This chart version needs Pix images 1.7.0 or later.
 
-| Route | v2.4.0 | v2.4.1 |
+| Route | v2.4.0 | v2.5.0 |
 |-------|--------|--------|
-| `spi` | `/spi` (Prefix) | `/spi/v1` (Prefix) + `/spi/health` (Exact) |
-| `dictHub` | `/dict-hub` (Prefix) | `/dict-hub/v1` (Prefix) + `/dict-hub/health` (Exact) |
-| `cobHub` | `/cob-hub` (Prefix) | `/cob-hub/v1` (Prefix) + `/cob-hub/health` (Exact) |
+| `spi` | `/spi` (Prefix) | `/spi/v1` (Prefix) + `/spi/health` and `/spi/version` (Exact) |
+| `dictHub` | `/dict-hub` (Prefix) | `/dict-hub/v1` (Prefix) + `/dict-hub/health` and `/dict-hub/version` (Exact) |
+| `cobHub` | `/cob-hub` (Prefix) | `/cob-hub/v1` (Prefix) + `/cob-hub/health` and `/cob-hub/version` (Exact) |
 
 The guard fails the render when an enabled component's route has an `/internal` segment, or is a non-Exact route of `spi`, `dictHub`, `cobHub`, `pixauto` or `adapterLerian` at that app's bare prefix (`/spi`, `/dict-hub`, `/cob-hub`, `/pixauto`, `/lerian`) or at `/`, or an ALB wildcard such as `/spi/*`. It applies to `appsIngress` only; `providersIngress` is unchanged because adapter-lerian serves its webhooks under `/lerian/internal/v1`.
 
@@ -61,8 +61,8 @@ Through this chart the Pix Automatico execution routes were never reachable befo
 **Who is affected:**
 
 - **A client or operator that calls any route above through the ingress.** Change the URL to the Pix 1.7.0 path.
-- **A client whose `appsIngress.routes` override uses a bare `/spi`, `/dict-hub`, `/cob-hub` or `/pixauto` Prefix, `/`, `/spi/*` or any `/internal` path.** `helm template`, `install` and `upgrade` fail with `plugin-br-pix-lerian: appsIngress route "/spi" (pathType Prefix) publishes an /internal route group on the apps host. /internal routes are in-cluster calls between Pix components and must not be routed from outside the cluster. Publish the client API prefix instead (/spi/v1, /dict-hub/v1, /cob-hub/v1, /pixauto/v1), as values.yaml ships by default.` Replace each such route with `Prefix /<app>/v1` plus `Exact /<app>/health` (and `Exact /<app>/version` if you probe it from outside).
-- **A client on the default routes.** `/spi`, `/dict-hub` and `/cob-hub` paths outside `/v1` and `/health` (including `<prefix>/internal/*` and `<prefix>/version`) are no longer answered on the apps host.
+- **A client whose `appsIngress.routes` override uses a bare `/spi`, `/dict-hub`, `/cob-hub` or `/pixauto` Prefix, `/`, `/spi/*` or any `/internal` path.** `helm template`, `install` and `upgrade` fail with `plugin-br-pix-lerian: appsIngress route "/spi" (pathType Prefix) publishes an /internal route group on the apps host. /internal routes are in-cluster calls between Pix components and must not be routed from outside the cluster. Publish the client API prefix instead (/spi/v1, /dict-hub/v1, /cob-hub/v1, /pixauto/v1), as values.yaml ships by default.` Replace each such route with `Prefix /<app>/v1` plus `Exact /<app>/health` and `Exact /<app>/version`.
+- **A client on the default routes.** `/spi`, `/dict-hub` and `/cob-hub` paths outside `/v1`, `/health` and `/version` (including `<prefix>/internal/*` and `<prefix>/readyz`) are no longer answered on the apps host.
 
 **How to handle it:**
 
@@ -89,7 +89,7 @@ and likewise `/dict-hub/v1` and `/cob-hub/v1`.
 ## Preview changes before upgrading
 
 ```bash
-helm diff upgrade <release-name> oci://ghcr.io/lerianstudio/plugin-br-pix-lerian-helm --namespace <namespace> --version 2.4.1
+helm diff upgrade <release-name> oci://ghcr.io/lerianstudio/plugin-br-pix-lerian-helm --namespace <namespace> --version 2.5.0
 ```
 
 > **Note:** Requires the [helm-diff plugin](https://github.com/databus23/helm-diff). Install with: `helm plugin install https://github.com/databus23/helm-diff`
@@ -97,6 +97,6 @@ helm diff upgrade <release-name> oci://ghcr.io/lerianstudio/plugin-br-pix-lerian
 ## Command to upgrade
 
 ```bash
-helm upgrade <release-name> oci://ghcr.io/lerianstudio/plugin-br-pix-lerian-helm --namespace <namespace> --version 2.4.1
+helm upgrade <release-name> oci://ghcr.io/lerianstudio/plugin-br-pix-lerian-helm --namespace <namespace> --version 2.5.0
 ```
 <!-- {% endraw %} -->

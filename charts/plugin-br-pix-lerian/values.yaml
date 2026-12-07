@@ -1285,6 +1285,10 @@ appsIngress:
       pathType: Exact
       component: spi
       serviceName: spi
+    - path: /spi/version
+      pathType: Exact
+      component: spi
+      serviceName: spi
     - path: /v1/streaming/manifest
       pathType: Exact
       component: spi
@@ -1294,6 +1298,10 @@ appsIngress:
       component: dictHub
       serviceName: dict-hub
     - path: /dict-hub/health
+      pathType: Exact
+      component: dictHub
+      serviceName: dict-hub
+    - path: /dict-hub/version
       pathType: Exact
       component: dictHub
       serviceName: dict-hub
@@ -1308,6 +1316,10 @@ appsIngress:
       component: cobHub
       serviceName: cob-hub
     - path: /cob-hub/health
+      pathType: Exact
+      component: cobHub
+      serviceName: cob-hub
+    - path: /cob-hub/version
       pathType: Exact
       component: cobHub
       serviceName: cob-hub
@@ -1326,8 +1338,8 @@ appsIngress:
     # reprocess endpoint, and the streaming manifest, which the app mounts at
     # {prefix}/v1/streaming/manifest.
     #
-    # /pixauto/health: Exact liveness route on the main port; readiness is on 8099,
-    # which no Ingress routes to.
+    # /pixauto/health and /pixauto/version: Exact routes on the main port (liveness and
+    # build identity); readiness is on 8099, which no Ingress routes to.
     #
     # /pixauto/internal/v1/* is deliberately absent and must stay absent.
     # templates/ingress-apps.yaml fails the render if a route reintroduces it.
@@ -1336,6 +1348,10 @@ appsIngress:
       component: pixauto
       serviceName: pixauto
     - path: /pixauto/health
+      pathType: Exact
+      component: pixauto
+      serviceName: pixauto
+    - path: /pixauto/version
       pathType: Exact
       component: pixauto
       serviceName: pixauto

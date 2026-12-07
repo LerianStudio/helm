@@ -14,6 +14,9 @@ tests:
       - contains: {path: 'spec.rules[0].http.paths', content: {path: /dict-hub/v1, pathType: Prefix}, any: true}
       - contains: {path: 'spec.rules[0].http.paths', content: {path: /cob-hub/v1, pathType: Prefix}, any: true}
       - contains: {path: 'spec.rules[0].http.paths', content: {path: /spi/health, pathType: Exact}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /spi/version, pathType: Exact}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /dict-hub/version, pathType: Exact}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /cob-hub/version, pathType: Exact}, any: true}
   - it: refuses a bare app prefix
     set: {appsIngress.routes: [{component: spi, path: /spi}]}
     asserts: [failedTemplate: {errorPattern: 'route "/spi" \(pathType Prefix\) publishes an /internal'}]

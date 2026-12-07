@@ -49,6 +49,10 @@ jobs:
       docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
       ci_committer: lerian-studio
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
+      # In the ticket's thread, once Severino confirms the card, Helmilton sends the label and tags Noro
+      # (U0CJ1U7KDFW), who hands the review to the domain agent (shared severino-ticket composite).
+      ticket_classification: operational-excellence
+      ticket_agent: U0CJ1U7KDFW
     secrets:
       SLACK_BOT_TOKEN_HELM: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
       SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}

@@ -1,0 +1,50 @@
+name: Issue Card
+
+# Every issue opened here becomes a DevOps task card in Slack: routine.yml's
+# issue-card routine posts it to the channel in HOB_BOT_ISSUE_CARD_CHANNEL with
+# the Hob-bot token, has Severino create the card from the form's Priority and
+# Classification, and tags HOB_BOT_ISSUE_CARD_AGENT (normally @noro, the DevOps
+# orchestrator) to hand it to the domain agent. Only issues opened by members,
+# owners or collaborators are posted. Only the issue number is passed;
+# routine.yml reads the title, body and author itself.
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue to post
+        type: string
+        required: true
+      dry_run:
+        description: Print the card without posting it
+        type: boolean
+        default: true
+
+# The issue card job itself asks only for contents: read and issues: read, but
+# GitHub checks every job of routine.yml (and the workflows it calls) against
+# this grant, skipped jobs included, and routine.yml's top-level block asks for
+# these four. A smaller grant makes the run fail before it starts.
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: issue-card-${{ github.event.issue.number || inputs.issue_number }}
+  cancel-in-progress: false
+
+jobs:
+  issue-card:
+    uses: LerianStudio/shared-workflows-public/.github/workflows/routine.yml@tier-1
+    with:
+      routine: issue-card
+      issue_number: ${{ github.event_name == 'issues' && format('{0}', github.event.issue.number) || inputs.issue_number }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      issue_card_channel: ${{ vars.HOB_BOT_ISSUE_CARD_CHANNEL }}
+      issue_card_agent: ${{ vars.HOB_BOT_ISSUE_CARD_AGENT }}
+    secrets:
+      HOB_BOT_SLACK_TOKEN: ${{ secrets.HOB_BOT_SLACK_TOKEN }}
+      SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}

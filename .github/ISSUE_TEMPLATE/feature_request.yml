@@ -1,0 +1,82 @@
+name: Feature Request
+description: Ask for a new chart or a change to an existing one
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: chart
+    attributes:
+      label: Chart
+      description: Which chart this is about, or the name of a new one.
+      placeholder: "e.g. midaz"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Is Wanted
+      description: What should change, and why.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Values or Behavior
+      description: Optional. The values, templates or behavior you have in mind.
+      render: yaml
+    validations:
+      required: false
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: How urgent this is for the DevOps team
+      multiple: false
+      options:
+        - low
+        - medium
+        - high
+        - urgent
+    validations:
+      required: true
+
+  - type: dropdown
+    id: classification
+    attributes:
+      label: Classification
+      description: |
+        The pillar this work belongs to:
+
+        - `operational-excellence`: operations, automation, deploy, observability
+        - `security`: access, secrets, hardening, vulnerabilities
+        - `reliability`: availability, resilience, backup, incidents
+        - `performance-efficiency`: latency, throughput, tuning
+        - `cost-optimization`: waste, sizing, cost
+        - `sustainability`: compute, storage and traffic waste
+      multiple: false
+      options:
+        - operational-excellence
+        - security
+        - reliability
+        - performance-efficiency
+        - cost-optimization
+        - sustainability
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional Context
+      description: Anything else that might help.

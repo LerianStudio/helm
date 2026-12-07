@@ -24,7 +24,7 @@ body:
     id: proposal
     attributes:
       label: Proposed Values or Behavior
-      description: Optional. The values, templates or behavior you have in mind.
+      description: Optional. The values, templates or behavior you have in mind. Remove passwords, tokens and other secrets first.
       render: yaml
     validations:
       required: false

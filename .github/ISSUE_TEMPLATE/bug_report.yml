@@ -42,7 +42,7 @@ body:
     id: steps-to-reproduce
     attributes:
       label: Steps to Reproduce
-      description: The commands and values that reproduce it.
+      description: The commands and values that reproduce it. Remove passwords, tokens and other secrets first.
       placeholder: |
         1. helm upgrade --install ... -f values.yaml
         2. ...
@@ -53,7 +53,7 @@ body:
     id: logs
     attributes:
       label: Relevant Logs / Error Output
-      description: Helm output, events or pod logs. This will be automatically formatted as code.
+      description: Helm output, events or pod logs. This will be automatically formatted as code. Rendered manifests and values can carry credentials, so remove them first.
       render: shell
 
   - type: dropdown

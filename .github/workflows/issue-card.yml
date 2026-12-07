@@ -32,8 +32,9 @@ permissions:
   issues: write
   actions: write
 
+# Dry runs get their own group, so a queued dry run never cancels a pending live post.
 concurrency:
-  group: issue-card-${{ github.event.issue.number || inputs.issue_number }}
+  group: issue-card-${{ github.event.issue.number || inputs.issue_number }}-${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'dry' || 'live' }}
   cancel-in-progress: false
 
 jobs:

@@ -1,5 +1,14 @@
 # Plugin-br-pix-lerian Changelog
 
+## [2.5.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.5.0)
+
+🔒 Security:
+- Requests to `/internal` routes through the apps ingress are now refused, so these internal endpoints can no longer be reached from outside. (#3422, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-lerian-v2.4.0...plugin-br-pix-lerian-v2.5.0)
+
+---
+
 ## [2.4.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.4.0)
 
 ⚠️ Breaking changes / action required:

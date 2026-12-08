@@ -1061,7 +1061,16 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- end -}}
 {{- /* Reporter bucket: the worker copies each approved artifact from it into the transfer bucket. */ -}}
 {{- if .Values.worker.enabled -}}
-{{- include $req (dict "context" $ "key" "REPORTER_OBJECT_STORAGE_BUCKET" "value" (index $data "REPORTER_OBJECT_STORAGE_BUCKET") "why" "when the worker is enabled (it copies each approved Reporter artifact from the Reporter's own bucket into the transfer bucket)" "set" "global.objectStorage.reporter.bucket (or common.objectStorage.reporter.bucket)") -}}
+{{- $key := "REPORTER_OBJECT_STORAGE_BUCKET" -}}
+{{- $bucket := index $data $key -}}
+{{- if and (not $c.useExistingSecret) (index $s $key) -}}{{- $bucket = index $s $key -}}{{- end -}}
+{{- $workerConfig := .Values.worker.configmap | default dict -}}
+{{- if hasKey $workerConfig $key -}}{{- $bucket = index $workerConfig $key -}}{{- end -}}
+{{- $workerEnv := include "br-sta.componentExtraEnv" (dict "root" . "component" "worker") | fromYaml | default dict -}}
+{{- if hasKey $workerEnv $key -}}{{- $bucket = index $workerEnv $key -}}{{- end -}}
+{{- if not (trim (toString ($bucket | default ""))) -}}
+{{- fail "\n\nERROR: br-sta: REPORTER_OBJECT_STORAGE_BUCKET is required when the worker is enabled.\n  set: global.objectStorage.reporter.bucket, common.objectStorage.reporter.bucket, worker.configmap or worker.extraEnvVars\n" -}}
+{{- end -}}
 {{- end -}}
 {{- /* License: required in EVERY environment. LICENSE_FILE_PATH (a signed file in a
    Secret) wins over LICENSE_KEY. */ -}}

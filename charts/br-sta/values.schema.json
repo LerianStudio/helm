@@ -2,6 +2,17 @@
   "$schema": "https://json-schema.org/draft-07/schema#",
   "type": "object",
   "additionalProperties": false,
+  "definitions": {
+    "objectStorage": {
+      "properties": {
+        "reporter": {
+          "properties": {
+            "bucket": { "not": { "type": "null" } }
+          }
+        }
+      }
+    }
+  },
   "properties": {
     "nameOverride": {
       "type": "string"
@@ -14,6 +25,9 @@
     },
     "global": {
       "type": "object",
+      "properties": {
+        "objectStorage": { "$ref": "#/definitions/objectStorage" }
+      },
       "additionalProperties": true
     },
     "imagePullSecrets": {
@@ -37,8 +51,12 @@
     "common": {
       "type": "object",
       "properties": {
+        "objectStorage": { "$ref": "#/definitions/objectStorage" },
         "configmap": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "REPORTER_OBJECT_STORAGE_BUCKET": { "not": { "type": "null" } }
+          }
         },
         "secrets": {
           "type": "object"

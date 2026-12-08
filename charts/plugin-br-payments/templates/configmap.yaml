@@ -197,6 +197,12 @@ data:
   {{- if hasKey $cm "COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC" }}
   COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC" | quote }}
   {{- end }}
+  {{- if hasKey $cm "COLLECTIONS_PAYER_FACT_DISPATCH_INTERVAL_SEC" }}
+  COLLECTIONS_PAYER_FACT_DISPATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_PAYER_FACT_DISPATCH_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "ELECTRONIC_PAYER_CONSENT_WINDOW" }}
+  ELECTRONIC_PAYER_CONSENT_WINDOW: {{ index $cm "ELECTRONIC_PAYER_CONSENT_WINDOW" | quote }}
+  {{- end }}
   {{- if hasKey $cm "COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC" }}
   COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC: {{ index $cm "COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC" | quote }}
   {{- end }}
@@ -502,6 +508,22 @@ data:
   {{- end }}
   {{- if hasKey $cm "RECONCILIATION_OUTCOME_SOURCE_MIN_AGE" }}
   RECONCILIATION_OUTCOME_SOURCE_MIN_AGE: {{ index $cm "RECONCILIATION_OUTCOME_SOURCE_MIN_AGE" | quote }}
+  {{- end }}
+  {{- /* LEDGER HELD (boletos the ledger holds until the provider settles them): keys read from app 1.8.0, each rendered only when set, so the
+     default render is unchanged (no checksum/config roll). */}}
+  {{- if hasKey $cm "LEDGER_HELD_SETTLEMENT_WINDOW_SEC" }}
+  LEDGER_HELD_SETTLEMENT_WINDOW_SEC: {{ index $cm "LEDGER_HELD_SETTLEMENT_WINDOW_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "LEDGER_HELD_PRESENTATION_MARGIN_SEC" }}
+  LEDGER_HELD_PRESENTATION_MARGIN_SEC: {{ index $cm "LEDGER_HELD_PRESENTATION_MARGIN_SEC" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "LEDGER_HELD_DEFERRED_STALE_AFTER_SEC" }}
+  LEDGER_HELD_DEFERRED_STALE_AFTER_SEC: {{ index $cm "LEDGER_HELD_DEFERRED_STALE_AFTER_SEC" | quote }}
+  {{- end }}
+  {{- /* PAYMENT PII (the keys live in app.secrets): read from app 1.8.0, rendered only when set, so the
+     default render is unchanged (no checksum/config roll). */}}
+  {{- if hasKey $cm "PAYMENT_PII_SEALED_WRITES_ENABLED" }}
+  PAYMENT_PII_SEALED_WRITES_ENABLED: {{ index $cm "PAYMENT_PII_SEALED_WRITES_ENABLED" | quote }}
   {{- end }}
   # ====================================================================
   # WEBHOOKS

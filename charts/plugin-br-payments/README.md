@@ -269,6 +269,8 @@ Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_
 | `COLLECTIONS_INVENTORY_INTERVAL_SEC` | unset (app default `900`, bounds 60–86400) |
 | `COLLECTIONS_ENABLEMENT_ITEM_INTERVAL_SEC` | unset (app default `5`, bounds 1–300) |
 | `COLLECTIONS_TITLE_FACT_DISPATCH_INTERVAL_SEC` | unset (app default `5`, bounds 1–300) |
+| `COLLECTIONS_PAYER_FACT_DISPATCH_INTERVAL_SEC` | read only by app versions from 1.8.0; unset (app default `5`) |
+| `ELECTRONIC_PAYER_CONSENT_WINDOW` | read only by app versions from 1.8.0; unset (app default `24h`) |
 | `COLLECTIONS_TITLE_OUTCOME_POLL_INTERVAL_SEC` | unset (app default `30`, bounds 5–3600) |
 | `COLLECTIONS_CALENDAR_SYNC_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 60–86400) |
 | `COLLECTIONS_OVERDUE_SWEEP_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 60–86400) |
@@ -444,6 +446,28 @@ Read only by app versions from 1.7.0. The destinations a tenant's antifraud part
 
 </details>
 
+<details><summary><b>LEDGER HELD</b></summary>
+
+Read only by app versions from 1.8.0. How long the app waits for the provider to settle a boleto the ledger holds, and when a deferred PAID raises the `ledger_held_deferred_stale` alert.
+
+| Key | Default |
+|-----|---------|
+| `LEDGER_HELD_SETTLEMENT_WINDOW_SEC` | unset (app default `900`) |
+| `LEDGER_HELD_PRESENTATION_MARGIN_SEC` | unset (app default `3600`) |
+| `LEDGER_HELD_DEFERRED_STALE_AFTER_SEC` | unset (app default `86400`) |
+
+</details>
+
+<details><summary><b>PAYMENT PII</b></summary>
+
+Read only by app versions from 1.8.0. `PAYMENT_PII_ENCRYPTION_KEY` and `PAYMENT_PII_ENCRYPTION_KEY_PREVIOUS` are `app.secrets` keys: the key that seals the payment's effective payer and receipt identities, and the previous one during a rotation. Without `PAYMENT_PII_ENCRYPTION_KEY`, the app seals them under a key derived from `CREDENTIAL_ENCRYPTION_KEY` and logs a warning to provision the dedicated key before production. The app reports `PAYMENT_PII_ENCRYPTION_KEY_PREVIOUS` set without `PAYMENT_PII_ENCRYPTION_KEY` as a configuration error.
+
+| Key | Default |
+|-----|---------|
+| `PAYMENT_PII_SEALED_WRITES_ENABLED` | unset (app default `"false"`). On, the app writes those identities as `sealed:v1:`, which no image older than the one that reads it opens, and the worker upgrades every legacy row. Turn it on only after every running image reads `sealed:v1:`: a rollback to an older image cannot read those rows |
+
+</details>
+
 <details><summary><b>WEBHOOKS</b></summary>
 
 | Key | Default |
@@ -474,7 +498,7 @@ The chart injects `ALLOW_INSECURE_OTEL` only together with the node-local collec
 
 </details>
 
-**Secret keys** (`app.secrets`, each rendered only when set): `POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `BTG_WEBHOOK_HMAC_SECRET`, `INTERNAL_API_KEY`, `INTERNAL_API_KEY_PREVIOUS`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`, `LICENSE_KEY`, `PLUGIN_AUTH_CLIENT_ID`, `PLUGIN_AUTH_CLIENT_SECRET`, `MULTI_TENANT_SERVICE_API_KEY`, `CONSULT_AUDIT_HMAC_KEY`, `IDP_M2M_CLIENT_ID`, `IDP_M2M_CLIENT_SECRET`, `SANDBOX_FAKEBTG_ADMIN_KEY`, `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_CURSOR_HMAC_KEY`, `COLLECTIONS_SILOC_CLIENT_ID`, `COLLECTIONS_SILOC_CLIENT_SECRET`, `CNAB_FILE_ENCRYPTION_KEYS`.
+**Secret keys** (`app.secrets`, each rendered only when set): `POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `BTG_WEBHOOK_HMAC_SECRET`, `INTERNAL_API_KEY`, `INTERNAL_API_KEY_PREVIOUS`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`, `LICENSE_KEY`, `PLUGIN_AUTH_CLIENT_ID`, `PLUGIN_AUTH_CLIENT_SECRET`, `MULTI_TENANT_SERVICE_API_KEY`, `CONSULT_AUDIT_HMAC_KEY`, `IDP_M2M_CLIENT_ID`, `IDP_M2M_CLIENT_SECRET`, `SANDBOX_FAKEBTG_ADMIN_KEY`, `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_CURSOR_HMAC_KEY`, `COLLECTIONS_SILOC_CLIENT_ID`, `COLLECTIONS_SILOC_CLIENT_SECRET`, `CNAB_FILE_ENCRYPTION_KEYS`, `PAYMENT_PII_ENCRYPTION_KEY`, `PAYMENT_PII_ENCRYPTION_KEY_PREVIOUS`.
 
 **Refused at render**, with the replacement named: `MULTI_TENANCY_ENABLED`, `MULTI_TENANT_MANAGER_URL`, `MULTI_TENANT_CLIENT_TIMEOUT_SEC`, `MULTI_TENANT_CACHE_TTL_MINUTES`, `MULTI_TENANT_CB_THRESHOLD`, `MULTI_TENANT_CB_TIMEOUT_SEC`, `MIDAZ_ONBOARDING_URL`, `MIDAZ_TRANSACTION_URL`, `OUTBOX_ENABLED`, `OUTBOX_TABLE_NAME`, `CIRCUIT_BREAKER_ENABLED`, `RATE_LIMIT_READ`, `RATE_LIMIT_WRITE`, `RECONCILIATION_LOOKBACK_HOURS`, `EXAMPLE_STATUS_PROVIDER_MODE`, `RECONCILIATION_MAX_PROVIDER_PAGES` (`app.configmap`); `BTG_CLIENT_ID`, `BTG_CLIENT_SECRET`, `BTG_WEBHOOK_SECRET` (`app.secrets`). The retired ones are no longer read by the application.
 

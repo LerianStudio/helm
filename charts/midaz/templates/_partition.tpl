@@ -383,8 +383,10 @@ containers:
       - name: {{ .name }}
         value: {{ .value | quote }}
       {{- end }}
+      {{- if not $owner.user }}
       {{- with include "midaz.partitionMaintenanceEnv" (dict "context" $ctx "product" .product) }}
       {{- . | nindent 6 }}
+      {{- end }}
       {{- end }}
       - name: PARTITION_INDEX_BUILD_MAX_BYTES
         value: {{ $maxBuildBytes }}

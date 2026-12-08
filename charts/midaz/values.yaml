@@ -403,7 +403,7 @@ ledger:
       ttlSecondsAfterFinished: 2592000
     # -- Role that owns transaction, operation and transaction_intention, for every ledger partition run:
     # the reconcile hook and the ensure, build, convert and convert-intention Jobs (single-tenant only); empty
-    # keeps the transaction database credentials. Create existingSecret before the
+    # keeps the maintenance login when set, else the transaction database credentials. Create existingSecret before the
     # install or upgrade that sets it: the reconcile hook reads it
     ownerCredentials:
       # -- Owner role name; set together with existingSecret
@@ -414,7 +414,8 @@ ledger:
       passwordKey: password
     maintenance:
       # -- Existing Secret with the history maintenance credential, mounted in the partition
-      # jobs only (never in the application pods). Empty renders nothing: the jobs keep the application login.
+      # jobs only (never in the application pods), and not in the Jobs that run as ownerCredentials.
+      # Empty renders nothing: the jobs keep the application login.
       existingSecret: ""
       # -- Key of the Tenant Manager API key of the `<APPLICATION_NAME>-maintenance` service
       # (multi-tenant mode: MULTI_TENANT_ENABLED=true)

@@ -1,7 +1,10 @@
 suite: partition maintenance credential
 templates:
   - templates/ledger/partition-cronjob.yaml
+  - templates/ledger/partition-reconcile-job.yaml
+  - templates/ledger/partition-convert-intention-cronjob.yaml
   - templates/tracer/partition-cronjob.yaml
+  - templates/tracer/partition-reconcile-job.yaml
 release:
   name: midaz
   namespace: midaz
@@ -67,3 +70,240 @@ tests:
                 name: maint
                 key: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
         template: templates/ledger/partition-cronjob.yaml
+  - it: a ledger Job that runs as the owner gets no maintenance login
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.convertIntention.enabled: true
+      ledger.partition.ownerCredentials.user: ledger_owner
+      ledger.partition.ownerCredentials.existingSecret: ledger-owner
+      ledger.partition.maintenance.existingSecret: maint
+      tracer.partition.maintenance.existingSecret: maint
+    asserts:
+      - hasDocuments:
+          count: 4
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: ledger_owner
+        template: templates/ledger/partition-cronjob.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: ledger_owner
+        template: templates/ledger/partition-reconcile-job.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: ledger_owner
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-cronjob.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-reconcile-job.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-reconcile-job.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_MAINTENANCE_USER
+        template: templates/tracer/partition-cronjob.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_MAINTENANCE_USER
+        template: templates/tracer/partition-reconcile-job.yaml
+  - it: ledger Jobs without an owner get the maintenance login
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.convertIntention.enabled: true
+      ledger.partition.maintenance.existingSecret: maint
+    asserts:
+      - hasDocuments:
+          count: 4
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+        template: templates/ledger/partition-cronjob.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+        template: templates/ledger/partition-reconcile-job.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_USER
+        template: templates/ledger/partition-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_PASSWORD
+        template: templates/ledger/partition-cronjob.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_USER
+        template: templates/ledger/partition-reconcile-job.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_PASSWORD
+        template: templates/ledger/partition-reconcile-job.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_USER
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_PASSWORD
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+  - it: ledger Jobs with only the owner get no maintenance login
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.convertIntention.enabled: true
+      ledger.partition.ownerCredentials.user: ledger_owner
+      ledger.partition.ownerCredentials.existingSecret: ledger-owner
+    asserts:
+      - hasDocuments:
+          count: 4
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: ledger_owner
+        template: templates/ledger/partition-cronjob.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: ledger_owner
+        template: templates/ledger/partition-reconcile-job.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: ledger_owner
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-cronjob.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-reconcile-job.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-reconcile-job.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+  - it: ledger Jobs with neither keep the application login
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.convertIntention.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 4
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+        template: templates/ledger/partition-cronjob.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+        template: templates/ledger/partition-reconcile-job.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-cronjob.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-reconcile-job.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-reconcile-job.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+        template: templates/ledger/partition-convert-intention-cronjob.yaml

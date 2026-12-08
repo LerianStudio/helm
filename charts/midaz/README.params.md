@@ -115,7 +115,7 @@
 | `ledger.partition.convertIntention.ttlSecondsAfterFinished` | int | `2592000` | How long a finished convert-intention Job and its log are kept (30 days) |
 | `ledger.partition.resources.limits` | object | See `values.yaml` | CPU and memory limits for the partition runner |
 | `ledger.partition.resources.requests` | object | See `values.yaml` | Minimum CPU and memory requests for the partition runner |
-| `ledger.partition.maintenance.existingSecret` | string | `""` | Existing Secret with the history maintenance credential. Mounted only in the partition workloads (scheduled run, reconcile hook, on-demand build), never in the application pods. Empty renders nothing and the jobs keep the application login. |
+| `ledger.partition.maintenance.existingSecret` | string | `""` | Existing Secret with the history maintenance credential. Mounted only in the partition workloads (scheduled run, reconcile hook, on-demand build), never in the application pods, and not in the Jobs that run as `ledger.partition.ownerCredentials`. Empty renders nothing and the jobs keep the application login. |
 | `ledger.partition.maintenance.serviceApiKeyKey` | string | `"MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY"` | Multi-tenant mode: key of the API key of the Tenant Manager service `<APPLICATION_NAME>-maintenance`, mounted as `MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY`. |
 | `ledger.partition.maintenance.userKey` | string | `"DB_TRANSACTION_MAINTENANCE_USER"` | Single-tenant mode: key of the maintenance database user, mounted as `DB_TRANSACTION_MAINTENANCE_USER`. |
 | `ledger.partition.maintenance.passwordKey` | string | `"DB_TRANSACTION_MAINTENANCE_PASSWORD"` | Single-tenant mode: key of the maintenance database password, mounted as `DB_TRANSACTION_MAINTENANCE_PASSWORD`. |

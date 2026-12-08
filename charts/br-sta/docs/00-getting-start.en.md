@@ -41,7 +41,7 @@ chart fails fast until the external connections and secrets are set (section 5).
 |---|---|---|
 | PostgreSQL | Always, in both tenancy modes (the installation's database) | `global.datastores.postgres` + `common.secrets.POSTGRES_PASSWORD`. DB/user default `br_sta` |
 | Valkey | Always, in both tenancy modes (idempotency, scheduler leader election; TLS unless `ALLOW_INSECURE_REDIS`) | `global.datastores.redis` (`host:port`) + `common.secrets.REDIS_PASSWORD` |
-| S3-compatible object storage | Always for the worker; in production for the manager (the transfer bucket holds both directions) | `global.objectStorage.sta` (+ `staAuditExports` for audit exports) + `common.secrets.AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` or an IRSA / workload-identity annotation on `serviceAccount` |
+| S3-compatible object storage | Always for the worker; in production for the manager (the transfer bucket holds both directions) | `global.objectStorage.sta` (+ `staAuditExports` for audit exports, and `reporter`, the Reporter's own bucket, required with the worker) + `common.secrets.AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` or an IRSA / workload-identity annotation on `serviceAccount` |
 | Kafka / Redpanda | Always (no off switch): business facts on `lerian.streaming.br-sta` (+ `.dlq`), the topic br-sisbajud consumes. Single-tenant needs the brokers; multi-tenant takes them from the Tenant Manager | `global.streaming` + `common.secrets.STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT`. With `topicAutoProvision: true` (the default) both binaries create the topics at boot when the principal has CreateTopics; with `false` (IaC topics) they must exist first |
 | plugin-access-manager | Mandatory outside a development-class env (the app accepts `PLUGIN_AUTH_ENABLED=false` only in development/develop/dev/local/test) | `global.auth.enabled` + `global.auth.host` |
 | Lerian license gateway | Every environment (`LICENSE_KEY`, or a signed file in `common.licenseFile.existingSecret`; the app refuses to boot without a license, there is no unlicensed mode); the pods need egress to it | `common.secrets.LICENSE_KEY` |
@@ -188,6 +188,7 @@ global:
   objectStorage:
     sta:             { endpoint: "", region: "", bucket: "" }   # the same block br-sisbajud reads
     staAuditExports: { bucket: "" }                             # endpoint/region default to sta
+    reporter:        { bucket: "" }                             # the Reporter's own bucket on the same store as sta; required with the worker
   auth:      { enabled: true, host: "" }
   streaming: { brokers: "", tlsEnabled: true, saslMechanism: "SCRAM-SHA-256", saslUsername: "", topicAutoProvision: true }   # single-tenant: brokers required
 ```
@@ -197,6 +198,7 @@ global:
 | `global.env.name` | `ENV_NAME` | `production` turns on the app's production gates; development-class names allow auth off and the dev-only bundles |
 | `global.datastores.postgres.*` | `POSTGRES_HOST/PORT/USER/NAME/SSLMODE`, replica keys | `sslmode=disable` is refused in production |
 | `global.datastores.redis.host` | `REDIS_HOST` | `host:port`; the image dials TLS unless `common.security.allowInsecureRedis` is `true`; a CA goes in `common.redis.caSecret` |
+| `global.objectStorage.reporter.bucket` | `REPORTER_OBJECT_STORAGE_BUCKET` | Required with the worker: the Reporter's own bucket on the same store as `sta`; the worker's role needs read-only access to its report objects |
 | `global.objectStorage.sta.*` | `TRANSFER_OBJECT_STORAGE_BUCKET`, `TRANSFER_S3_*` | Keep it identical to br-sisbajud's `global.objectStorage.sta`. Encryption: `common.objectStorageSse.*` (`AES256` by default) |
 | `global.auth.*` | `PLUGIN_AUTH_ENABLED`, `PLUGIN_AUTH_HOST` | Defaults to `true` outside a development-class env |
 | `global.streaming.*` | `STREAMING_*` transport keys | `STREAMING_SASL_USERNAME` may live in the Secret |

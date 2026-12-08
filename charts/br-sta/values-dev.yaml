@@ -40,6 +40,9 @@ global:
       bucket: "br-sta-transfer"
     staAuditExports:
       bucket: "br-sta-audit-exports"
+    # The Reporter owns this bucket; the bundled bucket job does not create it.
+    reporter:
+      bucket: "reporter-storage"
 
 common:
   swagger:

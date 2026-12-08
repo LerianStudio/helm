@@ -19,6 +19,8 @@ set:
         bucket: br-sta-transfer
       staAuditExports:
         bucket: br-sta-audit-exports
+      reporter:
+        bucket: reporter-storage
     streaming:
       brokers: broker.example.invalid:9093
       tlsEnabled: true
@@ -33,6 +35,21 @@ set:
       STREAMING_SASL_PASSWORD: broker-placeholder
 tests:
   - it: renders the production baseline
+    template: templates/common/configmap.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: data.REPORTER_OBJECT_STORAGE_BUCKET
+          value: reporter-storage
+  - it: renders without the Reporter bucket when the worker is disabled
+    set:
+      worker:
+        enabled: false
+      global:
+        objectStorage:
+          reporter:
+            bucket: ""
     template: templates/common/configmap.yaml
     asserts:
       - hasDocuments:
@@ -155,6 +172,80 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "when the worker is enabled"
+  - it: refuses a worker without the Reporter bucket
+    set:
+      global:
+        objectStorage:
+          reporter:
+            bucket: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "REPORTER_OBJECT_STORAGE_BUCKET is required"
+  - it: accepts a Reporter bucket supplied only to the worker
+    set:
+      global.objectStorage.reporter.bucket: ""
+      worker.configmap.REPORTER_OBJECT_STORAGE_BUCKET: worker-bucket
+    template: templates/worker/configmap.yaml
+    asserts:
+      - equal:
+          path: data.REPORTER_OBJECT_STORAGE_BUCKET
+          value: worker-bucket
+  - it: refuses an empty worker override of the shared Reporter bucket
+    set:
+      worker.configmap.REPORTER_OBJECT_STORAGE_BUCKET: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "REPORTER_OBJECT_STORAGE_BUCKET is required"
+  - it: refuses an explicit empty Reporter bucket over a worker configmap
+    set:
+      worker.configmap.REPORTER_OBJECT_STORAGE_BUCKET: worker-bucket
+      worker.extraEnvVars:
+        - name: REPORTER_OBJECT_STORAGE_BUCKET
+          value: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "REPORTER_OBJECT_STORAGE_BUCKET"
+  - it: accepts a Reporter bucket from the shared secret
+    set:
+      global.objectStorage.reporter.bucket: ""
+      common.secrets.REPORTER_OBJECT_STORAGE_BUCKET: secret-bucket
+    template: templates/common/secrets.yaml
+    asserts:
+      - equal:
+          path: stringData.REPORTER_OBJECT_STORAGE_BUCKET
+          value: secret-bucket
+  - it: accepts a worker Reporter bucket from an explicit secret reference
+    set:
+      global.objectStorage.reporter.bucket: ""
+      worker.configmap.REPORTER_OBJECT_STORAGE_BUCKET: ""
+      worker.extraEnvVars:
+        - name: REPORTER_OBJECT_STORAGE_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: reporter
+              key: bucket
+    template: templates/worker/deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: refuses a null global Reporter bucket
+    set:
+      global.objectStorage.reporter.bucket: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "reporter/bucket"
+  - it: refuses a null dedicated Reporter bucket
+    set:
+      common.objectStorage.reporter.bucket: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "reporter/bucket"
+  - it: refuses a null common ConfigMap Reporter bucket
+    set:
+      common.configmap.REPORTER_OBJECT_STORAGE_BUCKET: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "REPORTER_OBJECT_STORAGE_BUCKET"
   - it: refuses missing streaming brokers in single-tenant
     set:
       global:

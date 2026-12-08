@@ -579,6 +579,73 @@
               },
               "additionalProperties": true
             },
+            "archiveFloor": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Render two suspended CronJobs, <fullname>-partition-archive-floor-<step> for plan and status (ledger tags >= 4.7.0-beta.140 except 4.7.0-rc.1 to 4.7.0-rc.3, which have no archive-floor command), and set ARCHIVE_FLOOR_SLICES_ENABLED=true in the chart's archive CronJob"
+                },
+                "tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Tenant whose database each step runs on (both steps); required in multi-tenant mode"
+                },
+                "freeBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Free disk of the database volume, in bytes, for plan; empty leaves --free-bytes out"
+                },
+                "maxRows": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 96000000,
+                  "default": null,
+                  "description": "Estimated rows of one slice, for plan (--max-rows); empty takes the runner's default"
+                },
+                "slicesPerPass": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": null,
+                  "description": "ARCHIVE_FLOOR_SLICES_PER_PASS of the archive CronJob, 0 for no cap; empty takes the runner's default"
+                },
+                "reverifyDownload": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Set ARCHIVE_FLOOR_REVERIFY_DOWNLOAD=true in the archive CronJob"
+                },
+                "activeDeadlineSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Hard timeout for one step, in seconds; empty sets no deadline"
+                },
+                "ttlSecondsAfterFinished": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": 2592000,
+                  "description": "How long a finished archive-floor Job is kept"
+                }
+              },
+              "additionalProperties": true
+            },
             "ownerCredentials": {
               "type": "object",
               "description": "Role that owns transaction and operation, for every ledger partition run: the reconcile hook and the ensure, build and convert Jobs (single-tenant only); empty keeps the transaction database credentials. Create existingSecret before the install or upgrade that sets it: the reconcile hook reads it",

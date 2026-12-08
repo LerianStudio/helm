@@ -435,6 +435,27 @@ ledger:
         accessKeyIdKey: AWS_ACCESS_KEY_ID
         # -- Key of the secret access key, mounted as AWS_SECRET_ACCESS_KEY
         secretAccessKeyKey: AWS_SECRET_ACCESS_KEY
+    archiveFloor:
+      # -- Render two suspended CronJobs, `<fullname>-partition-archive-floor-<step>` for plan
+      # and status, that record and show the floor plan of a converted database; start a step with
+      # `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.7.0-beta.140 except 4.7.0-rc.1
+      # to 4.7.0-rc.3, which have no archive-floor command). It also sets ARCHIVE_FLOOR_SLICES_ENABLED=true
+      # in the chart's archive CronJob; an archive CronJob of your own must carry that key itself
+      enabled: false
+      # -- Tenant whose database each step runs on (both steps); required in multi-tenant mode, refused in single-tenant mode
+      tenant: ""
+      # -- Free disk of the database volume, in bytes, for plan's `--free-bytes`; empty leaves the flag out
+      freeBytes:
+      # -- Estimated rows of one slice, for plan's `--max-rows` (at most 96000000); empty takes the runner's default
+      maxRows:
+      # -- ARCHIVE_FLOOR_SLICES_PER_PASS of the archive CronJob (0 for no cap); empty takes the runner's default
+      slicesPerPass:
+      # -- Set ARCHIVE_FLOOR_REVERIFY_DOWNLOAD=true in the archive CronJob, for a store that keeps no sha256 label
+      reverifyDownload: false
+      # -- Hard timeout for one step, in seconds; empty sets none
+      activeDeadlineSeconds:
+      # -- How long a finished archive-floor Job and its log are kept (30 days)
+      ttlSecondsAfterFinished: 2592000
     # -- Role that owns transaction, operation and transaction_intention, for every ledger partition run:
     # the reconcile hook and the ensure, build, convert and convert-intention Jobs (single-tenant only); empty
     # keeps the maintenance login when set, else the transaction database credentials. Create existingSecret before the

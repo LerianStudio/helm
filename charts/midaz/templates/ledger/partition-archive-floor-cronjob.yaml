@@ -1,0 +1,6 @@
+{{- if and .Values.ledger.enabled (include "midaz.partitionEnabled" (dict "context" . "product" "ledger")) (include "midaz.partitionArchiveFloorSupported" .) (eq (toString (dig "partition" "archiveFloor" "enabled" false .Values.ledger)) "true") }}
+{{- range $step := list "plan" "status" }}
+---
+{{ include "midaz.partitionArchiveFloorCronJob" (dict "context" $ "product" "ledger" "step" $step) | trim }}
+{{- end }}
+{{- end }}

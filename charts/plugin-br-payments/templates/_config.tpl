@@ -128,8 +128,13 @@ release namespace (the parent's namespaceOverride does not reach it).
 plugin-br-payments.redis — resolve ONE Valkey field through the lerian-common
 datastore mask (type redis), as plugin-br-bank-transfer does:
 app.configmap.<nativeKey> > datastores.redis > global.datastores.redis >
-global.cloud preset (aws/azure turn tls on) > default. A null overlay value is
-"unset", as in plugin-br-payments.pg. Input dict: root, field, nativeKey, default.
+global.cloud preset (aws/azure turn tls on) > default. A null value is "unset" at
+every tier (app.configmap, datastores.redis, global.datastores.redis): it falls
+through to the next one, while an explicit false still overrides. The resolver
+only tests key presence, so null keys are dropped from each mask before the call:
+the dedicated mask goes in as `dedicated`, the shared one through a context whose
+global carries the filtered mask (global.cloud, read by the preset, is kept).
+Input dict: root, field, nativeKey, default.
 Used for an EXTERNAL Valkey only (valkey.enabled=false): see redisHost/redisTls.
 */}}
 {{- define "plugin-br-payments.redis" -}}
@@ -137,7 +142,18 @@ Used for an EXTERNAL Valkey only (valkey.enabled=false): see redisHost/redisTls.
 {{- range $k, $v := (.root.Values.app.configmap | default dict) -}}
 {{- if not (kindIs "invalid" $v) }}{{- $_ := set $cm $k $v -}}{{- end -}}
 {{- end -}}
-{{- include "lerian-common.datastore.value" (dict "context" .root "configmap" $cm "type" "redis" "field" .field "nativeKey" .nativeKey "default" .default) -}}
+{{- $dedicated := dict -}}
+{{- range $k, $v := ((.root.Values.datastores | default dict).redis | default dict) -}}
+{{- if not (kindIs "invalid" $v) }}{{- $_ := set $dedicated $k $v -}}{{- end -}}
+{{- end -}}
+{{- $global := deepCopy (.root.Values.global | default dict) -}}
+{{- $sharedRedis := dict -}}
+{{- range $k, $v := (($global.datastores | default dict).redis | default dict) -}}
+{{- if not (kindIs "invalid" $v) }}{{- $_ := set $sharedRedis $k $v -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $global "datastores" (dict "redis" $sharedRedis) -}}
+{{- $ctx := dict "Values" (dict "global" $global) -}}
+{{- include "lerian-common.datastore.value" (dict "context" $ctx "dedicated" (dict "redis" $dedicated) "configmap" $cm "type" "redis" "field" .field "nativeKey" .nativeKey "default" .default) -}}
 {{- end -}}
 
 {{/*

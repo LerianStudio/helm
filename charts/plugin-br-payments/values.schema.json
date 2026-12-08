@@ -424,8 +424,8 @@
           "description": "Valkey mask, read only for an external Valkey (valkey.enabled=false). host fails the render while Valkey is bundled.",
           "additionalProperties": false,
           "properties": {
-            "host": {},
-            "tls": {}
+            "host": { "type": ["string", "null"] },
+            "tls": { "type": ["boolean", "string", "null"] }
           }
         }
       }

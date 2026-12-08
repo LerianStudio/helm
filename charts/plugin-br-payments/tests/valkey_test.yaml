@@ -298,6 +298,55 @@ tests:
       - equal:
           path: data.REDIS_TLS
           value: "true"
+  # A null mask field is "unset" (it falls through to the next tier); an explicit
+  # false still overrides.
+  - it: inherits global.datastores.redis.host when datastores.redis.host is null
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      valkey.enabled: false
+      datastores.redis.host: null
+      global.datastores.redis.host: shared-valkey.example.internal:6379
+    asserts:
+      - equal:
+          path: data.REDIS_HOST
+          value: shared-valkey.example.internal:6379
+  - it: inherits the global.cloud=aws TLS preset when datastores.redis.tls is null
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      global.cloud: aws
+      valkey.enabled: false
+      datastores.redis.host: valkey.example.internal:6380
+      datastores.redis.tls: null
+    asserts:
+      - equal:
+          path: data.REDIS_TLS
+          value: "true"
+  - it: inherits the global.cloud=aws TLS preset when global.datastores.redis.tls is null
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      global.cloud: aws
+      valkey.enabled: false
+      global.datastores.redis.host: valkey.example.internal:6380
+      global.datastores.redis.tls: null
+    asserts:
+      - equal:
+          path: data.REDIS_TLS
+          value: "true"
+  - it: lets an explicit datastores.redis.tls false override the global.cloud=aws preset
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      global.cloud: aws
+      valkey.enabled: false
+      datastores.redis.host: valkey.example.internal:6380
+      datastores.redis.tls: false
+    asserts:
+      - equal:
+          path: data.REDIS_TLS
+          value: "false"
   - it: keeps the native app.configmap.REDIS_TLS above the cloud preset
     template: templates/configmap.yaml
     set:

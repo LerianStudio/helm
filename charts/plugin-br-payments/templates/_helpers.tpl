@@ -354,6 +354,26 @@ plugin-br-payments README.
 {{- end }}
 {{- end }}
 
+{{/* Valkey password (rate limiter). The app logs in as the default user with
+     REDIS_PASSWORD. In production the password must be defined, never left for
+     the subchart to generate: a renderer without cluster access (Argo CD) would
+     generate a new one on every sync. Accepted: valkey.auth.existingSecret
+     (preferred), valkey.auth.password, and for an external Valkey also
+     app.secrets.REDIS_PASSWORD or the app.useExistingSecret Secret. */}}
+{{- $vkAuth := (.Values.valkey | default dict).auth | default dict }}
+{{- $vkBundled := eq (include "plugin-br-payments.valkeyBundled" .) "true" }}
+{{- if and $vkBundled .Values.app.secrets.REDIS_PASSWORD }}
+{{- fail "\n\nERROR: app.secrets.REDIS_PASSWORD is not read with the bundled Valkey: the app reads the password from the Valkey Secret.\n   Set valkey.auth.existingSecret (preferred) or valkey.auth.password instead.\n" }}
+{{- end }}
+{{- if and $production (not $vkAuth.existingSecret) }}
+{{- if and $vkBundled (not $vkAuth.password) }}
+{{- fail "\n\nERROR: the Valkey password is REQUIRED in production (ENV_NAME / global.env.name \"production\", the default).\n   Set valkey.auth.existingSecret to a Secret holding it under valkey.auth.existingSecretPasswordKey\n   (default valkey-password), or valkey.auth.password. Left empty, the subchart would generate one\n   that a renderer without cluster access (Argo CD) regenerates on every sync.\n" }}
+{{- end }}
+{{- if and (not $vkBundled) (include "plugin-br-payments.redisHost" .) $ownSecret (not .Values.app.secrets.REDIS_PASSWORD) }}
+{{- fail "\n\nERROR: the Valkey password is REQUIRED in production (ENV_NAME / global.env.name \"production\", the default).\n   With an external Valkey, set valkey.auth.existingSecret (key valkey.auth.existingSecretPasswordKey,\n   default valkey-password), app.secrets.REDIS_PASSWORD, or app.useExistingSecret with a Secret carrying REDIS_PASSWORD.\n" }}
+{{- end }}
+{{- end }}
+
 {{/* Split-deployment API mode requires INTERNAL_WORKER_URL */}}
 {{- if eq $svcType "api" }}
 {{- if not .Values.app.configmap.INTERNAL_WORKER_URL }}

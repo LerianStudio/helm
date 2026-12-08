@@ -83,13 +83,14 @@ data:
   # ====================================================================
   # VALKEY (rate limiter counters; ADR-003 as amended)
   # ====================================================================
-  {{- /* REDIS_HOST / REDIS_USER default to the bundled Valkey's Service and ACL
-     user; with valkey.enabled=false they render only when set. REDIS_PASSWORD
-     comes from the Valkey ACL Secret (bundled) or app.secrets (external). */}}
+  {{- /* REDIS_HOST defaults to the bundled Valkey's Service; with
+     valkey.enabled=false it renders only when set. REDIS_USER renders only when
+     set: unset, the app logs in as the default user. REDIS_PASSWORD is a
+     secretKeyRef on the Deployment (the Valkey Secret) or app.secrets. */}}
   {{- with (include "plugin-br-payments.redisHost" .) }}
   REDIS_HOST: {{ . | quote }}
   {{- end }}
-  {{- with (include "plugin-br-payments.redisUser" .) }}
+  {{- with (include "plugin-br-payments.cfg" (dict "root" . "key" "REDIS_USER" "default" "")) }}
   REDIS_USER: {{ . | quote }}
   {{- end }}
   REDIS_TLS: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "REDIS_TLS" "default" "false") | quote }}

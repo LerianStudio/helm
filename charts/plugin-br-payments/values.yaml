@@ -356,7 +356,9 @@ postgresql:
 # Default: enabled, standalone, plaintext inside the cluster (ALLOW_INSECURE_TLS
 # is "true" by default in app.configmap).
 # External Valkey: set valkey.enabled=false and app.configmap.REDIS_HOST
-# (host:port), REDIS_USER, REDIS_TLS / REDIS_CA_CERT, and app.secrets.REDIS_PASSWORD.
+# (host:port), REDIS_TLS / REDIS_CA_CERT, REDIS_USER only for a user other than
+# default, and the password in valkey.auth.existingSecret (preferred) or
+# app.secrets.REDIS_PASSWORD.
 # ==============================================================================
 valkey:
   enabled: true
@@ -374,44 +376,28 @@ valkey:
   architecture: standalone
   auth:
     enabled: true
-    # The subchart has no ACL users of its own, so this chart renders the Secret
-    # <release>-valkey-acl (templates/valkey-acl-secret.yaml): the default user's
-    # password (key valkey-password, used by the subchart's probes), the app
-    # user's password (key app-password) and the ACL file (key users.acl). Both
-    # passwords are generated once and kept across upgrades. To pin them (for a
-    # renderer without cluster access, such as Argo CD), set valkey.auth.password
-    # (default user) and app.secrets.REDIS_PASSWORD (app user) from an overlay.
-    password: ""
-    existingSecret: "{{ .Release.Name }}-valkey-acl"
+    # The app logs in as the default user (REDIS_USER unset) with this password,
+    # read from the subchart's Secret (<release>-valkey, key valkey-password)
+    # through a secretKeyRef, as POSTGRES_PASSWORD is from the postgresql subchart.
+    # With neither existingSecret nor password the subchart generates a random
+    # password and keeps it across upgrades (it reads the Secret already in the
+    # cluster). In production (global.env.name / ENV_NAME "production", the
+    # default) the render fails unless one of them is set: a renderer without
+    # cluster access, such as Argo CD, would generate a new password on every sync.
+    # Prefer existingSecret, a Secret you create with the password under
+    # existingSecretPasswordKey; the subchart and the app both read it.
+    existingSecret: ""
     existingSecretPasswordKey: "valkey-password"
-    # The ACL user the app logs in as (REDIS_USER). Allowed every command but
-    # the @dangerous ones (FLUSHALL, KEYS, CONFIG, DEBUG...).
-    username: "plugin_br_payments"
-  # Persistence is off, so the default appendonly is turned off too. The ACL
-  # file replaces every user, the default one included, at startup.
+    password: ""
+  # Persistence is off, so the default appendonly is turned off too.
   commonConfiguration: |-
     appendonly no
     save ""
-    aclfile /opt/bitnami/valkey/acl/users.acl
   primary:
     kind: Deployment
     resourcesPreset: "small"
     persistence:
       enabled: false
-    extraVolumes:
-      - name: valkey-acl
-        secret:
-          secretName: "{{ .Release.Name }}-valkey-acl"
-          # Readable by any UID: the OpenShift adaptation may drop fsGroup. The
-          # file holds only SHA-256 hashes of the passwords.
-          defaultMode: 0444
-          items:
-            - key: users.acl
-              path: users.acl
-    extraVolumeMounts:
-      - name: valkey-acl
-        mountPath: /opt/bitnami/valkey/acl
-        readOnly: true
     extraFlags:
       # Counters only; the "small" preset leaves headroom above this.
       - "--maxmemory 256mb"

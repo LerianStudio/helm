@@ -123,15 +123,16 @@ spec:
                   name: {{ if .Values.app.useExistingSecret }}{{ .Values.app.existingSecretName }}{{ else }}{{ include "plugin-br-payments.fullname" . }}{{ end }}
                   key: POSTGRES_PASSWORD
             {{- end }}
-            {{- /* Bundled Valkey: the app user's password from the ACL Secret (it wins
-                 over an app.secrets.REDIS_PASSWORD read through envFrom; both hold the
-                 same value when that key is set). External Valkey: app.secrets. */}}
-            {{- if eq (include "plugin-br-payments.valkeyBundled" .) "true" }}
+            {{- /* Valkey: REDIS_PASSWORD from the subchart's Secret (or
+                 valkey.auth.existingSecret), else app.secrets, as POSTGRES_PASSWORD. */}}
+            {{- if eq (include "plugin-br-payments.valkeyPasswordFromInfra" .) "true" }}
+            {{- include "plugin-br-payments.infraSecretRef" (dict "context" $ "subchart" "valkey" "key" (include "plugin-br-payments.valkeyPasswordKey" .) "envName" "REDIS_PASSWORD") | nindent 12 }}
+            {{- else if .Values.app.secrets.REDIS_PASSWORD }}
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "plugin-br-payments.valkeyAclSecretName" . }}
-                  key: app-password
+                  name: {{ if .Values.app.useExistingSecret }}{{ .Values.app.existingSecretName }}{{ else }}{{ include "plugin-br-payments.fullname" . }}{{ end }}
+                  key: REDIS_PASSWORD
             {{- end }}
           {{- if (index .Values "otel-collector-lerian").enabled }}
             - name: HOST_IP

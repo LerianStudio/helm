@@ -104,16 +104,6 @@ false
 {{- end -}}
 
 {{/*
-plugin-br-payments.valkeyAclSecretName — the Secret the bundled Valkey reads its
-default-user password from (valkey.auth.existingSecret, rendered with tpl as
-the subchart does) and that carries the app user's password and the ACL file.
-*/}}
-{{- define "plugin-br-payments.valkeyAclSecretName" -}}
-{{- $auth := (.Values.valkey | default dict).auth | default dict -}}
-{{- tpl (default "{{ .Release.Name }}-valkey-acl" $auth.existingSecret) . -}}
-{{- end -}}
-
-{{/*
 plugin-br-payments.bundledValkeyHost — host:port of the bundled Valkey's primary
 Service ("" when it is not bundled). Derived from the subchart's own name helper,
 so it honours release-name collapse, nameOverride and fullnameOverride.
@@ -126,18 +116,42 @@ so it honours release-name collapse, nameOverride and fullnameOverride.
 {{- end -}}
 
 {{/*
-plugin-br-payments.redisHost / redisUser — REDIS_HOST and REDIS_USER: the overlay
-value when set, else the bundled Valkey's Service and ACL user, else "" (the key
-is then not rendered; in production the app refuses to boot without REDIS_HOST).
+plugin-br-payments.redisHost — REDIS_HOST: the overlay value when set, else the
+bundled Valkey's Service, else "" (the key is then not rendered; in production
+the app refuses to boot without REDIS_HOST). REDIS_USER has no chart default:
+the app logs in as the default user, as the other Lerian charts do, and an
+overlay sets REDIS_USER only for an external Valkey with a user of its own.
 */}}
 {{- define "plugin-br-payments.redisHost" -}}
 {{- include "plugin-br-payments.cfg" (dict "root" . "key" "REDIS_HOST" "default" (include "plugin-br-payments.bundledValkeyHost" .)) -}}
 {{- end -}}
 
-{{- define "plugin-br-payments.redisUser" -}}
-{{- $default := "" -}}
-{{- if eq (include "plugin-br-payments.valkeyBundled" .) "true" -}}
-{{- $default = (.Values.valkey.auth | default dict).username | default "" -}}
+{{/*
+plugin-br-payments.valkeyPasswordFromInfra — "true" when REDIS_PASSWORD comes from
+a Valkey Secret rather than from the app Secret: the bundled subchart's own
+Secret, or valkey.auth.existingSecret (bundled or external), mirroring how
+POSTGRES_PASSWORD is sourced. Nil-aware on valkey.enabled.
+*/}}
+{{- define "plugin-br-payments.valkeyPasswordFromInfra" -}}
+{{- $vk := .Values.valkey | default dict -}}
+{{- $auth := $vk.auth | default dict -}}
+{{- if or (and (eq (include "plugin-br-payments.valkeyBundled" .) "true") (ne (toString $auth.enabled) "false")) $auth.existingSecret -}}
+true
+{{- else -}}
+false
 {{- end -}}
-{{- include "plugin-br-payments.cfg" (dict "root" . "key" "REDIS_USER" "default" $default) -}}
+{{- end -}}
+
+{{/*
+plugin-br-payments.valkeyPasswordKey — the data key REDIS_PASSWORD is read from:
+valkey.auth.existingSecretPasswordKey when existingSecret is set, else the key
+the subchart writes into its generated Secret (valkey-password).
+*/}}
+{{- define "plugin-br-payments.valkeyPasswordKey" -}}
+{{- $auth := (.Values.valkey | default dict).auth | default dict -}}
+{{- if $auth.existingSecret -}}
+{{- $auth.existingSecretPasswordKey | default "valkey-password" -}}
+{{- else -}}
+valkey-password
+{{- end -}}
 {{- end -}}

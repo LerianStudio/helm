@@ -3,10 +3,11 @@ templates:
   - templates/secrets.yaml
   - templates/deployment.yaml
   - templates/configmap.yaml
-  - templates/valkey-acl-secret.yaml
 release:
   name: pbp
   namespace: payments
+# No Valkey password here: ENV_NAME defaults to production, so each test sets the
+# environment or the password it exercises.
 set:
   postgresql.enabled: true
   app.configmap.BTG_API_BASE_URL: https://btg.example.test
@@ -23,63 +24,87 @@ set:
   app.secrets.INTERNAL_API_KEY: "0123456789abcdef0123456789abcdef"
   app.secrets.CREDENTIAL_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 tests:
-  - it: points REDIS_HOST and REDIS_USER at the bundled Valkey by default
+  - it: points REDIS_HOST at the bundled Valkey and leaves REDIS_USER unset (default user)
     template: templates/configmap.yaml
+    set:
+      global.env.name: development
     asserts:
       - equal:
           path: data.REDIS_HOST
           value: pbp-valkey-primary.payments.svc.cluster.local:6379
-      - equal:
+      - notExists:
           path: data.REDIS_USER
-          value: plugin_br_payments
       - equal:
           path: data.REDIS_TLS
           value: "false"
       - notExists:
           path: data.REDIS_CA_CERT
-  - it: reads REDIS_PASSWORD from the ACL Secret by default
+  - it: renders outside production with no password, reading the subchart's generated Secret
     template: templates/deployment.yaml
+    set:
+      global.env.name: development
     asserts:
+      - notFailedTemplate: {}
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: REDIS_PASSWORD
             valueFrom:
               secretKeyRef:
-                name: pbp-valkey-acl
-                key: app-password
-  - it: renders both users in the ACL Secret from the pinned passwords
-    template: templates/valkey-acl-secret.yaml
+                name: pbp-valkey
+                key: valkey-password
+  - it: reads ENV_NAME from app.configmap as well (non-production renders without a password)
+    template: templates/deployment.yaml
     set:
-      valkey.auth.password: admin-pw
-      app.secrets.REDIS_PASSWORD: app-pw
+      app.configmap.ENV_NAME: staging
     asserts:
-      - equal:
-          path: metadata.name
-          value: pbp-valkey-acl
-      - equal:
-          path: data.valkey-password
-          value: YWRtaW4tcHc=
-      - equal:
-          path: data.app-password
-          value: YXBwLXB3
-      - equal:
-          path: data["users.acl"]
-          value: dXNlciBkZWZhdWx0IG9uICNmNjMwMjI5NmI5MzRmZDIzNjI5ZWYyMjUyYTc0NmMxZjJiNTdhN2QwNDQ2ZjA2OTIzMmEwMDdmZTBhMWYwNDZlIH4qICYqICtAYWxsCnVzZXIgcGx1Z2luX2JyX3BheW1lbnRzIG9uICMwNTU0N2RkMTFiMjk4ZTA0YjQ5MzdkYzYyYThkOTRiMjZlMjJhOGI1NjIxMjM5Yjc5NWZhODg0ZTJhMWE0Yzg2IH4qICYqICtAYWxsIC1AZGFuZ2Vyb3VzCg==
-  - it: refuses the default user as the app's ACL user
-    template: templates/valkey-acl-secret.yaml
-    set:
-      valkey.auth.username: default
+      - notFailedTemplate: {}
+  - it: fails in production with the bundled Valkey and no password
+    template: templates/deployment.yaml
     asserts:
       - failedTemplate:
-          errorPattern: valkey.auth.username cannot be "default"
-  - it: renders no ACL Secret and no Valkey keys when Valkey is disabled
+          errorPattern: the Valkey password is REQUIRED in production
+  - it: renders in production with valkey.auth.password, read from the subchart's Secret
+    template: templates/deployment.yaml
+    set:
+      valkey.auth.password: ci-only-valkey-password
+    asserts:
+      - notFailedTemplate: {}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: pbp-valkey
+                key: valkey-password
+  - it: wires valkey.auth.existingSecret and its key into REDIS_PASSWORD in production
+    template: templates/deployment.yaml
+    set:
+      valkey.auth.existingSecret: payments-valkey-auth
+      valkey.auth.existingSecretPasswordKey: password
+    asserts:
+      - notFailedTemplate: {}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: payments-valkey-auth
+                key: password
+  - it: refuses app.secrets.REDIS_PASSWORD with the bundled Valkey
+    template: templates/deployment.yaml
+    set:
+      global.env.name: development
+      app.secrets.REDIS_PASSWORD: ignored
+    asserts:
+      - failedTemplate:
+          errorPattern: app.secrets.REDIS_PASSWORD is not read with the bundled Valkey
+  - it: renders no Valkey keys and no REDIS_PASSWORD when Valkey is disabled and no host is set
     set:
       valkey.enabled: false
     asserts:
-      - hasDocuments:
-          count: 0
-        template: templates/valkey-acl-secret.yaml
       - notExists:
           path: data.REDIS_HOST
         template: templates/configmap.yaml
@@ -90,12 +115,32 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: REDIS_PASSWORD
+          any: true
+        template: templates/deployment.yaml
+  - it: fails in production with an external Valkey and no password
+    template: templates/deployment.yaml
+    set:
+      valkey.enabled: false
+      app.configmap.REDIS_HOST: valkey.example.internal:6380
+    asserts:
+      - failedTemplate:
+          errorPattern: With an external Valkey, set valkey.auth.existingSecret
+  - it: wires an external Valkey with valkey.auth.existingSecret
+    template: templates/deployment.yaml
+    set:
+      valkey.enabled: false
+      valkey.auth.existingSecret: payments-valkey-auth
+      app.configmap.REDIS_HOST: valkey.example.internal:6380
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
             valueFrom:
               secretKeyRef:
-                name: pbp-valkey-acl
-                key: app-password
-        template: templates/deployment.yaml
-  - it: wires an external Valkey from the overlay
+                name: payments-valkey-auth
+                key: valkey-password
+  - it: wires an external Valkey from the overlay with app.secrets.REDIS_PASSWORD
     set:
       valkey.enabled: false
       app.configmap.REDIS_HOST: valkey.example.internal:6380
@@ -124,3 +169,12 @@ tests:
           path: stringData.REDIS_PASSWORD
           value: ext-pw
         template: templates/secrets.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: plugin-br-payments
+                key: REDIS_PASSWORD
+        template: templates/deployment.yaml

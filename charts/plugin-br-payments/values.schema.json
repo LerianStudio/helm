@@ -78,9 +78,7 @@
           "type": "object",
           "description": "Optional signed licence file: an existing Secret mounted as a directory; replaces secrets.LICENSE_KEY.",
           "properties": {
-            "existingSecret": {
-              "type": "string"
-            }
+            "existingSecret": { "type": "string" }
           },
           "additionalProperties": false
         },
@@ -378,6 +376,18 @@
     },
     "valkey": {
       "type": "object",
+      "properties": {
+        "auth": {
+          "type": "object",
+          "description": "Valkey password of the default user, which the app logs in as. Required in production: existingSecret (preferred) or password.",
+          "properties": {
+            "existingSecret": { "type": "string" },
+            "existingSecretPasswordKey": { "type": "string" },
+            "password": { "type": "string" }
+          },
+          "additionalProperties": true
+        }
+      },
       "additionalProperties": true
     },
     "otel-collector-lerian": {

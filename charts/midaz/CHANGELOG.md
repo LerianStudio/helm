@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [11.7.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.7.0)
+
+🔄 Behavior changes:
+- The partition lock table check now takes the number of pods into account, so it adapts to the size of the deployment. (#3434, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.6.0...midaz-v11.7.0)
+
+---
+
 ## [11.6.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.6.0)
 
 🔄 Behavior changes:

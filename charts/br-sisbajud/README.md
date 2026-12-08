@@ -53,6 +53,8 @@ Coming from chart 1.1.x (app `1.0.0-beta.x` / `rc.x`), read [UPGRADE-1.2.md](doc
 
 Coming from chart 1.6.x: read [UPGRADE-1.7.md](docs/UPGRADE-1.7.md) (refused values, the health port, the minimum image).
 
+Coming from chart 1.7.x: read [UPGRADE-1.8.md](docs/UPGRADE-1.8.md) (the optional Roles Anywhere sidecar).
+
 Coming from chart 1.3.x (app `1.0.0`): app `1.5.0` requires `LICENSE_KEY` in every environment, `local`/`development`/`staging`/`e2e`/`test` included. Set it before you upgrade.
 
 ### From the monolith (chart 1.2.x, app 1.2.x) to the Mensageria
@@ -152,12 +154,12 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `execution.clientCa.{existingSecret,key,mountPath}` | `SISBAJUD_EXECUTION_CLIENT_CA_FILE` = `<mountPath>/ca.crt` (mTLS only) | `tls.existingSecret` / `ca.crt` / `/etc/sisbajud/execution-client-ca` |
 | `executionSweep.responseDeadlineMargin` / `drainedHeadAlarmAfter` | `RESPONSE_DEADLINE_MARGIN` / `EXECUTION_DRAINED_HEAD_ALARM_AFTER` | `2h` / `30m` (the app has no default; positive Go durations) |
 | `executionSweep.sweepIntervalSec` / `deadlineMarginSec` / `canaryIntervalSec` | `EXECUTION_SWEEP_INTERVAL_SEC` / `EXECUTION_DEADLINE_MARGIN_SEC` / `EXECUTION_CANARY_INTERVAL_SEC` | `60` / unset (= `returnFile.scanInterval`, must be < 21600) / `300` |
-| `cors.allowedOrigins` | `ACCESS_CONTROL_ALLOW_ORIGIN` + `CORS_ALLOWED_ORIGINS` | `""` (set in production: with no origin the CORS middleware denies all) |
-| `cors.allowedMethods` | `ACCESS_CONTROL_ALLOW_METHODS` + `CORS_ALLOWED_METHODS` | `GET,POST,PUT,PATCH,DELETE,OPTIONS` |
-| `cors.allowedHeaders` | `ACCESS_CONTROL_ALLOW_HEADERS` + `CORS_ALLOWED_HEADERS` | `Origin,Content-Type,Accept,Authorization,X-Request-ID` |
-| `cors.exposeHeaders` / `allowCredentials` | `ACCESS_CONTROL_EXPOSE_HEADERS` / `ACCESS_CONTROL_ALLOW_CREDENTIALS` (+ `CORS_*`) | `""` / `false` |
+| `cors.allowedOrigins` | `CORS_ALLOWED_ORIGINS` | `""` (set in production: with no origin the CORS middleware denies all) |
+| `cors.allowedMethods` | `CORS_ALLOWED_METHODS` | `GET,POST,PUT,PATCH,DELETE,OPTIONS` |
+| `cors.allowedHeaders` | `CORS_ALLOWED_HEADERS` | `Origin,Content-Type,Accept,Authorization,X-Request-ID` |
+| `cors.exposeHeaders` / `allowCredentials` | `CORS_EXPOSE_HEADERS` / `CORS_ALLOW_CREDENTIALS` | `""` / `false` |
 | `security.allowInsecureTls` | `ALLOW_INSECURE_TLS` | `true` only with a bundled subchart, else `false` |
-| `security.allowCorsWildcard` / `allowInsecureOtel` / `allowWebhookPrivateNetwork` | `ALLOW_CORS_WILDCARD` / `ALLOW_INSECURE_OTEL` / `ALLOW_WEBHOOK_PRIVATE_NETWORK` | unset |
+| `security.allowCorsWildcard` / `allowInsecureOtel` | `ALLOW_CORS_WILDCARD` / `ALLOW_INSECURE_OTEL` | unset |
 | `postgres.maxOpenConns` / `maxIdleConns` | `POSTGRES_MAX_OPEN_CONNS` / `POSTGRES_MAX_IDLE_CONNS` | `25` / `5` |
 | `postgres.connMaxLifetimeMins` / `connMaxIdleTimeMins` / `connectTimeoutSec` | `POSTGRES_CONN_MAX_LIFETIME_MINS` / `POSTGRES_CONN_MAX_IDLE_TIME_MINS` / `POSTGRES_CONNECT_TIMEOUT_SEC` | `30` / `5` / `10` |
 | `redis.db` / `protocol` / `poolSize` / `minIdleConns` | `REDIS_DB` / `REDIS_PROTOCOL` / `REDIS_POOL_SIZE` / `REDIS_MIN_IDLE_CONNS` | `0` / `3` / `10` / `2` |
@@ -207,6 +209,7 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `swagger.description` / `host` / `schemes` | `SWAGGER_DESCRIPTION` / `SWAGGER_HOST` / `SWAGGER_SCHEMES` | unset |
 | `admin.maxFileContentBytes` / `maxAuditVerifyWindow` | `ADMIN_MAX_FILE_CONTENT_BYTES` / `ADMIN_MAX_AUDIT_VERIFY_WINDOW` | `104857600` / unset |
 | `runtime.godebug` / `gotraceback` | `GODEBUG` / `GOTRACEBACK` | unset |
+| top-level `aws.rolesAnywhere.{enabled,trustAnchorArn,profileArn,roleArn,region,sessionDuration,certificateSecretName,sidecar.*}` | IAM Roles Anywhere credential-helper sidecar and the IMDS env of the app container | `false` / `""` / `""` / `""` / `us-east-2` / `3600` / `br-sisbajud-iam-tls` / port `9911` |
 
 Chart-derived keys: `ENVIRONMENT_NAME`/`ENV_NAME` default to `production`; `POSTGRES_SSLMODE` defaults to `require` (`disable` with the bundled subchart); `VAULT_AUTH_METHOD` defaults to `token` and `VAULT_TRANSIT_MOUNT_PATH` to `transit`; `KMS_PROVIDER` defaults to `vault`; `MULTI_TENANT_ENABLED` and `PLUGIN_AUTH_ENABLED` default to `false`. `OTEL_EXPORTER_OTLP_ENDPOINT` is overridden on the pod by `http://$(HOST_IP):4317` (node-local collector) when telemetry is on and no endpoint is set.
 
@@ -215,7 +218,7 @@ Keys that only matter for local development (`VAULT_PORT`, `VAULT_DEV_*`, `VAULT
 **AWS KMS key mode.** With `KMS_PROVIDER=aws` the key mode is now required: set `brSisbajud.kms.awsKeyMode` (or `global.kms.awsKeyMode`); `provided` also needs `awsKeyArn`, `managed` rejects it and needs `awsKeyRoleArn` (the app refuses to boot without a valid role ARN; the chart checks only that it is set). Key mode, ARN and role ARN follow `brSisbajud.configmap` > `brSisbajud.kms` > `global.kms`. The timeout and rotation interval are set under `brSisbajud.vault` (`awsKmsTimeoutSec`, `awsKmsRotationCheckIntervalSec`); `KMS_AWS_*` keys in the free-form `brSisbajud.configmap` still win as the native override. Mode and ARN are trimmed both for validation and in the ConfigMap; `KMS_AWS_TIMEOUT_SEC` (in every aws mode) and `KMS_AWS_ROTATION_CHECK_INTERVAL_SEC` (only in `provided` mode) are validated after trimming but rendered as set (the app trims them at boot). `"+30"` is refused at render although the app accepts it (deliberately stricter).
 
 - A digest-only tag (`image.tag: "@sha256:…"`) is not supported by this chart's image template: it renders `repo:@sha256:…`, which the kubelet rejects.
-- AWS credentials come via IRSA (`serviceAccount` annotations) or `secretRefs`; this chart has no `rolesAnywhere` block.
+- AWS credentials come via IRSA (`serviceAccount` annotations), `secretRefs`, or, outside AWS, the IAM Roles Anywhere credential-helper sidecar (`aws.rolesAnywhere.*`, off by default; needs `trustAnchorArn`, `profileArn` and `roleArn`, and a Secret named by `aws.rolesAnywhere.certificateSecretName` (default `br-sisbajud-iam-tls`) with `tls.crt`/`tls.key`).
 
 ### Secrets
 
@@ -244,6 +247,9 @@ The render fails with the exact value to set (mirroring `internal/bootstrap/conf
 - `POSTGRES_HOST` / `REDIS_HOST` are empty (both modes: the installation keeps its own Postgres and Redis);
 - `KMS_PROVIDER` is not `vault`/`aws`, or its credentials are missing (`VAULT_ADDR`, AppRole role/secret id, `VAULT_TOKEN` in `production`, `AWS_REGION` for AWS KMS);
 - streaming is off or the outbox is off (the Mensageria refuses both), or on without `STREAMING_BROKERS` (multi-tenancy off only: each client brings its own), without TLS in a production-like environment, or with `streaming.closeTimeoutS` not below 30; or a SASL mechanism is set without a username/password or without TLS;
+- `POSTGRES_SSLMODE` (blank counts as `disable`) or `POSTGRES_REPLICA_SSLMODE` is `disable` outside `local|development|staging|e2e|test` (the bundled Postgres serves no TLS, so it counts; set `global.datastores.postgres.ssl`);
+- the br-sta consumer or the STA transfers client is on without `STA_OBJECT_STORAGE_ENDPOINT` (it defaults to `SEAWEEDFS_S3_ENDPOINT`, empty without SeaweedFS or `global.objectStorage.sisbajud.endpoint`; set `global.objectStorage.sta.endpoint`);
+- a boolean the image reads strictly (`MULTI_TENANT_ENABLED`, `PLUGIN_AUTH_ENABLED`, `STREAMING_ENABLED`, `OUTBOX_ENABLED`, `STA_CONSUMER_ENABLED`, `STA_TRANSFERS_ENABLED`, `STA_STREAM_SASL_ALLOW_PLAINTEXT`, `MULTI_TENANT_REDIS_TLS`, `IDP_DECLARATION_ENABLED`, `ENABLE_TELEMETRY`, `STREAMING_TLS_ENABLED`, `STREAMING_SASL_ALLOW_PLAINTEXT`) is not exactly lowercase `true` or `false` (`1`, `t`, `True` and `TRUE` refuse the boot; blank takes the app default, except `PLUGIN_AUTH_ENABLED`, where blank refuses it too; `MULTI_TENANT_REDIS_TLS` is checked only with multi-tenancy on);
 - `PLUGIN_AUTH_ENABLED` is `false` outside a development-class `ENV_NAME` (`development|develop|dev|local|test`) or with multi-tenancy on;
 - no JWT verification source (`AUTH_JWT_VERIFY_CERT` / `_PATH`) or no `AUTH_JWT_ISSUER`, unless auth is on with multi-tenancy off and `ENV_NAME=local`;
 - the execution listener has no server certificate Secret (or, with mTLS, no client CA), or `execution.tls.generate` is used outside a development-class environment;

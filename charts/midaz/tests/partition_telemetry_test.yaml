@@ -1,0 +1,126 @@
+suite: partition runner telemetry
+templates:
+  - templates/tracer/partition-cronjob.yaml
+  - templates/tracer/partition-reconcile-job.yaml
+  - templates/ledger/partition-cronjob.yaml
+  - templates/ledger/partition-reconcile-job.yaml
+  - templates/tracer/partition-build-cronjob.yaml
+  - templates/ledger/partition-build-cronjob.yaml
+release:
+  name: midaz
+  namespace: midaz
+set:
+  tracer.enabled: true
+  tracer.image.tag: 4.6.0-beta.30
+  ledger.image.tag: 4.5.2
+  ledger.configmap.ENV_NAME: development
+  ledger.secrets.RABBITMQ_DEFAULT_PASS: sample
+  ledger.secrets.RABBITMQ_CONSUMER_PASS: sample
+  ledger.secrets.LCRYPTO_HASH_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ledger.secrets.LCRYPTO_ENCRYPT_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  rabbitmq.authentication.erlangCookie.value: "0123456789abcdef0123456789abcdef"
+tests:
+  - it: ledger cronjob exports to the node collector with telemetry on
+    template: templates/ledger/partition-cronjob.yaml
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "$(HOST_IP):4317"}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: ALLOW_INSECURE_OTEL, value: "node-local collector on the pod's own node"}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "k8s.pod.ip=$(POD_IP)"}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: HOST_IP, valueFrom: {fieldRef: {fieldPath: status.hostIP}}}
+  - it: ledger cronjob adds no collector env with telemetry off
+    template: templates/ledger/partition-cronjob.yaml
+    set:
+      otel-collector-lerian.enabled: false
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "$(HOST_IP):4317"}
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: ALLOW_INSECURE_OTEL, value: "node-local collector on the pod's own node"}
+  - it: ledger reconcile job exports to the node collector with telemetry on
+    template: templates/ledger/partition-reconcile-job.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "$(HOST_IP):4317"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: ALLOW_INSECURE_OTEL, value: "node-local collector on the pod's own node"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "k8s.pod.ip=$(POD_IP)"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: HOST_IP, valueFrom: {fieldRef: {fieldPath: status.hostIP}}}
+  - it: ledger reconcile job adds no collector env with telemetry off
+    template: templates/ledger/partition-reconcile-job.yaml
+    set:
+      otel-collector-lerian.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "$(HOST_IP):4317"}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: ALLOW_INSECURE_OTEL, value: "node-local collector on the pod's own node"}
+  - it: tracer cronjob exports to the node collector with telemetry on
+    template: templates/tracer/partition-cronjob.yaml
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "$(HOST_IP):4317"}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: ALLOW_INSECURE_OTEL, value: "node-local collector on the pod's own node"}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "k8s.pod.ip=$(POD_IP)"}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: HOST_IP, valueFrom: {fieldRef: {fieldPath: status.hostIP}}}
+  - it: tracer cronjob adds no collector env with telemetry off
+    template: templates/tracer/partition-cronjob.yaml
+    set:
+      otel-collector-lerian.enabled: false
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "$(HOST_IP):4317"}
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: ALLOW_INSECURE_OTEL, value: "node-local collector on the pod's own node"}
+  - it: tracer reconcile job exports to the node collector with telemetry on
+    template: templates/tracer/partition-reconcile-job.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "$(HOST_IP):4317"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: ALLOW_INSECURE_OTEL, value: "node-local collector on the pod's own node"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "k8s.pod.ip=$(POD_IP)"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: HOST_IP, valueFrom: {fieldRef: {fieldPath: status.hostIP}}}
+  - it: tracer reconcile job adds no collector env with telemetry off
+    template: templates/tracer/partition-reconcile-job.yaml
+    set:
+      otel-collector-lerian.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "$(HOST_IP):4317"}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: ALLOW_INSECURE_OTEL, value: "node-local collector on the pod's own node"}

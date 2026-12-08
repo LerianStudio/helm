@@ -18,6 +18,15 @@ configmap_key_waivers:
   - plugin-br-pix-lerian:ANTIFRAUD_SECRETS_BACKEND
   - plugin-br-pix-indirect-btg:ANTIFRAUD_SECRETS_BACKEND
   - plugin-br-ted-lerian:ANTIFRAUD_SECRETS_BACKEND
+  # Flowker's secrets-backend settings, passed through as the chart documents them: the
+  # reader selector (unset, or "tenant-manager"), a cache TTL and an application name.
+  # None is a credential, and not every Flowker release reads them.
+  - flowker:FLOWKER_SECRETS_BACKEND
+  - flowker:FLOWKER_SECRETS_CACHE_TTL_SEC
+  - flowker:FLOWKER_SECRETS_APPLICATION_NAME
+  # Selects the secret manager midaz ledger reads the per-tenant M2M identity from; the
+  # credentials themselves never pass through the chart or env.
+  - midaz:M2M_SECRETS_BACKEND
 
 # "<Secret name>" — a Secret a render may reference without rendering it (provisioned out of band).
 external_secrets:

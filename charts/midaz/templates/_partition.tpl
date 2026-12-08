@@ -84,6 +84,16 @@ true
 {{- int64 $v | toString | quote -}}
 {{- end -}}
 
+{{/* Pods that can share the database instance: the HPA maximum, else the replica count. The runner's lock table check counts 28 connections per pod. */}}
+{{- define "midaz.partitionLockPods" -}}
+{{- $p := index .context.Values .product -}}
+{{- if dig "autoscaling" "enabled" false $p -}}
+{{- dig "autoscaling" "maxReplicas" 1 $p | int | max 1 -}}
+{{- else -}}
+{{- $p.replicaCount | default 1 | int | max 1 -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Include the image tag in the immutable reconcile Job name. */}}
 {{- define "midaz.partitionReconcileJobName" -}}
 {{- $p := index .context.Values .product -}}
@@ -347,6 +357,9 @@ containers:
             key: LICENSE_KEY
             optional: true
       {{- end }}
+      {{- with include "midaz.partitionOtelEnv" (dict "context" $ctx "product" .product) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- if eq .product "ledger" }}
       {{- $inline := include "midaz-ledger.partitionInlineEnv" $ctx | fromYaml }}
       {{- with $owner.user }}{{ $_ := set $inline "DB_TRANSACTION_USER" . }}{{ end }}
@@ -370,10 +383,15 @@ containers:
       - name: {{ .name }}
         value: {{ .value | quote }}
       {{- end }}
+      {{- with include "midaz.partitionMaintenanceEnv" (dict "context" $ctx "product" .product) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       - name: PARTITION_INDEX_BUILD_MAX_BYTES
         value: {{ $maxBuildBytes }}
       - name: PARTITION_INDEX_BUILD_WINDOW_SECONDS
         value: {{ $buildWindowSeconds }}
+      - name: PARTITION_LOCK_CHECK_PODS
+        value: {{ include "midaz.partitionLockPods" . | quote }}
     {{- with include "midaz.licenseFileVolumeMount" $p }}
     volumeMounts:
       {{- . | nindent 6 }}
@@ -395,6 +413,25 @@ affinity:
 {{- with $p.tolerations }}
 tolerations:
   {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{/* History maintenance credential: only the partition pod spec calls this, so no application pod ever gets it.
+     Multi-tenant: the API key of the Tenant Manager service <APPLICATION_NAME>-maintenance; single-tenant: the maintenance database login. */}}
+{{- define "midaz.partitionMaintenanceEnv" -}}
+{{- $p := index .context.Values .product -}}
+{{- $m := dig "partition" "maintenance" dict $p -}}
+{{- with $m.existingSecret }}
+{{- $secret := tpl . $.context }}
+{{- $mt := eq (include "midaz.isTrue" (($p.configmap | default dict).MULTI_TENANT_ENABLED | default "false")) "true" }}
+{{- $names := ternary (list (list "MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY" $m.serviceApiKeyKey)) (list (list (ternary "DB_TRANSACTION_MAINTENANCE_USER" "DB_MAINTENANCE_USER" (eq $.product "ledger")) $m.userKey) (list (ternary "DB_TRANSACTION_MAINTENANCE_PASSWORD" "DB_MAINTENANCE_PASSWORD" (eq $.product "ledger")) $m.passwordKey)) $mt }}
+{{- range $names }}
+- name: {{ index . 0 }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ index . 1 | required (printf "midaz: %s.partition.maintenance key for %s must not be empty" $.product (index . 0)) }}
+{{- end }}
 {{- end }}
 {{- end -}}
 
@@ -464,4 +501,27 @@ passwordKey: {{ $o.passwordKey | default "password" | toString | quote }}
 {{- include "midaz.infraSecretRef" (dict "context" $ctx "subchart" "postgresql" "key" "password" "envName" "DB_PASSWORD") }}
 {{- end }}
 {{- end }}
+{{- end -}}
+
+{{/* Same node-collector wiring as the product's Deployment; ENABLE_TELEMETRY and the service name arrive through the ConfigMap. */}}
+{{- define "midaz.partitionOtelEnv" -}}
+{{- if (index .context.Values "otel-collector-lerian").enabled -}}
+- name: POD_IP
+  valueFrom:
+    fieldRef:
+      fieldPath: status.podIP
+- name: HOST_IP
+  valueFrom:
+    fieldRef:
+      fieldPath: status.hostIP
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: "$(HOST_IP):4317"
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: "k8s.pod.ip=$(POD_IP)"
+{{- $p := index .context.Values .product }}
+{{- if not (hasKey ($p.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL") }}
+- name: ALLOW_INSECURE_OTEL
+  value: {{ include "lerian-common.otel.allowInsecure" (dict "context" .context "configmap" $p.configmap) | quote }}
+{{- end }}
+{{- end -}}
 {{- end -}}

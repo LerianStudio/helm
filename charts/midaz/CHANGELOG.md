@@ -1,5 +1,32 @@
 # Midaz Changelog
 
+## [11.8.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.8.0)
+
+🔄 Behavior changes:
+- The history maintenance credential is now mounted only in the partition jobs, so other workloads no longer receive it. (#3439, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.7.1...midaz-v11.8.0)
+
+---
+
+## [11.7.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.7.1)
+
+🛠️ Fixes:
+- Logs from partition jobs are now exported to the node collector, so they are available alongside the rest of your node's logs. (#3435, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.7.0...midaz-v11.7.1)
+
+---
+
+## [11.7.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.7.0)
+
+🔄 Behavior changes:
+- The partition lock table check now takes the number of pods into account, so it adapts to the size of the deployment. (#3434, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.6.0...midaz-v11.7.0)
+
+---
+
 ## [11.6.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.6.0)
 
 🔄 Behavior changes:

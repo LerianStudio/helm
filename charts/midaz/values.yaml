@@ -412,6 +412,17 @@ ledger:
       existingSecret: ""
       # -- Key of the password in existingSecret
       passwordKey: password
+    maintenance:
+      # -- Existing Secret with the history maintenance credential, mounted in the partition
+      # jobs only (never in the application pods). Empty renders nothing: the jobs keep the application login.
+      existingSecret: ""
+      # -- Key of the Tenant Manager API key of the `<APPLICATION_NAME>-maintenance` service
+      # (multi-tenant mode: MULTI_TENANT_ENABLED=true)
+      serviceApiKeyKey: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
+      # -- Key of the maintenance database user (single-tenant mode), mounted as DB_TRANSACTION_MAINTENANCE_USER
+      userKey: DB_TRANSACTION_MAINTENANCE_USER
+      # -- Key of the maintenance database password (single-tenant mode), mounted as DB_TRANSACTION_MAINTENANCE_PASSWORD
+      passwordKey: DB_TRANSACTION_MAINTENANCE_PASSWORD
     resources:
       # -- CPU and memory limits for the partition runner
       limits:
@@ -967,6 +978,17 @@ tracer:
       activeDeadlineSeconds:
       # -- How long a finished on-demand build Job is kept for inspection
       ttlSecondsAfterFinished: 259200
+    maintenance:
+      # -- Existing Secret with the history maintenance credential, mounted in the partition
+      # jobs only (never in the application pods). Empty renders nothing: the jobs keep the application login.
+      existingSecret: ""
+      # -- Key of the Tenant Manager API key of the `<APPLICATION_NAME>-maintenance` service
+      # (multi-tenant mode: MULTI_TENANT_ENABLED=true)
+      serviceApiKeyKey: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
+      # -- Key of the maintenance database user (single-tenant mode), mounted as DB_MAINTENANCE_USER
+      userKey: DB_MAINTENANCE_USER
+      # -- Key of the maintenance database password (single-tenant mode), mounted as DB_MAINTENANCE_PASSWORD
+      passwordKey: DB_MAINTENANCE_PASSWORD
     resources:
       # -- CPU and memory limits for the partition runner
       limits:

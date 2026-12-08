@@ -1,0 +1,59 @@
+suite: keys read from app 1.8.0 (payer fact dispatch, electronic payer consent, ledger held, payment PII)
+templates:
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+set:
+  postgresql.enabled: true
+  app.configmap.BTG_API_BASE_URL: https://btg.example.test
+  app.configmap.BTG_AUTH_URL: https://btg.example.test/token
+  app.configmap.MIDAZ_LEDGER_URL: http://midaz:3000
+  app.configmap.ORGANIZATION_IDS: 00000000-0000-0000-0000-000000000001
+  app.secrets.PROVIDER_CLIENT_ID: x
+  app.secrets.PROVIDER_CLIENT_SECRET: x
+  app.secrets.PLUGIN_AUTH_CLIENT_ID: x
+  app.secrets.PLUGIN_AUTH_CLIENT_SECRET: x
+  app.secrets.LICENSE_KEY: x
+  app.secrets.CONSULT_AUDIT_HMAC_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.BTG_WEBHOOK_HMAC_SECRET: "0123456789abcdef0123456789abcdef"
+  app.secrets.INTERNAL_API_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.CREDENTIAL_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+tests:
+  - it: leaves every new key to the app default when unset
+    template: templates/configmap.yaml
+    asserts:
+      - notExists: {path: data.COLLECTIONS_PAYER_FACT_DISPATCH_INTERVAL_SEC}
+      - notExists: {path: data.ELECTRONIC_PAYER_CONSENT_WINDOW}
+      - notExists: {path: data.LEDGER_HELD_SETTLEMENT_WINDOW_SEC}
+      - notExists: {path: data.LEDGER_HELD_PRESENTATION_MARGIN_SEC}
+      - notExists: {path: data.LEDGER_HELD_DEFERRED_STALE_AFTER_SEC}
+      - notExists: {path: data.PAYMENT_PII_SEALED_WRITES_ENABLED}
+  - it: renders every new key the overlay sets
+    template: templates/configmap.yaml
+    set:
+      app.configmap.COLLECTIONS_PAYER_FACT_DISPATCH_INTERVAL_SEC: v-0
+      app.configmap.ELECTRONIC_PAYER_CONSENT_WINDOW: v-1
+      app.configmap.LEDGER_HELD_SETTLEMENT_WINDOW_SEC: v-2
+      app.configmap.LEDGER_HELD_PRESENTATION_MARGIN_SEC: v-3
+      app.configmap.LEDGER_HELD_DEFERRED_STALE_AFTER_SEC: v-4
+      app.configmap.PAYMENT_PII_SEALED_WRITES_ENABLED: v-5
+    asserts:
+      - equal: {path: data.COLLECTIONS_PAYER_FACT_DISPATCH_INTERVAL_SEC, value: v-0}
+      - equal: {path: data.ELECTRONIC_PAYER_CONSENT_WINDOW, value: v-1}
+      - equal: {path: data.LEDGER_HELD_SETTLEMENT_WINDOW_SEC, value: v-2}
+      - equal: {path: data.LEDGER_HELD_PRESENTATION_MARGIN_SEC, value: v-3}
+      - equal: {path: data.LEDGER_HELD_DEFERRED_STALE_AFTER_SEC, value: v-4}
+      - equal: {path: data.PAYMENT_PII_SEALED_WRITES_ENABLED, value: v-5}
+  - it: renders the new secret keys in the Secret, not the ConfigMap
+    template: templates/secrets.yaml
+    set:
+      app.secrets.PAYMENT_PII_ENCRYPTION_KEY: s-0
+      app.secrets.PAYMENT_PII_ENCRYPTION_KEY_PREVIOUS: s-1
+    asserts:
+      - equal: {path: stringData.PAYMENT_PII_ENCRYPTION_KEY, value: s-0}
+      - equal: {path: stringData.PAYMENT_PII_ENCRYPTION_KEY_PREVIOUS, value: s-1}
+  - it: refuses a new secret key under app.configmap
+    template: templates/configmap.yaml
+    set:
+      app.configmap.PAYMENT_PII_ENCRYPTION_KEY: x
+    asserts:
+      - failedTemplate: {}

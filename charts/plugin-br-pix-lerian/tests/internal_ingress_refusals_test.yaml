@@ -1,0 +1,46 @@
+suite: apps ingress never publishes /internal
+release: {name: test, namespace: test}
+templates:
+  - templates/ingress-apps.yaml
+set:
+  appsIngress.enabled: true
+  appsIngress.hosts: [example.test]
+tests:
+  - it: publishes only the client API prefixes by default
+    set: {global.auth.enabled: true}
+    asserts:
+      - notContains: {path: 'spec.rules[0].http.paths', content: {path: /spi}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /spi/v1, pathType: Prefix}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /dict-hub/v1, pathType: Prefix}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /cob-hub/v1, pathType: Prefix}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /spi/health, pathType: Exact}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /spi/version, pathType: Exact}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /dict-hub/version, pathType: Exact}, any: true}
+      - contains: {path: 'spec.rules[0].http.paths', content: {path: /cob-hub/version, pathType: Exact}, any: true}
+  - it: refuses a bare app prefix
+    set: {appsIngress.routes: [{component: spi, path: /spi}]}
+    asserts: [failedTemplate: {errorPattern: 'route "/spi" \(pathType Prefix\) publishes an /internal'}]
+  - it: refuses an ALB wildcard over a bare app prefix
+    set: {appsIngress.routes: [{component: spi, path: '/spi/*', pathType: ImplementationSpecific}]}
+    asserts: [failedTemplate: {errorPattern: 'publishes an /internal'}]
+  - it: refuses the root prefix
+    set: {appsIngress.routes: [{component: dictHub, path: /}]}
+    asserts: [failedTemplate: {errorPattern: 'publishes an /internal'}]
+  - it: refuses an explicit internal path even when Exact
+    set: {appsIngress.routes: [{component: spi, path: /spi/internal/v1/executions/schedules/dispatch, pathType: Exact}]}
+    asserts: [failedTemplate: {errorPattern: 'publishes an /internal'}]
+  - it: refuses the pixauto bare prefix
+    set: {global.auth.enabled: true, appsIngress.routes: [{component: pixauto, path: /pixauto}]}
+    asserts: [failedTemplate: {errorPattern: 'publishes an /internal'}]
+  - it: refuses the adapter-lerian bare prefix
+    set: {adapterLerian.enabled: true, appsIngress.routes: [{component: adapterLerian, path: /lerian}]}
+    asserts: [failedTemplate: {errorPattern: 'publishes an /internal'}]
+  - it: refuses the cob hub internal group
+    set: {appsIngress.routes: [{component: cobHub, path: /cob-hub}]}
+    asserts: [failedTemplate: {errorPattern: 'publishes an /internal'}]
+  - it: allows an Exact bare prefix, health and the ALB client wildcard
+    set: {appsIngress.routes: [{component: spi, path: /spi, pathType: Exact}, {component: spi, path: /spi/health, pathType: Exact}, {component: spi, path: '/spi/v1/*', pathType: ImplementationSpecific}, {component: dictProxy, path: /dict-proxy}]}
+    asserts: [lengthEqual: {path: 'spec.rules[0].http.paths', count: 3}]
+  - it: ignores internal routes of a disabled component
+    set: {appsIngress.routes: [{component: dictProxy, path: /dict-proxy/internal}, {component: spi, path: /spi/v1}]}
+    asserts: [lengthEqual: {path: 'spec.rules[0].http.paths', count: 1}]

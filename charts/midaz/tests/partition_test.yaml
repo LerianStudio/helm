@@ -1184,3 +1184,28 @@ tests:
           path: metadata.name
           value: acme-banking-core-platform-p-partition-convert-abort
         template: templates/ledger/partition-convert-cronjob.yaml
+  - it: passes the HPA maximum to the lock table check, else the replica count
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PARTITION_LOCK_CHECK_PODS
+            value: "9"
+        template: templates/ledger/partition-reconcile-job.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PARTITION_LOCK_CHECK_PODS
+            value: "9"
+        template: templates/ledger/partition-cronjob.yaml
+  - it: counts the replicas when autoscaling is off
+    set:
+      ledger.autoscaling.enabled: false
+      ledger.replicaCount: 4
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PARTITION_LOCK_CHECK_PODS
+            value: "4"
+        template: templates/ledger/partition-cronjob.yaml

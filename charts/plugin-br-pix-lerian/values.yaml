@@ -178,7 +178,7 @@ spi:
     # Override only when pinning to a different registry or fork.
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-spi-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -301,7 +301,7 @@ spiSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-spi-systemplane-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -398,7 +398,7 @@ adapterProviderMock:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-provider-mock-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -491,7 +491,7 @@ dictHub:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-hub-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -611,7 +611,7 @@ dictHubVsync:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-hub-vsync"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -714,7 +714,7 @@ dictProxy:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-proxy-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -803,7 +803,7 @@ dictSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-systemplane-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -898,7 +898,7 @@ cobHub:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-hub-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1015,7 +1015,7 @@ cobProxy:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-proxy-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1104,7 +1104,7 @@ cobSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-systemplane-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1273,17 +1273,36 @@ appsIngress:
   #                     the render fails. The two spellings always describe the
   #                     same component — letting them diverge would pair one
   #                     component's Service with another component's port.
+  #
+  # A route that would publish an app's `/internal` group (an `/internal` segment,
+  # or a non-Exact route at `/<app>` or `/`) fails the render.
   routes:
-    - path: /spi
+    - path: /spi/v1
       pathType: Prefix
+      component: spi
+      serviceName: spi
+    - path: /spi/health
+      pathType: Exact
+      component: spi
+      serviceName: spi
+    - path: /spi/version
+      pathType: Exact
       component: spi
       serviceName: spi
     - path: /v1/streaming/manifest
       pathType: Exact
       component: spi
       serviceName: spi
-    - path: /dict-hub
+    - path: /dict-hub/v1
       pathType: Prefix
+      component: dictHub
+      serviceName: dict-hub
+    - path: /dict-hub/health
+      pathType: Exact
+      component: dictHub
+      serviceName: dict-hub
+    - path: /dict-hub/version
+      pathType: Exact
       component: dictHub
       serviceName: dict-hub
     # The two proxy routes below stay listed but render nothing while dictProxy /
@@ -1292,8 +1311,16 @@ appsIngress:
       pathType: Prefix
       component: dictProxy
       serviceName: dict-proxy
-    - path: /cob-hub
+    - path: /cob-hub/v1
       pathType: Prefix
+      component: cobHub
+      serviceName: cob-hub
+    - path: /cob-hub/health
+      pathType: Exact
+      component: cobHub
+      serviceName: cob-hub
+    - path: /cob-hub/version
+      pathType: Exact
       component: cobHub
       serviceName: cob-hub
     - path: /cob-proxy
@@ -1302,16 +1329,17 @@ appsIngress:
       serviceName: cob-proxy
     # -- Pix Automatico is published as TWO narrow routes instead of the bare
     # /pixauto prefix it used to carry. The bare prefix also published the M2M
-    # group /pixauto/internal/v1/* — the inbound BACEN-derived recurrence
-    # callbacks and the scheduler execution sweep — on the apps host.
+    # group /pixauto/internal/v1/* on the apps host. Since Pix 1.7.0 that group
+    # holds only the adapter callbacks and /apix/blocks.
     #
     # /pixauto/v1 covers everything a client needs: the payer surface
     # (authorization requests, authorizations, scheduled payments), the
-    # notification-outbox reprocess endpoint, and the streaming manifest, which
-    # the app mounts at {prefix}/v1/streaming/manifest.
+    # execution routes (/pixauto/v1/executions/*), the notification-outbox
+    # reprocess endpoint, and the streaming manifest, which the app mounts at
+    # {prefix}/v1/streaming/manifest.
     #
-    # /pixauto/health: Exact liveness route on the main port; readiness is on 8099,
-    # which no Ingress routes to.
+    # /pixauto/health and /pixauto/version: Exact routes on the main port (liveness and
+    # build identity); readiness is on 8099, which no Ingress routes to.
     #
     # /pixauto/internal/v1/* is deliberately absent and must stay absent.
     # templates/ingress-apps.yaml fails the render if a route reintroduces it.
@@ -1320,6 +1348,10 @@ appsIngress:
       component: pixauto
       serviceName: pixauto
     - path: /pixauto/health
+      pathType: Exact
+      component: pixauto
+      serviceName: pixauto
+    - path: /pixauto/version
       pathType: Exact
       component: pixauto
       serviceName: pixauto
@@ -1335,7 +1367,7 @@ adapterLerian:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-lerian-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1443,7 +1475,7 @@ adapterLerianSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-lerian-systemplane-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1549,7 +1581,7 @@ pixauto:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-pixauto-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1684,7 +1716,7 @@ pixautoSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-pixauto-systemplane-api"
     pullPolicy: ""
-    tag: "1.6.0"
+    tag: "1.7.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.

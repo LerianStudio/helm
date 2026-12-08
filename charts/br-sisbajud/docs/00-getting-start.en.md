@@ -303,7 +303,7 @@ curl -s localhost:14029/health     # main port
 | `sta_consumer` `consumer_not_polling`, log `STA inbound event requeued: transfer_not_found` then `partition halted (head-of-line blocked)` | Known app behaviour: a br-sta fact that references a transfer unknown to br-sisbajud is retried (holding the partition) until its retry budget is spent, then parked in the DLQ (`transfer_not_found_after_retry`) | Monitor `sta_consumer`; in dev, do not create br-sta transfers outside br-sisbajud on a shared topic |
 | Render fails naming `STA_INBOUND_BUCKET` | No default by policy | `global.objectStorage.sta.bucket` = br-sta's transfer bucket |
 | Boot refused (any environment), license errors | Neither `LICENSE_KEY` nor `LICENSE_FILE_PATH` set, a key for another product or an unknown key (the gateway refuses it), or no egress to the license gateway (without a gateway answer the pod stays not ready) | Set this product's key and allow egress (section 5, License) |
-| Browser calls blocked although CORS origins are set | lib-commons' CORS middleware reads `ACCESS_CONTROL_ALLOW_ORIGIN` | Use `brSisbajud.cors.allowedOrigins` (the chart maps it); a wildcard needs the explicit opt-in |
+| Browser calls blocked although CORS origins are set | The image reads `CORS_ALLOWED_ORIGINS` (lib-commons' `ACCESS_CONTROL_*` is not read) | Use `brSisbajud.cors.allowedOrigins` (the chart maps it); a wildcard needs the explicit opt-in |
 
 ---
 

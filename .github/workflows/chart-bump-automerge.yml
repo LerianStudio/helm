@@ -5,14 +5,18 @@ name: Chart Bump Auto-merge
 # for mainline updates). The rule and the ticket live in the shared chart-bump-automerge.yml;
 # see its docs/chart-bump-automerge.md. A routine bump is merged by chart-bump-merge.yml.
 #
-# pull_request_target, so this caller and the rule always come from main. Nothing from the pull
-# request is checked out or executed; the classifier reads the files through the API.
+# pull_request, not pull_request_target: since 2026-12-02 GitHub blocks pull_request_target by default in
+# public repositories, and every run here ended in startup_failure, so a bump that was not routine got
+# its Severino ticket only from chart-bump-merge's sweep, 90 minutes later. The job runs only for the
+# push bot's own branches in this repository (the `if:` below), which get the secrets and a write token
+# on pull_request as well. Nothing from the pull request is checked out or executed; the classifier
+# reads the files through the API.
 #
 # Kill switch: the repository variable AUTOMERGE_ENABLED must be 'true'. With it off or unset
 # every bump is ticketed. The needs-human-review label also keeps a pull request off auto-merge.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
     branches: [main]
 
@@ -45,6 +49,10 @@ jobs:
       docs_automerge_enabled: ${{ vars.DOCS_AUTOMERGE_ENABLED == 'true' }}
       ci_committer: lerian-studio
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
+      # In the ticket's thread, once Severino confirms the card, Helmilton sends the label and tags Noro
+      # (U0CJ1U7KDFW), who hands the review to the domain agent (shared severino-ticket composite).
+      ticket_classification: operational-excellence
+      ticket_agent: U0CJ1U7KDFW
     secrets:
       SLACK_BOT_TOKEN_HELM: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
       SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}

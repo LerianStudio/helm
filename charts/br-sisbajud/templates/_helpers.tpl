@@ -393,7 +393,7 @@ recognized non-production names (config.go isNonProductionEnv).
 */}}
 {{- define "br-sisbajud.productionLike" -}}
 {{- $env := include "br-sisbajud.envName" . -}}
-{{- ternary "false" "true" (has $env (list "local" "development" "staging" "e2e" "test")) -}}
+{{- ternary "false" "true" (has (lower (trim $env)) (list "local" "development" "staging" "e2e" "test")) -}}
 {{- end -}}
 
 {{/*
@@ -410,8 +410,13 @@ relaxations and the NOTES warnings.
 {{- ternary "true" "false" (has $env (list "local" "development" "develop" "dev" "test" "e2e")) -}}
 {{- end -}}
 
+{{/*
+br-sisbajud.isTrue — the exact lowercase "true". validateMensageria refuses any other
+non-blank spelling of the booleans it lists in $strictHints, so a value read here is never
+a near miss.
+*/}}
 {{- define "br-sisbajud.isTrue" -}}
-{{- ternary "true" "false" (has (toString .) (list "true" "1" "t" "T" "TRUE" "True")) -}}
+{{- ternary "true" "false" (eq (toString .) "true") -}}
 {{- end -}}
 
 {{- define "br-sisbajud.multiTenantEnabled" -}}
@@ -568,24 +573,18 @@ ENV_NAME: {{ (hasKey $cm "ENV_NAME" | ternary (index $cm "ENV_NAME") $envName) |
 {{ include $kv (dict "cm" $cm "p" $es "f" "drainedHeadAlarmAfter" "k" "EXECUTION_DRAINED_HEAD_ALARM_AFTER" "d" "30m") }}
 {{ include $kv (dict "cm" $cm "p" $es "f" "sweepIntervalSec" "k" "EXECUTION_SWEEP_INTERVAL_SEC" "d" "60") }}
 {{ include $kv (dict "cm" $cm "p" $es "f" "deadlineMarginSec" "k" "EXECUTION_DEADLINE_MARGIN_SEC" "opt" true) }}
-{{ include $kv (dict "cm" $cm "p" $es "f" "canaryIntervalSec" "k" "EXECUTION_CANARY_INTERVAL_SEC" "d" "300") }}{{- /* CORS. The app's config binds CORS_* (config.go ServerConfig, re-exported by
-   syncRuntimeEnvironment), but the middleware that enforces CORS is lib-commons
-   v7.9.0 commons/net/http/withCORS.go, which reads ACCESS_CONTROL_ALLOW_ORIGIN /
-   _METHODS / _HEADERS / _EXPOSE_HEADERS / _CREDENTIALS. Both families are emitted
-   from ONE resolution: configmap.ACCESS_CONTROL_* > configmap.CORS_* (the 1.1.x
-   escape hatch maps through) > brSisbajud.cors.<field> > default. With no origin
-   the middleware falls back to "*" and then denies all (fail-closed). */}}
-{{- $cors := list (list "allowedOrigins" "CORS_ALLOWED_ORIGINS" "ACCESS_CONTROL_ALLOW_ORIGIN" "") (list "allowedMethods" "CORS_ALLOWED_METHODS" "ACCESS_CONTROL_ALLOW_METHODS" "GET,POST,PUT,PATCH,DELETE,OPTIONS") (list "allowedHeaders" "CORS_ALLOWED_HEADERS" "ACCESS_CONTROL_ALLOW_HEADERS" "Origin,Content-Type,Accept,Authorization,X-Request-ID") (list "exposeHeaders" "CORS_EXPOSE_HEADERS" "ACCESS_CONTROL_EXPOSE_HEADERS" "") (list "allowCredentials" "CORS_ALLOW_CREDENTIALS" "ACCESS_CONTROL_ALLOW_CREDENTIALS" "false") }}
+{{ include $kv (dict "cm" $cm "p" $es "f" "canaryIntervalSec" "k" "EXECUTION_CANARY_INTERVAL_SEC" "d" "300") }}{{- /* CORS. The image binds CORS_* (config.go ServerConfig) and hands them to the
+   middleware as an explicit policy, so it reads no ACCESS_CONTROL_*. Resolution:
+   configmap.CORS_* > brSisbajud.cors.<field> > default. With no origin the
+   middleware falls back to "*" and then denies all (fail-closed). */}}
+{{- $cors := list (list "allowedOrigins" "CORS_ALLOWED_ORIGINS" "") (list "allowedMethods" "CORS_ALLOWED_METHODS" "GET,POST,PUT,PATCH,DELETE,OPTIONS") (list "allowedHeaders" "CORS_ALLOWED_HEADERS" "Origin,Content-Type,Accept,Authorization,X-Request-ID") (list "exposeHeaders" "CORS_EXPOSE_HEADERS" "") (list "allowCredentials" "CORS_ALLOW_CREDENTIALS" "false") }}
 {{- range $row := $cors }}
-{{- $v := include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" (index $row 1) "params" $b.cors "field" (index $row 0) "default" (index $row 3)) }}
-{{ index $row 1 }}: {{ $v | quote }}
-{{ index $row 2 }}: {{ (hasKey $cm (index $row 2) | ternary (index $cm (index $row 2)) $v) | quote }}
+{{ index $row 1 }}: {{ include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" (index $row 1) "params" $b.cors "field" (index $row 0) "default" (index $row 2)) | quote }}
 {{- end }}
 # --- lib-commons security toggles -------------------------------------------
 ALLOW_INSECURE_TLS: {{ include "br-sisbajud.allowInsecureTLS" . | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.security "f" "allowCorsWildcard" "k" "ALLOW_CORS_WILDCARD" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.security "f" "allowInsecureOtel" "k" "ALLOW_INSECURE_OTEL" "opt" true) }}
-{{ include $kv (dict "cm" $cm "p" $b.security "f" "allowWebhookPrivateNetwork" "k" "ALLOW_WEBHOOK_PRIVATE_NETWORK" "opt" true) }}
 # --- Multi-tenant (lerian-common.multiTenant.env; secrets via multiTenant.secret) --
 MULTI_TENANT_ENABLED: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "multiTenant" "field" "enabled" "nativeKey" "MULTI_TENANT_ENABLED" "default" "false") | quote }}
 {{ include "lerian-common.multiTenant.env" (dict "context" $ "configmap" $cm "enabled" $mtOn "requiredUrl" true "requiredRedisHost" true "emitRedis" true "emitPool" true "emitCache" true "emitAllowInsecure" true) }}
@@ -953,8 +952,30 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- /* The app refuses STREAMING_BROKERS with STREAMING_ENABLED=false (validateStreamingEnablement). */ -}}
 {{- fail "\n\nERROR: br-sisbajud: STREAMING_BROKERS is set while STREAMING_ENABLED=false (the app refuses to boot: the Midaz balance translator would publish into a no-op).\n  set: global.streaming.enabled=true, or unset brSisbajud.configmap.STREAMING_BROKERS\n" -}}
 {{- end -}}
+{{- /* The pod receives an extraEnvVars entry over the ConfigMap value, so the gates below judge
+   that one; a valueFrom entry is undecidable at render ("__valueFrom__") and skips its check. */ -}}
+{{- $xv := include "br-sisbajud.extraEnv" . | fromYaml -}}
+{{- $ev := dict -}}
+{{- range $k := list "POSTGRES_SSLMODE" "POSTGRES_REPLICA_SSLMODE" "STA_CONSUMER_ENABLED" "STA_TRANSFERS_ENABLED" -}}
+{{- $v := toString (index $data $k | default "") -}}
+{{- if hasKey $xv $k -}}{{- $v = toString (index $xv $k) -}}{{- end -}}
+{{- $_ := set $ev $k (trim $v) -}}
+{{- end -}}
+{{- /* validateProductionConfig: outside local|development|staging|e2e|test (trimmed, any case) the app refuses sslmode=disable. */ -}}
+{{- if $prodLike -}}
+{{- if and (ne $ev.POSTGRES_SSLMODE "__valueFrom__") (or (eq $ev.POSTGRES_SSLMODE "") (eq $ev.POSTGRES_SSLMODE "disable")) -}}
+{{- fail (printf "\n\nERROR: br-sisbajud: POSTGRES_SSLMODE=disable (or blank, which the app defaults to disable) is refused outside local, development, staging, e2e and test (ENVIRONMENT_NAME=%q; the app refuses to boot). The bundled postgresql serves no TLS, so it counts as disable.\n  set: global.datastores.postgres.ssl=require (or verify-full) on external Postgres, or a development-class global.env.name\n" $envName) -}}
+{{- end -}}
+{{- if eq (lower $ev.POSTGRES_REPLICA_SSLMODE) "disable" -}}
+{{- fail (printf "\n\nERROR: br-sisbajud: POSTGRES_REPLICA_SSLMODE=disable is refused outside local, development, staging, e2e and test (ENVIRONMENT_NAME=%q; the app refuses to boot).\n  set: global.datastores.postgres.ssl=require (or verify-full), or a development-class global.env.name\n" $envName) -}}
+{{- end -}}
+{{- end -}}
+{{- /* STA object storage (validateSTAConfig): the endpoint has no default and is not derived without SeaweedFS. */ -}}
+{{- if or (eq (include "br-sisbajud.isTrue" $ev.STA_CONSUMER_ENABLED) "true") (eq (include "br-sisbajud.isTrue" $ev.STA_TRANSFERS_ENABLED) "true") -}}
+{{- include $req (dict "context" $ "key" "STA_OBJECT_STORAGE_ENDPOINT" "value" (index $data "STA_OBJECT_STORAGE_ENDPOINT") "why" "when STA_CONSUMER_ENABLED=true or STA_TRANSFERS_ENABLED=true (br-sta's S3 endpoint; it defaults to SEAWEEDFS_S3_ENDPOINT, which is empty without SeaweedFS or global.objectStorage.sisbajud.endpoint)" "set" "global.objectStorage.sta.endpoint (or brSisbajud.objectStorage.sta.endpoint, or enable the bundled seaweedfs)") -}}
+{{- end -}}
 {{- /* STA transfers client (m2m to br-sta). */ -}}
-{{- if eq (include "br-sisbajud.isTrue" (index $data "STA_TRANSFERS_ENABLED")) "true" -}}
+{{- if eq (include "br-sisbajud.isTrue" $ev.STA_TRANSFERS_ENABLED) "true" -}}
 {{- include $req (dict "context" $ "key" "STA_TRANSFERS_BASE_URL" "value" (index $data "STA_TRANSFERS_BASE_URL") "why" "when STA_TRANSFERS_ENABLED=true" "set" "brSisbajud.sta.transfersBaseUrl") -}}
 {{- if $mtOn -}}
 {{- /* Each client's m2m pair comes from its own secret; AWS_REGION names the secret store's region. */ -}}
@@ -1187,30 +1208,6 @@ infra: there the migrations Job is a PreSync hook and already runs first.
 {{- end -}}
 
 {{/*
-br-sisbajud.corsExtraEnv — legacy CORS overrides passed as brSisbajud.extraEnvVars.
-An extraEnvVars CORS_* entry wins in the pod over the ConfigMap, but the CORS
-middleware reads ACCESS_CONTROL_* (lib-commons withCORS.go), which the ConfigMap
-derives from configmap/grouped values only. So each extraEnvVars CORS_* entry
-(literal or valueFrom) is mirrored as an explicit ACCESS_CONTROL_* pod env
-entry, unless ACCESS_CONTROL_* is set explicitly (configmap or extraEnvVars).
-*/}}
-{{- define "br-sisbajud.corsExtraEnv" -}}
-{{- $cm := .Values.brSisbajud.configmap | default dict -}}
-{{- $envByName := dict -}}
-{{- range (include "br-sisbajud.podEnvList" . | fromYamlArray) -}}{{- if .name -}}{{- $_ := set $envByName .name . -}}{{- end -}}{{- end -}}
-{{- $out := list -}}
-{{- range $pair := list (list "CORS_ALLOWED_ORIGINS" "ACCESS_CONTROL_ALLOW_ORIGIN") (list "CORS_ALLOWED_METHODS" "ACCESS_CONTROL_ALLOW_METHODS") (list "CORS_ALLOWED_HEADERS" "ACCESS_CONTROL_ALLOW_HEADERS") (list "CORS_EXPOSE_HEADERS" "ACCESS_CONTROL_EXPOSE_HEADERS") (list "CORS_ALLOW_CREDENTIALS" "ACCESS_CONTROL_ALLOW_CREDENTIALS") -}}
-{{- $src := index $envByName (index $pair 0) -}}
-{{- if and $src (not (hasKey $envByName (index $pair 1))) (not (hasKey $cm (index $pair 1))) -}}
-{{- $e := deepCopy $src -}}
-{{- $_ := set $e "name" (index $pair 1) -}}
-{{- $out = append $out $e -}}
-{{- end -}}
-{{- end -}}
-{{- if $out }}{{ toYaml $out }}{{ end -}}
-{{- end -}}
-
-{{/*
 br-sisbajud.openbaoTransitScript — idempotent Transit mount (bao CLI): wait for
 OpenBao, enable the engine at $TRANSIT_MOUNT only when absent, verify. Shared by
 the openbao-transit hook Job and the app's `transit` initContainer.
@@ -1357,12 +1354,24 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- /* Effective value of KEY: a literal extraEnvVars entry wins over the ConfigMap;
    a valueFrom one is undecidable at render ("__valueFrom__"). */ -}}
 {{- $eff := dict -}}
-{{- range $k := list "PLUGIN_AUTH_ENABLED" "ENV_NAME" "STREAMING_ENABLED" "OUTBOX_ENABLED" "SISBAJUD_EXECUTION_MTLS_ENABLED" "STA_CONSUMER_ENABLED" "STA_TRANSFERS_ENABLED" "STA_STREAM_SASL_ALLOW_PLAINTEXT" "STA_STREAM_TLS_ENABLED" "STA_STREAM_SASL_MECHANISM" "ENVIRONMENT_NAME" "MULTI_TENANT_REDIS_TLS" -}}
+{{- range $k := list "PLUGIN_AUTH_ENABLED" "ENV_NAME" "STREAMING_ENABLED" "OUTBOX_ENABLED" "SISBAJUD_EXECUTION_MTLS_ENABLED" "STA_CONSUMER_ENABLED" "STA_TRANSFERS_ENABLED" "STA_STREAM_SASL_ALLOW_PLAINTEXT" "STA_STREAM_TLS_ENABLED" "STA_STREAM_SASL_MECHANISM" "ENVIRONMENT_NAME" "MULTI_TENANT_REDIS_TLS" "MULTI_TENANT_ENABLED" "IDP_DECLARATION_ENABLED" "ENABLE_TELEMETRY" "STREAMING_TLS_ENABLED" "STREAMING_SASL_ALLOW_PLAINTEXT" -}}
 {{- $v := toString (index $data $k | default "") -}}
 {{- if hasKey $x $k -}}{{- $v = toString (index $x $k) -}}{{- end -}}
 {{- $_ := set $eff $k (trim $v) -}}
 {{- end -}}
 {{- $unknown := "__valueFrom__" -}}
+{{- /* Strict booleans: the image reads each of these as exactly lowercase true or false
+   (lib-commons SetConfigFromEnvVars, lib-auth, or its own switch), so 1, t, True or TRUE
+   refuse the boot. Blank takes the app default (MULTI_TENANT_ENABLED: single-tenant); a blank
+   PLUGIN_AUTH_ENABLED is refused below. */ -}}
+{{- $strictHints := dict "MULTI_TENANT_ENABLED" "global.multiTenant.enabled" "MULTI_TENANT_REDIS_TLS" "global.multiTenant.redisTls" "STREAMING_ENABLED" "global.streaming.enabled" "OUTBOX_ENABLED" "brSisbajud.outbox.enabled" "STA_CONSUMER_ENABLED" "brSisbajud.sta.consumerEnabled" "STA_TRANSFERS_ENABLED" "brSisbajud.sta.transfersEnabled" "STA_STREAM_SASL_ALLOW_PLAINTEXT" "brSisbajud.sta.stream.saslAllowPlaintext" "IDP_DECLARATION_ENABLED" "brSisbajud.identity.declarationEnabled" "ENABLE_TELEMETRY" "global.observability.enabled" "STREAMING_TLS_ENABLED" "global.streaming.tlsEnabled" "STREAMING_SASL_ALLOW_PLAINTEXT" "brSisbajud.extraEnvVars" -}}
+{{- range $k, $hint := $strictHints -}}
+{{- $v := get $eff $k -}}
+{{- /* MULTI_TENANT_REDIS_TLS is read only with multi-tenancy on (config_multitenant.go:74-77). */ -}}
+{{- if and (ne $v $unknown) (ne $v "") (or $mtOn (ne $k "MULTI_TENANT_REDIS_TLS")) (not (has $v (list "true" "false"))) -}}
+{{- fail (printf "\n\nERROR: br-sisbajud: %s must be exactly \"true\" or \"false\" in lowercase (got %q; the app refuses to boot).\n  set: %s\n" $k $v $hint) -}}
+{{- end -}}
+{{- end -}}
 {{- /* Multi-tenant boot: the tenant event listener reads ENVIRONMENT_NAME, then
    ENV_NAME only when that is blank, and accepts only development|staging|production; outside
    the development class (development|develop|dev|local|test, trimmed, any case) the tenant Redis needs TLS. */ -}}
@@ -1385,23 +1394,22 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- end -}}
 {{- /* Auth switch (decideAuthSwitch): exactly true|false; false only with a
    development-class raw ENV_NAME and multi-tenancy off. */ -}}
-{{- $auth := lower $eff.PLUGIN_AUTH_ENABLED -}}
 {{- $rawEnv := lower $eff.ENV_NAME -}}
 {{- if ne $eff.PLUGIN_AUTH_ENABLED $unknown -}}
-{{- if not (has $auth (list "true" "false")) -}}
+{{- if not (has $eff.PLUGIN_AUTH_ENABLED (list "true" "false")) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED must be exactly \"true\" or \"false\" (got %q; a blank value refuses the boot).\n  set: global.auth.enabled\n" $eff.PLUGIN_AUTH_ENABLED) -}}
 {{- end -}}
-{{- if and (eq $auth "false") (ne $eff.ENV_NAME $unknown) (not (has $rawEnv (list "development" "develop" "dev" "local" "test"))) -}}
+{{- if and (eq $eff.PLUGIN_AUTH_ENABLED "false") (ne $eff.ENV_NAME $unknown) (not (has $rawEnv (list "development" "develop" "dev" "local" "test"))) -}}
 {{- fail (printf "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED=false is accepted only with a development-class ENV_NAME (development|develop|dev|local|test), got ENV_NAME=%q.\n  set: global.auth.enabled=true + global.auth.host (plugin-access-manager)\n" $eff.ENV_NAME) -}}
 {{- end -}}
-{{- if and (eq $auth "false") $mtOn -}}
+{{- if and (eq $eff.PLUGIN_AUTH_ENABLED "false") $mtOn -}}
 {{- fail "\n\nERROR: br-sisbajud: PLUGIN_AUTH_ENABLED=false is never accepted with MULTI_TENANT_ENABLED=true (the client comes from a claim only the Access Manager checks).\n  set: global.auth.enabled=true + global.auth.host\n" -}}
 {{- end -}}
 {{- end -}}
 {{- /* Local bearer verification (validateJWTVerification): a cert source + issuer,
    in BOTH switch positions; exempt only with auth=true, multi-tenancy off and
    raw ENV_NAME=local. */ -}}
-{{- $exempt := and (eq $auth "true") (not $mtOn) (eq $rawEnv "local") -}}
+{{- $exempt := and (eq $eff.PLUGIN_AUTH_ENABLED "true") (not $mtOn) (eq $rawEnv "local") -}}
 {{- if not $exempt -}}
 {{- $certSet := or (include "br-sisbajud.provided" (dict "context" $ "key" "AUTH_JWT_VERIFY_CERT" "value" (index $data "AUTH_JWT_VERIFY_CERT"))) (include "br-sisbajud.provided" (dict "context" $ "key" "AUTH_JWT_VERIFY_CERT_PATH" "value" (index $data "AUTH_JWT_VERIFY_CERT_PATH"))) -}}
 {{- if not $certSet -}}
@@ -1453,7 +1461,7 @@ execution_tls.go / config_execution_sweep.go. Invoked from br-sisbajud.validate.
 {{- if and $plain $prodLike -}}
 {{- fail "\n\nERROR: br-sisbajud: STA_STREAM_SASL_ALLOW_PLAINTEXT=true is not allowed in a production-like environment when STA_CONSUMER_ENABLED=true.\n  set: brSisbajud.sta.stream.tlsEnabled=\"true\" + secrets.STA_STREAM_TLS_CA_CERT\n" -}}
 {{- end -}}
-{{- if eq (include "br-sisbajud.isTrue" $eff.STA_STREAM_TLS_ENABLED) "true" -}}
+{{- if eq (include "br-sisbajud.isTrue" (lower $eff.STA_STREAM_TLS_ENABLED)) "true" -}}
 {{- include $req (dict "context" $ "key" "STA_STREAM_TLS_CA_CERT" "secret" true "why" "when STA_STREAM_TLS_ENABLED=true (base64 PEM of br-sta's broker CA)" "set" "brSisbajud.secrets.STA_STREAM_TLS_CA_CERT") -}}
 {{- else if and (not $plain) (ne $eff.STA_STREAM_TLS_ENABLED $unknown) -}}
 {{- fail "\n\nERROR: br-sisbajud: the STA consumer needs STA_STREAM_TLS_ENABLED=true (+ STA_STREAM_TLS_CA_CERT), or STA_STREAM_SASL_ALLOW_PLAINTEXT=true outside production.\n  set: brSisbajud.sta.stream.tlsEnabled=\"true\" + secrets.STA_STREAM_TLS_CA_CERT\n" -}}

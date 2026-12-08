@@ -23,7 +23,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.6.0` | 4.6.0 | 3.8.4 |
+| `11.8.0` | 4.6.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -63,7 +63,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `5.4.7` | 4.13.0 | 4.13.0 |
+| `5.4.8` | 4.14.0 | 4.14.0 |
 -----------------
 
 ### Plugin BR Bank Transfer 
@@ -120,7 +120,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.3.0` | 1.6.0 |
+| `2.5.0` | 1.7.0 |
 -----------------
 
 ### Plugin BR Pix Indirect BTG
@@ -213,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.8` | 3.8.0 |
+| `4.5.12` | 3.11.0 |
 -----------------
 
 ### Plugin BC Correios
@@ -247,7 +247,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.7.0` | 1.5.0 | 1.5.0 |
+| `1.8.0` | 1.5.0 | 1.5.0 |
 | `1.1.0` | `1.0.0-beta.109` | `1.0.0-beta.109` |
 -----------------
 
@@ -313,7 +313,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.2.1` | 3.4.0 |
+| `2.2.3` | 3.5.1 |
 -----------------
 
 ### Matcher
@@ -339,7 +339,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.0` | 1.7.0 |
+| `4.0.1` | 1.9.0 |
 -----------------
 
 ### Lerian Common (Library)

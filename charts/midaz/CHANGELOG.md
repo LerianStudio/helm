@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [11.8.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.8.0)
+
+🔄 Behavior changes:
+- The history maintenance credential is now mounted only in the partition jobs, so other workloads no longer receive it. (#3439, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.7.1...midaz-v11.8.0)
+
+---
+
 ## [11.7.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.7.1)
 
 🛠️ Fixes:

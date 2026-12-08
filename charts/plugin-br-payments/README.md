@@ -118,6 +118,24 @@ When `app.configmap.MULTI_TENANT_ENABLED=true`, the `PROVIDER_CLIENT_*` and `PLU
 
 > **Database password:** with the bundled PostgreSQL subchart (default), the password is auto-generated into the subchart's own Secret and read by the app via `secretKeyRef` — leave `app.secrets.POSTGRES_PASSWORD` empty. Only set it for an external Postgres that has no `postgresql.auth.existingSecret`.
 
+## Upgrading to the Valkey rate limiter (breaking change)
+
+This release adds a bundled Valkey (`valkey.enabled=true` by default) for the rate
+limiter, and in production the render **fails** while no Valkey password is defined. An
+existing production overlay therefore stops rendering on `helm upgrade`, whatever app
+image it pins. Before upgrading, in your overlay, do one of these:
+
+1. **Provide the password:** create a Secret holding it under `valkey-password` (or the key
+   you set in `valkey.auth.existingSecretPasswordKey`) and set `valkey.auth.existingSecret`
+   to its name. Deliver it the way you already deliver the PostgreSQL password; do not put
+   it in plain text in the overlay.
+2. **Defer Valkey:** while the app image you pin does not use Valkey yet, set
+   `valkey.enabled=false` and leave `REDIS_HOST` unset. Provide the password as in step 1
+   before moving to an image that counts its limits in Valkey: in production that image
+   refuses to boot without `REDIS_HOST`.
+
+For an external Valkey, see [Valkey](#valkey).
+
 ## Upgrading to the template-owned configuration
 
 The ConfigMap and Secret no longer echo every key of `app.configmap` / `app.secrets`:

@@ -1,5 +1,14 @@
 # Br-sta Changelog
 
+## [1.2.0](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.2.0)
+
+✨ Features:
+- br-sta can now read the reporter artifact bucket. (#3448, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.1.2...br-sta-v1.2.0)
+
+---
+
 ## [1.1.2](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.1.2)
 
 ⚠️ Breaking changes / action required:

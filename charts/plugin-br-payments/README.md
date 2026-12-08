@@ -69,11 +69,19 @@ The password comes from, in order:
 
 In production (`global.env.name`, or `app.configmap.ENV_NAME`, set to `"production"`, the default when unset) the render fails unless 1 or 2 is set. `app.secrets.REDIS_PASSWORD` is refused with the bundled Valkey, since the app would not read it.
 
-Rotating the password: the app reads `REDIS_PASSWORD` once, when the container starts. A changed `valkey.auth.password` rolls both Valkey and the app pods (the Deployment carries a `checksum/valkey-password` annotation). A Secret named in `valkey.auth.existingSecret` is outside the chart: after rotating it in place, restart both workloads (`kubectl rollout restart` the `<release>-valkey-primary` Deployment and the app Deployment), or the app keeps the old password and the limiter answers 503.
+Rotating the password: the app reads `REDIS_PASSWORD` once, when the container starts. A changed `valkey.auth.password` rolls both Valkey and the app pods (the Deployment carries a `checksum/valkey-password` annotation). A Secret named in `valkey.auth.existingSecret` is outside the chart: after rotating it in place, restart both workloads, or the app keeps the old password and the limiter answers 503. The Valkey primary's name follows the subchart's fullname (`<release>-valkey-primary` by default; `valkey.nameOverride`, `valkey.fullnameOverride` and a release name that already contains `valkey` change it), so find the one this release rendered (the `name` label is `valkey`, or `valkey.nameOverride` when set) and restart it with the app Deployment:
+
+```bash
+kubectl -n <namespace> get deploy,statefulset -l app.kubernetes.io/instance=<release>,app.kubernetes.io/name=valkey,app.kubernetes.io/component=primary
+kubectl -n <namespace> rollout restart <kind>/<that-name>
+kubectl -n <namespace> rollout restart deployment/<app-deployment>
+```
 
 The subchart renders its Secret and Service in the release namespace, so the render fails when `namespaceOverride` moves the app elsewhere while Valkey is bundled.
 
-External Valkey: set `valkey.enabled=false`, `app.configmap.REDIS_HOST` (`host:port`; a comma list is a cluster, and with `REDIS_MASTER_NAME` the list is the sentinels), `REDIS_USER` only when the server has a user for the app other than `default`, `REDIS_TLS` and `REDIS_CA_CERT` (base64 PEM, empty uses the system trust). `REDIS_HOST` and `REDIS_TLS` also resolve through the datastore masks: `global.datastores.redis.host` / `.tls`, and `global.cloud` (`aws` and `azure` turn `REDIS_TLS` on). The password comes from `valkey.auth.existingSecret` (preferred), `app.secrets.REDIS_PASSWORD`, or the `app.useExistingSecret` Secret carrying `REDIS_PASSWORD`; `valkey.auth.password` is not read for an external Valkey. When a `REDIS_HOST` resolves, production fails the render without one of them.
+External Valkey: set `valkey.enabled=false`, `app.configmap.REDIS_HOST` (`host:port`; a comma list is a cluster, and with `REDIS_MASTER_NAME` the list is the sentinels), `REDIS_USER` only when the server has a user for the app other than `default`, `REDIS_TLS` and `REDIS_CA_CERT` (base64 PEM, empty uses the system trust). `REDIS_HOST` and `REDIS_TLS` also resolve through the datastore masks: `datastores.redis.host` / `.tls` (this chart), `global.datastores.redis.host` / `.tls`, and `global.cloud` (`aws` and `azure` turn `REDIS_TLS` on).
+
+One mode decides host, TLS and password. While Valkey is bundled, `REDIS_HOST` is always the bundled Service and `REDIS_TLS` is `"false"` unless `app.configmap.REDIS_TLS` sets it; the datastore masks and `global.cloud` apply only with `valkey.enabled=false`. The env-wide `global.datastores.redis` is ignored while Valkey is bundled, and an explicit `app.configmap.REDIS_HOST` or `datastores.redis.host` fails the render (set `valkey.enabled=false` to use that host). The password comes from `valkey.auth.existingSecret` (preferred), `app.secrets.REDIS_PASSWORD`, or the `app.useExistingSecret` Secret carrying `REDIS_PASSWORD`; `valkey.auth.password` is not read for an external Valkey. When a `REDIS_HOST` resolves, production fails the render without one of them.
 
 ## Required configuration
 

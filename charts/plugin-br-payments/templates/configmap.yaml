@@ -83,9 +83,11 @@ data:
   # ====================================================================
   # VALKEY (rate limiter counters; ADR-003 as amended)
   # ====================================================================
-  {{- /* REDIS_HOST and REDIS_TLS resolve through the datastore mask (type
-     redis: global.datastores.redis, global.cloud). REDIS_HOST defaults to the
-     bundled Valkey's Service; with valkey.enabled=false it renders only when set. REDIS_USER renders only when
+  {{- /* With the bundled Valkey (valkey.enabled=true) REDIS_HOST is its Service
+     and REDIS_TLS is "false" unless app.configmap.REDIS_TLS sets it (plaintext
+     server). With valkey.enabled=false both resolve through the datastore mask
+     (type redis: datastores.redis, global.datastores.redis, global.cloud) and
+     REDIS_HOST renders only when set. REDIS_USER renders only when
      set: unset, the app logs in as the default user. REDIS_PASSWORD is a
      secretKeyRef on the Deployment (the Valkey Secret) or app.secrets. */}}
   {{- with (include "plugin-br-payments.redisHost" .) }}
@@ -94,7 +96,7 @@ data:
   {{- with (include "plugin-br-payments.cfg" (dict "root" . "key" "REDIS_USER" "default" "")) }}
   REDIS_USER: {{ . | quote }}
   {{- end }}
-  REDIS_TLS: {{ include "plugin-br-payments.redis" (dict "root" $ "field" "tls" "nativeKey" "REDIS_TLS" "default" "false") | quote }}
+  REDIS_TLS: {{ include "plugin-br-payments.redisTls" . | quote }}
   {{- range $key := list "REDIS_CA_CERT" "REDIS_MASTER_NAME" "REDIS_DB" "REDIS_PROTOCOL" "REDIS_POOL_SIZE" "REDIS_MIN_IDLE_CONNS" "REDIS_POOL_TIMEOUT" "REDIS_READ_TIMEOUT" "REDIS_WRITE_TIMEOUT" "REDIS_DIAL_TIMEOUT" "REDIS_MAX_RETRIES" "ALLOW_INSECURE_REDIS" }}
   {{- if hasKey $cm $key }}
   {{ $key }}: {{ index $cm $key | quote }}

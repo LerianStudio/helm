@@ -358,7 +358,9 @@ postgresql:
 # External Valkey: set valkey.enabled=false and app.configmap.REDIS_HOST
 # (host:port), REDIS_TLS / REDIS_CA_CERT, REDIS_USER only for a user other than
 # default, and the password in valkey.auth.existingSecret (preferred) or
-# app.secrets.REDIS_PASSWORD.
+# app.secrets.REDIS_PASSWORD. datastores.redis / global.datastores.redis and the
+# global.cloud TLS preset apply only with valkey.enabled=false: while bundled the
+# app always dials the bundled plaintext Service.
 # ==============================================================================
 valkey:
   enabled: true

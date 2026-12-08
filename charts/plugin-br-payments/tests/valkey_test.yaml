@@ -205,7 +205,9 @@ tests:
       - notExists:
           path: spec.template.metadata.annotations["checksum/valkey-password"]
   # Datastore masks (lerian-common): app.configmap > datastores > global.datastores > global.cloud.
-  - it: turns REDIS_TLS on under the global.cloud=aws preset and keeps the bundled host
+  # They apply only to an external Valkey (valkey.enabled=false): while Valkey is
+  # bundled, host, TLS and password all come from the bundled plaintext subchart.
+  - it: keeps REDIS_TLS off and the bundled host under global.cloud=aws while Valkey is bundled
     template: templates/configmap.yaml
     set:
       global.env.name: development
@@ -213,10 +215,75 @@ tests:
     asserts:
       - equal:
           path: data.REDIS_TLS
-          value: "true"
+          value: "false"
       - equal:
           path: data.REDIS_HOST
           value: pbp-valkey-primary.payments.svc.cluster.local:6379
+  - it: turns REDIS_TLS on under the global.cloud=aws preset for an external Valkey
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      global.cloud: aws
+      valkey.enabled: false
+      app.configmap.REDIS_HOST: valkey.example.internal:6380
+    asserts:
+      - equal:
+          path: data.REDIS_TLS
+          value: "true"
+  - it: ignores the env-wide global.datastores.redis while Valkey is bundled (host and Secret stay bundled)
+    set:
+      global.env.name: development
+      global.datastores.redis.host: shared-valkey.example.internal:6379
+      global.datastores.redis.tls: "true"
+    asserts:
+      - equal:
+          path: data.REDIS_HOST
+          value: pbp-valkey-primary.payments.svc.cluster.local:6379
+        template: templates/configmap.yaml
+      - equal:
+          path: data.REDIS_TLS
+          value: "false"
+        template: templates/configmap.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: pbp-valkey
+                key: valkey-password
+        template: templates/deployment.yaml
+  - it: refuses app.configmap.REDIS_HOST while Valkey is bundled
+    template: templates/deployment.yaml
+    set:
+      global.env.name: development
+      app.configmap.REDIS_HOST: valkey.example.internal:6380
+    asserts:
+      - failedTemplate:
+          errorPattern: external Valkey host .* while Valkey is bundled
+  - it: refuses datastores.redis.host while Valkey is bundled
+    template: templates/deployment.yaml
+    set:
+      global.env.name: development
+      datastores.redis.host: valkey.example.internal:6380
+    asserts:
+      - failedTemplate:
+          errorPattern: external Valkey host .* while Valkey is bundled
+  - it: resolves an external REDIS_HOST and REDIS_TLS from the chart-local datastores.redis
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      valkey.enabled: false
+      datastores.redis.host: local-valkey.example.internal:6379
+      datastores.redis.tls: "true"
+      global.datastores.redis.host: shared-valkey.example.internal:6379
+    asserts:
+      - equal:
+          path: data.REDIS_HOST
+          value: local-valkey.example.internal:6379
+      - equal:
+          path: data.REDIS_TLS
+          value: "true"
   - it: resolves an external REDIS_HOST and REDIS_TLS from global.datastores.redis
     template: templates/configmap.yaml
     set:

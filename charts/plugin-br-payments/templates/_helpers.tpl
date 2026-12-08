@@ -365,6 +365,9 @@ plugin-br-payments README.
 {{- if and $vkBundled (ne (include "global.namespace" .) (include "plugin-br-payments.valkeyNamespace" .)) }}
 {{- fail (printf "\n\nERROR: namespaceOverride %q differs from the namespace of the bundled Valkey (%q).\n   The app would read REDIS_PASSWORD from a Secret in another namespace and never start.\n   Drop namespaceOverride, or set valkey.enabled=false and point the app at an external Valkey.\n" (include "global.namespace" .) (include "plugin-br-payments.valkeyNamespace" .)) }}
 {{- end }}
+{{- with (and $vkBundled (include "plugin-br-payments.redisExplicitHost" .)) }}
+{{- fail (printf "\n\nERROR: an external Valkey host (%q, from app.configmap.REDIS_HOST or datastores.redis.host) is set while Valkey is bundled (valkey.enabled=true).\n   The app would dial that host with the bundled Valkey's password. Set valkey.enabled=false to use the\n   external Valkey, or drop the host to use the bundled one. global.datastores.redis is ignored while bundled.\n" .) }}
+{{- end }}
 {{- if and $vkBundled .Values.app.secrets.REDIS_PASSWORD }}
 {{- fail "\n\nERROR: app.secrets.REDIS_PASSWORD is not read with the bundled Valkey: the app reads the password from the Valkey Secret.\n   Set valkey.auth.existingSecret (preferred) or valkey.auth.password instead.\n" }}
 {{- end }}

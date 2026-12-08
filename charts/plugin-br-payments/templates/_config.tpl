@@ -130,6 +130,7 @@ datastore mask (type redis), as plugin-br-bank-transfer does:
 app.configmap.<nativeKey> > datastores.redis > global.datastores.redis >
 global.cloud preset (aws/azure turn tls on) > default. A null overlay value is
 "unset", as in plugin-br-payments.pg. Input dict: root, field, nativeKey, default.
+Used for an EXTERNAL Valkey only (valkey.enabled=false): see redisHost/redisTls.
 */}}
 {{- define "plugin-br-payments.redis" -}}
 {{- $cm := dict -}}
@@ -140,15 +141,54 @@ global.cloud preset (aws/azure turn tls on) > default. A null overlay value is
 {{- end -}}
 
 {{/*
-plugin-br-payments.redisHost — REDIS_HOST through the datastore mask, with the
-bundled Valkey's Service as the default, else "" (the key is then not rendered;
-in production the app refuses to boot without REDIS_HOST). The external password
-gate keys on this resolved host. REDIS_USER has no chart default:
-the app logs in as the default user, as the other Lerian charts do, and an
-overlay sets REDIS_USER only for an external Valkey with a user of its own.
+plugin-br-payments.redisHost — REDIS_HOST. One mode decides host, TLS and password:
+- bundled (valkey.enabled=true): always the bundled Valkey's Service, the server
+  whose Secret REDIS_PASSWORD reads. The env-wide global.datastores.redis and the
+  global.cloud preset are ignored; an explicit app.configmap.REDIS_HOST or
+  datastores.redis.host fails the render (validateRequired).
+- external: the datastore mask, else "" (the key is then not rendered; in
+  production the app refuses to boot without REDIS_HOST). The external password
+  gate keys on this resolved host.
+REDIS_USER has no chart default: the app logs in as the default user, as the
+other Lerian charts do, and an overlay sets REDIS_USER only for an external
+Valkey with a user of its own.
 */}}
 {{- define "plugin-br-payments.redisHost" -}}
-{{- include "plugin-br-payments.redis" (dict "root" . "field" "host" "nativeKey" "REDIS_HOST" "default" (include "plugin-br-payments.bundledValkeyHost" .)) -}}
+{{- if eq (include "plugin-br-payments.valkeyBundled" .) "true" -}}
+{{- include "plugin-br-payments.bundledValkeyHost" . -}}
+{{- else -}}
+{{- include "plugin-br-payments.redis" (dict "root" . "field" "host" "nativeKey" "REDIS_HOST" "default" "") -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+plugin-br-payments.redisTls — REDIS_TLS. The bundled Valkey serves plaintext
+(VALKEY_TLS_ENABLED "no"), so while it is bundled the value is "false" unless
+app.configmap.REDIS_TLS sets it; the datastore masks and the global.cloud preset
+apply to an external Valkey only.
+*/}}
+{{- define "plugin-br-payments.redisTls" -}}
+{{- if eq (include "plugin-br-payments.valkeyBundled" .) "true" -}}
+{{- include "plugin-br-payments.cfg" (dict "root" . "key" "REDIS_TLS" "default" "false") -}}
+{{- else -}}
+{{- include "plugin-br-payments.redis" (dict "root" . "field" "tls" "nativeKey" "REDIS_TLS" "default" "false") -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+plugin-br-payments.redisExplicitHost — an external Valkey host this chart's own
+values name (app.configmap.REDIS_HOST, else datastores.redis.host), "" when none.
+The env-wide global.datastores.redis.host is not counted: it is ignored while
+Valkey is bundled.
+*/}}
+{{- define "plugin-br-payments.redisExplicitHost" -}}
+{{- $native := index (.Values.app.configmap | default dict) "REDIS_HOST" -}}
+{{- if and (not (kindIs "invalid" $native)) (toString $native) -}}
+{{- $native -}}
+{{- else -}}
+{{- $local := (.Values.datastores | default dict).redis | default dict -}}
+{{- with $local.host }}{{ . }}{{ end -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

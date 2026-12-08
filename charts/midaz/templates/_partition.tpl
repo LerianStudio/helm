@@ -265,6 +265,9 @@ containers:
             key: LICENSE_KEY
             optional: true
       {{- end }}
+      {{- with include "midaz.partitionOtelEnv" (dict "context" $ctx "product" .product) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- if eq .product "ledger" }}
       {{- range $name, $value := include "midaz-ledger.partitionInlineEnv" $ctx | fromYaml }}
       - name: {{ $name }}
@@ -354,4 +357,27 @@ MULTI_TENANT_ENABLED: {{ $cm.MULTI_TENANT_ENABLED | default "false" | quote }}
 {{- include "midaz.infraSecretRef" (dict "context" $ctx "subchart" "postgresql" "key" "password" "envName" "DB_PASSWORD") }}
 {{- end }}
 {{- end }}
+{{- end -}}
+
+{{/* Same node-collector wiring as the product's Deployment; ENABLE_TELEMETRY and the service name arrive through the ConfigMap. */}}
+{{- define "midaz.partitionOtelEnv" -}}
+{{- if (index .context.Values "otel-collector-lerian").enabled -}}
+- name: POD_IP
+  valueFrom:
+    fieldRef:
+      fieldPath: status.podIP
+- name: HOST_IP
+  valueFrom:
+    fieldRef:
+      fieldPath: status.hostIP
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: "$(HOST_IP):4317"
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: "k8s.pod.ip=$(POD_IP)"
+{{- $p := index .context.Values .product }}
+{{- if not (hasKey ($p.extraEnvVars | default dict) "ALLOW_INSECURE_OTEL") }}
+- name: ALLOW_INSECURE_OTEL
+  value: {{ include "lerian-common.otel.allowInsecure" (dict "context" .context "configmap" $p.configmap) | quote }}
+{{- end }}
+{{- end -}}
 {{- end -}}

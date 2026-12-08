@@ -277,6 +277,9 @@ containers:
       {{- with include (printf "midaz-%s.partitionSecretEnv" .product) (dict "context" $ctx "secretName" $secretName) }}
       {{- . | nindent 6 }}
       {{- end }}
+      {{- with include "midaz.partitionMaintenanceEnv" (dict "context" $ctx "product" .product) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       - name: PARTITION_INDEX_BUILD_MAX_BYTES
         value: {{ $maxBuildBytes }}
       - name: PARTITION_INDEX_BUILD_WINDOW_SECONDS
@@ -304,6 +307,25 @@ affinity:
 {{- with $p.tolerations }}
 tolerations:
   {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{/* History maintenance credential: only the partition pod spec calls this, so no application pod ever gets it.
+     Multi-tenant: the API key of the Tenant Manager service <APPLICATION_NAME>-maintenance; single-tenant: the maintenance database login. */}}
+{{- define "midaz.partitionMaintenanceEnv" -}}
+{{- $p := index .context.Values .product -}}
+{{- $m := dig "partition" "maintenance" dict $p -}}
+{{- with $m.existingSecret }}
+{{- $secret := tpl . $.context }}
+{{- $mt := eq (include "midaz.isTrue" (($p.configmap | default dict).MULTI_TENANT_ENABLED | default "false")) "true" }}
+{{- $names := ternary (list (list "MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY" $m.serviceApiKeyKey)) (list (list (ternary "DB_TRANSACTION_MAINTENANCE_USER" "DB_MAINTENANCE_USER" (eq $.product "ledger")) $m.userKey) (list (ternary "DB_TRANSACTION_MAINTENANCE_PASSWORD" "DB_MAINTENANCE_PASSWORD" (eq $.product "ledger")) $m.passwordKey)) $mt }}
+{{- range $names }}
+- name: {{ index . 0 }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ index . 1 | required (printf "midaz: %s.partition.maintenance key for %s must not be empty" $.product (index . 0)) }}
+{{- end }}
 {{- end }}
 {{- end -}}
 

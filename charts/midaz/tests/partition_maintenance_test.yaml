@@ -1,0 +1,69 @@
+suite: partition maintenance credential
+templates:
+  - templates/ledger/partition-cronjob.yaml
+  - templates/tracer/partition-cronjob.yaml
+release:
+  name: midaz
+  namespace: midaz
+set:
+  tracer.enabled: true
+  tracer.image.tag: 4.6.0-beta.30
+  ledger.image.tag: 4.5.2
+  ledger.configmap.ENV_NAME: development
+  ledger.secrets.RABBITMQ_DEFAULT_PASS: sample
+  ledger.secrets.RABBITMQ_CONSUMER_PASS: sample
+  ledger.secrets.LCRYPTO_HASH_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ledger.secrets.LCRYPTO_ENCRYPT_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  rabbitmq.authentication.erlangCookie.value: "0123456789abcdef0123456789abcdef"
+tests:
+  - it: renders no maintenance variable when no secret is named
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_USER
+        template: templates/ledger/partition-cronjob.yaml
+  - it: single-tenant ledger job gets the maintenance database login only
+    set:
+      ledger.partition.maintenance.existingSecret: maint
+      tracer.partition.maintenance.existingSecret: maint
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_USER
+        template: templates/ledger/partition-cronjob.yaml
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_MAINTENANCE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_MAINTENANCE_PASSWORD
+        template: templates/tracer/partition-cronjob.yaml
+  - it: multi-tenant job gets the maintenance service API key
+    set:
+      ledger.partition.maintenance.existingSecret: maint
+      ledger.configmap.MULTI_TENANT_ENABLED: "true"
+      ledger.configmap.MULTI_TENANT_URL: http://tm
+      ledger.configmap.MULTI_TENANT_REDIS_HOST: redis
+      ledger.secrets.MULTI_TENANT_SERVICE_API_KEY: k
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
+        template: templates/ledger/partition-cronjob.yaml

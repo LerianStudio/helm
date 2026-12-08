@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [11.7.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.7.1)
+
+🛠️ Fixes:
+- Logs from partition jobs are now exported to the node collector, so they are available alongside the rest of your node's logs. (#3435, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.7.0...midaz-v11.7.1)
+
+---
+
 ## [11.7.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.7.0)
 
 🔄 Behavior changes:

@@ -362,6 +362,9 @@ plugin-br-payments README.
      app.secrets.REDIS_PASSWORD or the app.useExistingSecret Secret. */}}
 {{- $vkAuth := (.Values.valkey | default dict).auth | default dict }}
 {{- $vkBundled := eq (include "plugin-br-payments.valkeyBundled" .) "true" }}
+{{- if and $vkBundled (ne (include "global.namespace" .) (include "plugin-br-payments.valkeyNamespace" .)) }}
+{{- fail (printf "\n\nERROR: namespaceOverride %q differs from the namespace of the bundled Valkey (%q).\n   The app would read REDIS_PASSWORD from a Secret in another namespace and never start.\n   Drop namespaceOverride, or set valkey.enabled=false and point the app at an external Valkey.\n" (include "global.namespace" .) (include "plugin-br-payments.valkeyNamespace" .)) }}
+{{- end }}
 {{- if and $vkBundled .Values.app.secrets.REDIS_PASSWORD }}
 {{- fail "\n\nERROR: app.secrets.REDIS_PASSWORD is not read with the bundled Valkey: the app reads the password from the Valkey Secret.\n   Set valkey.auth.existingSecret (preferred) or valkey.auth.password instead.\n" }}
 {{- end }}

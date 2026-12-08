@@ -362,9 +362,6 @@ postgresql:
 # ==============================================================================
 valkey:
   enabled: true
-  # Kept for parity with the other charts' subchart blocks; external Valkey is
-  # valkey.enabled=false.
-  external: false
   global:
     security:
       allowInsecureImages: true

@@ -91,12 +91,12 @@ The single gate every guard and Job reads.
 
 {{/*
 plugin-br-payments.valkeyBundled — "true" when the bundled valkey subchart is in
-play: valkey.enabled is not explicitly "false" and valkey.external is not set.
-Compared as a string for the reason "postgresql.enabled" documents.
+play: valkey.enabled is not explicitly "false", the same switch Helm deploys the
+subchart on. Compared as a string for the reason "postgresql.enabled" documents.
 */}}
 {{- define "plugin-br-payments.valkeyBundled" -}}
 {{- $vk := .Values.valkey | default dict -}}
-{{- if and (ne (toString $vk.enabled) "false") (not $vk.external) -}}
+{{- if ne (toString $vk.enabled) "false" -}}
 true
 {{- else -}}
 false
@@ -111,19 +111,44 @@ so it honours release-name collapse, nameOverride and fullnameOverride.
 {{- define "plugin-br-payments.bundledValkeyHost" -}}
 {{- if eq (include "plugin-br-payments.valkeyBundled" .) "true" -}}
 {{- $vkFullname := include "common.names.dependency.fullname" (dict "chartName" "valkey" "chartValues" (index .Values "valkey") "context" .) -}}
-{{- printf "%s-primary.%s.svc.cluster.local:6379" $vkFullname .Release.Namespace -}}
+{{- printf "%s-primary.%s.svc.cluster.local:6379" $vkFullname (include "plugin-br-payments.valkeyNamespace" .) -}}
 {{- end -}}
 {{- end -}}
 
 {{/*
-plugin-br-payments.redisHost — REDIS_HOST: the overlay value when set, else the
-bundled Valkey's Service, else "" (the key is then not rendered; in production
-the app refuses to boot without REDIS_HOST). REDIS_USER has no chart default:
+plugin-br-payments.valkeyNamespace — the namespace the bundled valkey subchart
+renders its Secret and Service into: its own valkey.namespaceOverride, else the
+release namespace (the parent's namespaceOverride does not reach it).
+*/}}
+{{- define "plugin-br-payments.valkeyNamespace" -}}
+{{- default .Release.Namespace ((.Values.valkey | default dict).namespaceOverride) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/*
+plugin-br-payments.redis — resolve ONE Valkey field through the lerian-common
+datastore mask (type redis), as plugin-br-bank-transfer does:
+app.configmap.<nativeKey> > datastores.redis > global.datastores.redis >
+global.cloud preset (aws/azure turn tls on) > default. A null overlay value is
+"unset", as in plugin-br-payments.pg. Input dict: root, field, nativeKey, default.
+*/}}
+{{- define "plugin-br-payments.redis" -}}
+{{- $cm := dict -}}
+{{- range $k, $v := (.root.Values.app.configmap | default dict) -}}
+{{- if not (kindIs "invalid" $v) }}{{- $_ := set $cm $k $v -}}{{- end -}}
+{{- end -}}
+{{- include "lerian-common.datastore.value" (dict "context" .root "configmap" $cm "type" "redis" "field" .field "nativeKey" .nativeKey "default" .default) -}}
+{{- end -}}
+
+{{/*
+plugin-br-payments.redisHost — REDIS_HOST through the datastore mask, with the
+bundled Valkey's Service as the default, else "" (the key is then not rendered;
+in production the app refuses to boot without REDIS_HOST). The external password
+gate keys on this resolved host. REDIS_USER has no chart default:
 the app logs in as the default user, as the other Lerian charts do, and an
 overlay sets REDIS_USER only for an external Valkey with a user of its own.
 */}}
 {{- define "plugin-br-payments.redisHost" -}}
-{{- include "plugin-br-payments.cfg" (dict "root" . "key" "REDIS_HOST" "default" (include "plugin-br-payments.bundledValkeyHost" .)) -}}
+{{- include "plugin-br-payments.redis" (dict "root" . "field" "host" "nativeKey" "REDIS_HOST" "default" (include "plugin-br-payments.bundledValkeyHost" .)) -}}
 {{- end -}}
 
 {{/*

@@ -3,6 +3,8 @@ templates:
   - templates/secrets.yaml
   - templates/deployment.yaml
   - templates/configmap.yaml
+  - charts/valkey/templates/primary/service.yaml
+  - charts/valkey/templates/secret.yaml
 release:
   name: pbp
   namespace: payments
@@ -178,3 +180,159 @@ tests:
                 name: plugin-br-payments
                 key: REDIS_PASSWORD
         template: templates/deployment.yaml
+  # Rotation: the app reads REDIS_PASSWORD once, at start, from the subchart's Secret.
+  - it: stamps the chart-managed valkey.auth.password checksum on the pod template (pw-a)
+    template: templates/deployment.yaml
+    set:
+      valkey.auth.password: pw-a
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["checksum/valkey-password"]
+          value: 3d33e2a3b908cb93c3a9b0475ce075444630ba0a6e2f8e9010c9b0689cc5c9ff
+  - it: stamps a different checksum for another valkey.auth.password (pw-b), rolling the pods
+    template: templates/deployment.yaml
+    set:
+      valkey.auth.password: pw-b
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["checksum/valkey-password"]
+          value: 081842f7a376bd5131ee1a8d05d99ea7802441ad208b636c86f994f5e7da98f4
+  - it: stamps no password checksum with valkey.auth.existingSecret (rotated outside the chart)
+    template: templates/deployment.yaml
+    set:
+      valkey.auth.existingSecret: payments-valkey-auth
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/valkey-password"]
+  # Datastore masks (lerian-common): app.configmap > datastores > global.datastores > global.cloud.
+  - it: turns REDIS_TLS on under the global.cloud=aws preset and keeps the bundled host
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      global.cloud: aws
+    asserts:
+      - equal:
+          path: data.REDIS_TLS
+          value: "true"
+      - equal:
+          path: data.REDIS_HOST
+          value: pbp-valkey-primary.payments.svc.cluster.local:6379
+  - it: resolves an external REDIS_HOST and REDIS_TLS from global.datastores.redis
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      valkey.enabled: false
+      global.datastores.redis.host: shared-valkey.example.internal:6379
+      global.datastores.redis.tls: "true"
+    asserts:
+      - equal:
+          path: data.REDIS_HOST
+          value: shared-valkey.example.internal:6379
+      - equal:
+          path: data.REDIS_TLS
+          value: "true"
+  - it: keeps the native app.configmap.REDIS_TLS above the cloud preset
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      global.cloud: aws
+      app.configmap.REDIS_TLS: "false"
+    asserts:
+      - equal:
+          path: data.REDIS_TLS
+          value: "false"
+  - it: fails in production with an external Valkey from global.datastores.redis.host and no password
+    template: templates/deployment.yaml
+    set:
+      valkey.enabled: false
+      global.datastores.redis.host: shared-valkey.example.internal:6379
+    asserts:
+      - failedTemplate:
+          errorPattern: With an external Valkey, set valkey.auth.existingSecret
+  # namespaceOverride: the subchart's Secret and Service stay in the release namespace.
+  - it: refuses namespaceOverride while Valkey is bundled
+    template: templates/deployment.yaml
+    set:
+      global.env.name: development
+      namespaceOverride: pay-app
+    asserts:
+      - failedTemplate:
+          errorPattern: namespaceOverride .* bundled Valkey
+  - it: accepts namespaceOverride equal to the release namespace
+    template: templates/deployment.yaml
+    set:
+      global.env.name: development
+      namespaceOverride: payments
+    asserts:
+      - notFailedTemplate: {}
+  - it: accepts namespaceOverride with an external Valkey
+    template: templates/deployment.yaml
+    set:
+      global.env.name: development
+      namespaceOverride: pay-app
+      valkey.enabled: false
+    asserts:
+      - notFailedTemplate: {}
+  # valkey.enabled alone decides bundled vs external.
+  - it: ignores a stray valkey.external, as Helm still deploys the subchart
+    template: templates/configmap.yaml
+    set:
+      global.env.name: development
+      valkey.external: true
+    asserts:
+      - equal:
+          path: data.REDIS_HOST
+          value: pbp-valkey-primary.payments.svc.cluster.local:6379
+  # The app's host and Secret name against the rendered subchart, so a subchart bump
+  # that renames either fails here.
+  - it: the bundled subchart's primary Service is the app's REDIS_HOST
+    template: charts/valkey/templates/primary/service.yaml
+    set:
+      global.env.name: development
+    asserts:
+      - equal:
+          path: metadata.name
+          value: pbp-valkey-primary
+      - equal:
+          path: metadata.namespace
+          value: payments
+      - contains:
+          path: spec.ports
+          content:
+            name: tcp-redis
+            port: 6379
+            targetPort: redis
+          any: true
+  - it: the bundled subchart's Secret is the one the app's REDIS_PASSWORD reads
+    template: charts/valkey/templates/secret.yaml
+    set:
+      valkey.auth.password: ci-only-valkey-password
+    asserts:
+      - equal:
+          path: metadata.name
+          value: pbp-valkey
+      - equal:
+          path: metadata.namespace
+          value: payments
+      - equal:
+          path: data.valkey-password
+          value: Y2ktb25seS12YWxrZXktcGFzc3dvcmQ=
+  - it: wires an external Valkey through app.useExistingSecret (REDIS_PASSWORD via envFrom)
+    template: templates/deployment.yaml
+    set:
+      valkey.enabled: false
+      app.configmap.REDIS_HOST: valkey.example.internal:6380
+      app.useExistingSecret: true
+      app.existingSecretName: payments-app-secrets
+    asserts:
+      - notFailedTemplate: {}
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            secretRef:
+              name: payments-app-secrets
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+          any: true

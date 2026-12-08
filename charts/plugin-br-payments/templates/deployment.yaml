@@ -36,6 +36,15 @@ spec:
         {{- if not .Values.app.useExistingSecret }}
         checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
         {{- end }}
+        {{- /* REDIS_PASSWORD is read once, at start, from the bundled subchart's
+               Secret: a changed chart-managed password restarts Valkey with it, so
+               the app pods must roll too. The subchart takes global.valkey.password
+               first, then valkey.auth.password. An existingSecret is rotated outside
+               the chart (see the README). */}}
+        {{- $vkAuth := (.Values.valkey | default dict).auth | default dict }}
+        {{- if and (eq (include "plugin-br-payments.valkeyBundled" .) "true") (ne (toString $vkAuth.enabled) "false") (not $vkAuth.existingSecret) }}
+        checksum/valkey-password: {{ list (((.Values.global | default dict).valkey | default dict).password | default "") ($vkAuth.password | default "") | toJson | sha256sum }}
+        {{- end }}
         {{- range $key, $value := (.Values.app.podAnnotations | default dict) }}
         {{ $key }}: {{ $value | quote }}
         {{- end }}

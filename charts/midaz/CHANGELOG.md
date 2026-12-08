@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [9.1.4](https://github.com/LerianStudio/helm/releases/tag/midaz-v9.1.4)
+
+🧰 Maintenance:
+- Updated the bundled `midaz-crm` component to `3.8.11` for the legacy `3.8.x` app line, released from the `9.1.x` maintenance chart line. (#3446, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v9.1.3...midaz-v9.1.4)
+
+---
+
 ## [9.1.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v9.1.1)
 
 - **Fixes:**

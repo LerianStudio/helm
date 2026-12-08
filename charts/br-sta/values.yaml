@@ -55,12 +55,16 @@ global:
   # staAuditExports: endpoint | region | bucket | usePathStyle
   #                  -> AUDIT_EXPORT_GENERATOR_S3_* (endpoint/region/path style
   #                     default to the `sta` values; the bucket is separate).
+  # reporter:        bucket -> REPORTER_OBJECT_STORAGE_BUCKET. Required when the
+  #                  worker is enabled; same store as the transfer bucket (a
+  #                  server-side copy cannot cross stores).
   # Access keys are secrets: common.secrets.AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
   # (or an IRSA / workload-identity service account annotation).
   # Example:
   #   objectStorage:
   #     sta:             { endpoint: "https://s3.sa-east-1.amazonaws.com", region: "sa-east-1", bucket: "br-sta-transfer" }
   #     staAuditExports: { bucket: "br-sta-audit-exports" }
+  #     reporter:        { bucket: "reporter-artifacts" }
   objectStorage: {}
   # -- Env-wide environment name -> ENV_NAME and (by default)
   # OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT. development | develop | dev | local |

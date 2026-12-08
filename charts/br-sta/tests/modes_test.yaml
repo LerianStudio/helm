@@ -17,6 +17,8 @@ set:
         bucket: br-sta-transfer
       staAuditExports:
         bucket: br-sta-audit-exports
+      reporter:
+        bucket: reporter-storage
   common:
     objectStorageSse:
       transfer: none

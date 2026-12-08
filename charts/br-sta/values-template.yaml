@@ -35,6 +35,9 @@ global:
     sta: { endpoint: "", region: "us-east-1", bucket: "", usePathStyle: "false" }          # <- REQUIRED in production: bucket
     # Audit exports (the worker writes, the manager serves downloads).
     staAuditExports: { bucket: "" }
+    # The Reporter's own artifact bucket (its OBJECT_STORAGE_BUCKET): the worker copies
+    # each approved report from it into the transfer bucket. Same store as `sta`.
+    reporter: { bucket: "" }                                                               # <- REQUIRED when the worker is enabled: bucket
   auth:
     enabled: true                      # the app accepts false only in a development-class env
     host: "http://plugin-access-manager-auth.plugin-access-manager.svc.cluster.local:4000"

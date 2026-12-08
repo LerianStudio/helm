@@ -526,7 +526,8 @@ Inputs (dict): cm, p (params map), f (field), k (env key), d (default), opt.
 
 {{/*
 br-sta.objectStorage — the resolved transfer + audit-export object storage as
-YAML. Shared by the ConfigMap and the bucket Job. The audit-export endpoint,
+YAML, plus the Reporter bucket (the ConfigMap only: the bucket Job never
+creates it, the Reporter owns it). Shared by the ConfigMap and the Job. The audit-export endpoint,
 region and path style default to the transfer ones (one S3 backend is the
 common case); its bucket is separate. Server-side encryption defaults to AES256
 for both buckets: the image refuses a blank value, and "none" outside a
@@ -543,6 +544,7 @@ development-class environment.
 {{- $region := include $osv (dict "context" . "dedicated" $ded "configmap" $cm "name" "sta" "field" "region" "nativeKey" "TRANSFER_S3_REGION" "default" "us-east-1") -}}
 {{- $path := include $osv (dict "context" . "dedicated" $ded "configmap" $cm "name" "sta" "field" "usePathStyle" "nativeKey" "TRANSFER_S3_PATH_STYLE" "default" (ternary "true" "false" $bundled)) -}}
 transferBucket: {{ include $osv (dict "context" . "dedicated" $ded "configmap" $cm "name" "sta" "field" "bucket" "nativeKey" "TRANSFER_OBJECT_STORAGE_BUCKET" "default" "") | quote }}
+reporterBucket: {{ include $osv (dict "context" . "dedicated" $ded "configmap" $cm "name" "reporter" "field" "bucket" "nativeKey" "REPORTER_OBJECT_STORAGE_BUCKET" "default" "") | quote }}
 transferEndpoint: {{ $ep | quote }}
 transferRegion: {{ $region | quote }}
 transferPathStyle: {{ $path | quote }}
@@ -746,6 +748,7 @@ PLUGIN_AUTH_HOST: {{ include "lerian-common.globalValue" (dict "context" $ "conf
 {{ include $kv (dict "cm" $cm "p" $c.sta "f" "passwordHost" "k" "STA_PASSWORD_HOST" "d" (ternary (include "br-sta.mockStaHost" .) "" $mockOn) "opt" true) }}
 # --- BACEN transfers + object storage (lerian-common.objectStorage.value); keys in the Secret --
 TRANSFER_OBJECT_STORAGE_BUCKET: {{ $os.transferBucket | quote }}
+REPORTER_OBJECT_STORAGE_BUCKET: {{ $os.reporterBucket | quote }}
 TRANSFER_S3_ENDPOINT: {{ $os.transferEndpoint | quote }}
 TRANSFER_S3_REGION: {{ $os.transferRegion | quote }}
 TRANSFER_S3_PATH_STYLE: {{ $os.transferPathStyle | quote }}
@@ -1055,6 +1058,10 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- /* Transfer bucket: the worker needs it in every environment, the manager in production. */ -}}
 {{- if or $prod .Values.worker.enabled -}}
 {{- include $req (dict "context" $ "key" "TRANSFER_OBJECT_STORAGE_BUCKET" "value" (index $data "TRANSFER_OBJECT_STORAGE_BUCKET") "why" (ternary "in production (the bucket that holds both transfer directions)" "when the worker is enabled (it holds both transfer directions in every environment)" $prod) "set" "global.objectStorage.sta.bucket (or common.objectStorage.sta.bucket)") -}}
+{{- end -}}
+{{- /* Reporter bucket: the worker copies each approved artifact from it into the transfer bucket. */ -}}
+{{- if .Values.worker.enabled -}}
+{{- include $req (dict "context" $ "key" "REPORTER_OBJECT_STORAGE_BUCKET" "value" (index $data "REPORTER_OBJECT_STORAGE_BUCKET") "why" "when the worker is enabled (it copies each approved Reporter artifact from the Reporter's own bucket into the transfer bucket)" "set" "global.objectStorage.reporter.bucket (or common.objectStorage.reporter.bucket)") -}}
 {{- end -}}
 {{- /* License: required in EVERY environment. LICENSE_FILE_PATH (a signed file in a
    Secret) wins over LICENSE_KEY. */ -}}

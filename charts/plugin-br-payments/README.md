@@ -69,7 +69,11 @@ The password comes from, in order:
 
 In production (`global.env.name`, or `app.configmap.ENV_NAME`, set to `"production"`, the default when unset) the render fails unless 1 or 2 is set. `app.secrets.REDIS_PASSWORD` is refused with the bundled Valkey, since the app would not read it.
 
-External Valkey: set `valkey.enabled=false`, `app.configmap.REDIS_HOST` (`host:port`; a comma list is a cluster, and with `REDIS_MASTER_NAME` the list is the sentinels), `REDIS_USER` only when the server has a user for the app other than `default`, `REDIS_TLS` and `REDIS_CA_CERT` (base64 PEM, empty uses the system trust), and the password in `valkey.auth.existingSecret` (preferred) or `app.secrets.REDIS_PASSWORD`. With `REDIS_HOST` set, production fails the render when neither is set (or `app.useExistingSecret` carries `REDIS_PASSWORD`).
+Rotating the password: the app reads `REDIS_PASSWORD` once, when the container starts. A changed `valkey.auth.password` rolls both Valkey and the app pods (the Deployment carries a `checksum/valkey-password` annotation). A Secret named in `valkey.auth.existingSecret` is outside the chart: after rotating it in place, restart both workloads (`kubectl rollout restart` the `<release>-valkey-primary` Deployment and the app Deployment), or the app keeps the old password and the limiter answers 503.
+
+The subchart renders its Secret and Service in the release namespace, so the render fails when `namespaceOverride` moves the app elsewhere while Valkey is bundled.
+
+External Valkey: set `valkey.enabled=false`, `app.configmap.REDIS_HOST` (`host:port`; a comma list is a cluster, and with `REDIS_MASTER_NAME` the list is the sentinels), `REDIS_USER` only when the server has a user for the app other than `default`, `REDIS_TLS` and `REDIS_CA_CERT` (base64 PEM, empty uses the system trust). `REDIS_HOST` and `REDIS_TLS` also resolve through the datastore masks: `global.datastores.redis.host` / `.tls`, and `global.cloud` (`aws` and `azure` turn `REDIS_TLS` on). The password comes from `valkey.auth.existingSecret` (preferred), `app.secrets.REDIS_PASSWORD`, or the `app.useExistingSecret` Secret carrying `REDIS_PASSWORD`; `valkey.auth.password` is not read for an external Valkey. When a `REDIS_HOST` resolves, production fails the render without one of them.
 
 ## Required configuration
 
@@ -90,7 +94,7 @@ The chart **fails fast** on `helm install` if any of the following are missing:
 | `app.secrets.CREDENTIAL_ENCRYPTION_KEY` | Base64-encoded AES-256 key. Required when `SERVICE_TYPE` includes worker, when multi-tenant serves the API, or when `ENV_NAME=production` (the default). Generate with `openssl rand -base64 32`. |
 | `app.secrets.BTG_WEBHOOK_HMAC_SECRET` | HMAC-SHA256 secret of the provider webhook subscription. Required wherever the API is served (`SERVICE_TYPE` `both`, the default, or `api`) and on every pod when `ENV_NAME=production` (the default), in every tenancy mode; at least 32 characters whenever set. Generate with `openssl rand -hex 32`. |
 | `app.secrets.CONSULT_AUDIT_HMAC_KEY` | HMAC key of the bill consult audit's line fingerprint (`line_fp`). Required when `SERVICE_TYPE` serves the API (`both`, the default, or `api`); the app refuses to boot without it. At least 32 characters, no leading or trailing whitespace; with `ENV_NAME=production` the app also refuses the published example placeholders. Generate with `openssl rand -hex 32` and, outside local, source it from the platform secret manager. Rotating it is a restart, but older `line_fp` values stop correlating (there is no `_PREVIOUS` key). Not checked at render when `app.useExistingSecret=true`. |
-| `valkey.auth.existingSecret` / `valkey.auth.password` | Valkey password (the app logs in as the `default` user). Required when `ENV_NAME=production` (the default) with the bundled Valkey, or with an external Valkey when `REDIS_HOST` is set (there `app.secrets.REDIS_PASSWORD` also counts). Prefer `existingSecret`, holding the password under `valkey.auth.existingSecretPasswordKey` (default `valkey-password`). See [Valkey](#valkey). |
+| `valkey.auth.existingSecret` / `valkey.auth.password` | Valkey password (the app logs in as the `default` user). Required when `ENV_NAME=production` (the default). Bundled Valkey: `existingSecret` or `password`. External Valkey with a `REDIS_HOST`: `existingSecret`, `app.secrets.REDIS_PASSWORD` or `app.useExistingSecret`; `valkey.auth.password` does not count there. Prefer `existingSecret`, holding the password under `valkey.auth.existingSecretPasswordKey` (default `valkey-password`). See [Valkey](#valkey). |
 
 Secret keys are not checked at render with `app.useExistingSecret=true`; the Secret named by `app.existingSecretName` must carry them.
 
@@ -225,10 +229,10 @@ Read by the app versions that rate limit through Valkey; earlier versions ignore
 
 | Key | Default |
 |-----|---------|
-| `REDIS_HOST` | the bundled Valkey's Service (`<release>-valkey-primary.<namespace>.svc.cluster.local:6379`); unset with `valkey.enabled=false` |
+| `REDIS_HOST` | `global.datastores.redis.host` when set, else the bundled Valkey's Service (`<release>-valkey-primary.<namespace>.svc.cluster.local:6379`); unset with `valkey.enabled=false` and no mask |
 | `REDIS_USER` | unset: the app logs in as the `default` user; set it only for an external Valkey with a user of its own |
 | `REDIS_PASSWORD` | `secretKeyRef` on `valkey.auth.existingSecret` (key `valkey.auth.existingSecretPasswordKey`) when set, else on the bundled subchart's `<release>-valkey` (key `valkey-password`); with an external Valkey and no existingSecret, the `app.secrets` key |
-| `REDIS_TLS` | `"false"` |
+| `REDIS_TLS` | `global.datastores.redis.tls`, else the `global.cloud` preset (`"true"` on `aws` / `azure`), else `"false"` |
 | `REDIS_CA_CERT` | unset (base64 PEM; empty uses the system trust) |
 | `REDIS_MASTER_NAME` | unset (sentinel when set) |
 | `REDIS_DB` | unset (app default `0`) |

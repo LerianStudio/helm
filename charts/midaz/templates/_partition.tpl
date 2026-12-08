@@ -62,6 +62,16 @@ true
 {{- int64 $v | toString | quote -}}
 {{- end -}}
 
+{{/* Pods that can share the database instance: the HPA maximum, else the replica count. The runner's lock table check counts 28 connections per pod. */}}
+{{- define "midaz.partitionLockPods" -}}
+{{- $p := index .context.Values .product -}}
+{{- if dig "autoscaling" "enabled" false $p -}}
+{{- dig "autoscaling" "maxReplicas" 1 $p | int | max 1 -}}
+{{- else -}}
+{{- $p.replicaCount | default 1 | int | max 1 -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Include the image tag in the immutable reconcile Job name. */}}
 {{- define "midaz.partitionReconcileJobName" -}}
 {{- $p := index .context.Values .product -}}
@@ -268,6 +278,8 @@ containers:
         value: {{ $maxBuildBytes }}
       - name: PARTITION_INDEX_BUILD_WINDOW_SECONDS
         value: {{ $buildWindowSeconds }}
+      - name: PARTITION_LOCK_CHECK_PODS
+        value: {{ include "midaz.partitionLockPods" . | quote }}
     {{- with include "midaz.licenseFileVolumeMount" $p }}
     volumeMounts:
       {{- . | nindent 6 }}

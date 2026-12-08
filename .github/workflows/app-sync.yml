@@ -47,6 +47,10 @@ jobs:
       # a maintenance line, which those workflows do not watch, so it keeps the mention here.
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
       slack_notification_channel: ${{ vars.SLACK_CHANNEL_DEVOPS_NOTIFICATIONS }}
+      # The legacy patch ticket goes through severino-ticket: label it and hand it to Noro,
+      # as chart-bump-automerge.yml does for mainline bumps.
+      ticket_classification: operational-excellence
+      ticket_agent: U0CJ1U7KDFW
     secrets:
       APP_ID: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_PRIVATE_KEY }}

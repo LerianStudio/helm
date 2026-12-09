@@ -1,5 +1,14 @@
 # Br-sisbajud Changelog
 
+## [1.8.1](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.8.1)
+
+🧰 Maintenance:
+- Automated update of the Helm chart components, bringing `br-sisbajud` to `br-sisbajud@1.5.1`, with no user-facing changes described. (#3455, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.8.0...br-sisbajud-v1.8.1)
+
+---
+
 ## [1.8.0](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.8.0)
 
 ✨ Features:

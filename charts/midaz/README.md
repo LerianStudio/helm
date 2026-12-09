@@ -317,11 +317,27 @@ Midaz deploys the following core services:
 | `ledger.partition.build.enabled` | Render the suspended `<fullname>-partition-build` CronJob, which runs `reconcile-indexes` with no bounds; start it with `kubectl create job --from=cronjob/<name>` (see [docs/UPGRADE-11.5.md](docs/UPGRADE-11.5.md)). | `false` |
 | `ledger.partition.build.activeDeadlineSeconds` | Hard timeout for the on-demand build, in seconds; empty sets none. | empty |
 | `ledger.partition.build.ttlSecondsAfterFinished` | How long a finished on-demand build Job is kept. | `259200` |
+| `ledger.partition.convert.enabled` | Ledger only. Render five suspended CronJobs, `<fullname>-partition-convert-<step>` for `check`, `prepare`, `swap`, `status` and `abort`, that convert a populated unpartitioned database; ledger tags from `4.7.0-beta.77` except `4.7.0-rc.1`. Turn it on only while a conversion is open (see [Converting a Populated Database](#converting-a-populated-database)). | `false` |
+| `ledger.partition.convert.tenant` | Tenant whose database every step runs on (`--tenant`); required in multi-tenant mode, refused in single-tenant mode. | `""` |
+| `ledger.partition.convert.cut` | Cut of the range, a quoted UTC midnight in RFC 3339 (`--cut`), passed to `prepare` only; empty takes the runner's default. | `""` |
+| `ledger.partition.convert.freeBytes` | Free disk of the database volume, in bytes (`--free-bytes`), passed to `prepare` only; empty leaves the flag out. | empty |
+| `ledger.partition.convert.allowUnidentifiedSessions` | Pass `--allow-unidentified-sessions` to `prepare` and `swap`. | `false` |
+| `ledger.partition.convert.allowEnsureNotSeen` | Pass `--allow-ensure-not-seen` to `prepare`. | `false` |
+| `ledger.partition.convert.allowOldPending` | Pass `--allow-old-pending` to `swap`. | `false` |
+| `ledger.partition.convert.swapLockWait` | Lock wait of one swap attempt, a Go duration (`--swap-lock-wait`), passed to `swap` only; empty takes the runner's default. | `""` |
+| `ledger.partition.convert.swapExecution` | Execution limit of one swap attempt, a Go duration (`--swap-execution`), passed to `swap` only; empty takes the runner's default. | `""` |
+| `ledger.partition.convert.activeDeadlineSeconds` | Hard timeout for one step, in seconds; empty sets none (a deadline that cuts a key build loses it). | empty |
+| `ledger.partition.convert.ttlSecondsAfterFinished` | How long a finished convert Job and its log are kept. | `2592000` |
+| `ledger.partition.convertIntention.enabled` | Ledger only. Render four suspended CronJobs, `<fullname>-partition-convert-intention-<step>` for `check`, `run`, `status` and `abort`, that move a populated `transaction_intention` to the partitioned layout; ledger tags from `4.7.0-beta.97` except `4.7.0-rc.1` to `4.7.0-rc.3`. Turn it on only while a conversion is open (see [Converting a Populated transaction_intention](#converting-a-populated-transaction_intention)). | `false` |
+| `ledger.partition.convertIntention.tenant` | Tenant whose database every step runs on (`--tenant`); required in multi-tenant mode, refused in single-tenant mode. | `""` |
+| `ledger.partition.convertIntention.freeBytes` | Free disk of the database volume, in bytes (`--free-bytes`), passed to `check` and `run` only; empty leaves the flag out. | empty |
+| `ledger.partition.convertIntention.activeDeadlineSeconds` | Hard timeout for one step, in seconds; empty sets none (a deadline that cuts the key build loses it). | empty |
+| `ledger.partition.convertIntention.ttlSecondsAfterFinished` | How long a finished convert-intention Job and its log are kept. | `2592000` |
 | `ledger.partition.resources.*` | CPU/Memory requests/limits of the partition runner pods. | See `values.yaml` |
 
 #### Partition Runner
 
-Both products run the same two workloads from their own image, ConfigMap, Secret and scheduling settings, and `tracer.partition.*` takes exactly the keys and defaults of `ledger.partition.*`, so the key table above applies to both:
+Both products run the same two workloads from their own image, ConfigMap, Secret and scheduling settings, and `tracer.partition.*` takes exactly the keys and defaults of `ledger.partition.*` except `convert`, `convertIntention`, `archive` and `archiveFloor`, which only the ledger has, so the key table above applies to both:
 
 | | Ledger | Tracer |
 |---|---|---|
@@ -340,9 +356,57 @@ Ledger images from `4.5.0-beta.1` on ship a `/partition` binary next to `/app`, 
 
 From `4.5.0-beta.220` on, both ledger workloads check the license before they open a database, one attempt per run; with `LICENSE_KEY` that check needs outbound HTTPS to `https://license.lerian.io`. On plain Helm the ledger hook is `pre-upgrade`, so it runs before this release's Secret is written: the chart carries `ledger.secrets.LICENSE_KEY` to it in the `<ledger fullname>-license-hook` Secret (a `pre-install,pre-upgrade` hook of its own, weight `5`), and with `ledger.useExistingSecret=true` the key must already be in the existing Secret before the upgrade starts. A hook that cannot validate the license exits `2` and stops the upgrade after the migration Job ran, with the previous ledger still running on the migrated schema. For that reason the chart fails the render of a ledger image from `4.5.0-beta.59` on, the first that refuses to boot without a license, when it finds none. The check is skipped for a tag that is not SemVer. A `LICENSE_KEY` or `LICENSE_FILE_PATH` in `ledger.extraEnvVars` does not satisfy it: the `pre-upgrade` hook reads the ConfigMap of the previous release, so such a key misses the upgrade that adds it.
 
+Each ledger partition Job (the reconcile hook and the daily, build, convert, convert-intention, archive and archive-floor Jobs) connects with one login: the maintenance login when `ledger.partition.maintenance.existingSecret` is set, else the application login. In the default install the application login owns the tables, so nothing more is needed. In single-tenant mode, once table ownership has moved off the application login, as the archive guard requires, make the maintenance login a member of both `midaz_maintenance` and the role that owns the tables: the owner paths of `reconcile-indexes` and `convert`, and `convert-intention`, which needs the owner, run as that login. In multi-tenant mode never make a tenant's login a member of the owner role: in Tenant Manager schema mode it is the shared administrative role that owns every tenant's tables. There the tenants use the owner functions, and the maintenance login comes from the Tenant Manager. The Tracer Jobs get their maintenance credential whenever `tracer.partition.maintenance.existingSecret` is set.
+
 Signals to watch: the exit code of the CronJob (`kube_job_status_failed{job_name=~".*-partition-.*"} > 0` with kube-state-metrics); on a partitioned single-tenant database the ledger gauges `ledger_partition_future_buffer_depth` (warn when below the table's horizon for more than a day), `ledger_partition_default_rows` and `ledger_partition_default_inserts_total` (any value above zero is act-now); the Tracer exports the same gauges as `tracer_partition_*`; in multi-tenant mode the ledger's `tenant_dependency_up_ratio{dependency="partition"} == 0` for a tenant whose partitions are unhealthy. To check a database without waiting for the schedule, run `kubectl -n <namespace> create job partition-manual --from=cronjob/midaz-ledger-partition` (the Tracer's is `midaz-tracer-partition`).
 
 Without this chart, run the same two steps from the ledger image with the ledger's own `DB_TRANSACTION_*` variables (or `MULTI_TENANT_*` and `APPLICATION_NAME` in multi-tenant mode): `/partition reconcile-indexes --tolerate-unavailable` after every migration run, alongside the rollout, and `/partition ensure --reconcile-indexes` once a day, off-peak.
+
+##### Converting a Populated Database
+
+With `ledger.partition.convert.enabled=true` the chart renders five suspended CronJobs that never run on their own, one per `/partition convert` step: `midaz-ledger-partition-convert-check`, `-prepare`, `-swap`, `-status` and `-abort`. Start a step with `kubectl -n <namespace> create job <job-name> --from=cronjob/midaz-ledger-partition-convert-<step>`; changing step needs no values change. Each Job reads the ledger ConfigMap and Secret, connects with the login described above, and sets `PARTITION_CONVERT_ENABLED=true`. A finished Job and its log stay for `ttlSecondsAfterFinished` (30 days).
+
+Each step gets only its own flags, because the runner validates every flag it receives on every step (`--cut` against the clock, so a cut already past would break `check`, `status` and `swap`): `check`, `status` and `abort` get `--tenant` only; `prepare` adds `--cut`, `--free-bytes`, `--allow-unidentified-sessions` and `--allow-ensure-not-seen`; `swap` adds `--allow-unidentified-sessions`, `--allow-old-pending`, `--swap-lock-wait` and `--swap-execution`. The table above says which value feeds which flag.
+
+The size limit of the plain index build (`PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES`, default 512 MiB, read from ledger images `4.7.0-beta.82` on) is deliberately not a `convert` value. To change it, set it in `ledger.extraEnvVars`: it lands in the ledger ConfigMap that every partition Job reads, so `check`, `status` and `prepare` read one limit.
+
+##### Converting a Populated transaction_intention
+
+Migration `000090` partitions an empty `transaction_intention` at migrate time and leaves a populated one as it is; the daily `ensure` pass then reports it as `unpartitioned`. With `ledger.partition.convertIntention.enabled=true` the chart renders four suspended CronJobs, one per `/partition convert-intention` step: `midaz-ledger-partition-convert-intention-check`, `-run`, `-status` and `-abort`. Start a step with `kubectl -n <namespace> create job <job-name> --from=cronjob/midaz-ledger-partition-convert-intention-<step>`. Each Job reads the ledger ConfigMap and Secret, connects with the login described above, and sets `PARTITION_CONVERT_ENABLED=true`. A finished Job and its log stay for `ttlSecondsAfterFinished` (30 days).
+
+`check` and `status` change nothing. `run` builds the `(id, received_at)` key online, adds and validates a range below the next UTC month turn and attaches the table as the floor partition in one short transaction; it refuses within 120 hours of that turn. `abort` removes the range and the key before the swap. Every step gets `--tenant`; `check` and `run` also get `--free-bytes`, which they need while the key is left to build. The verb leaves `transaction` and `operation` as they are and shares their conversion lock, so it does not run while a `convert` of the pair is in progress.
+
+##### History Archive
+
+With `ledger.partition.archive.enabled=true` the chart renders `midaz-ledger-partition-archive`, an hourly CronJob (`concurrencyPolicy: Forbid`) that runs `/partition archive` from ledger images `4.5.0-beta.51` on. It moves the units that left the retain window to the bucket; what it archives and when is in the Midaz history archive guide (sections "Runner" and "Store"). It archives nothing until a table has a retain count, so turning the CronJob on changes no database by itself.
+
+What the Job reads:
+
+- **Bucket.** `ARCHIVE_STORE_BUCKET`, `ARCHIVE_STORE_REGION`, and `ARCHIVE_STORE_ENDPOINT` and `ARCHIVE_STORE_PATH_STYLE` for a store other than AWS S3, go in `ledger.extraEnvVars`. They land in the ledger ConfigMap, so the API and the Job read the same values, which the guide's "Store" section requires. An `http://` endpoint also needs `ALLOW_INSECURE_TLS=true`, which `ledger.configmap.ALLOW_INSECURE_TLS` already gives unless you set it to `false`; do not repeat it in `extraEnvVars`.
+- **MongoDB.** The transaction and Fees MongoDB settings come from the ledger ConfigMap and their passwords from the same Secret as the API's, so the pass archives the fee lists with their transactions ("Fee lists" in the guide).
+- **Bucket credentials.** From the ledger service account, whose token this Job mounts (IRSA), or from static keys in `archive.storeCredentials.existingSecret`. The `ledger.aws.rolesAnywhere` sidecar runs in the ledger Deployment only and is not available to the Job: on a cluster without IRSA, use `storeCredentials`.
+- **Login.** The maintenance login when `ledger.partition.maintenance.existingSecret` is set, else the application login. In a schema that grants `USAGE` to `midaz_maintenance`, only a member of that role may freeze, seal and drop ("Who may archive" in the guide), so set `maintenance` there.
+
+Sizing:
+
+- **`archive.tmp.size`** is required: the export spills to a `TMPDIR` volume of its own (a generic ephemeral volume at `/scratch`), sized from "Runner sizing for operators" in the Midaz archive report for the largest unit, or the largest floor slice below.
+- **Memory.** `archive.goMemLimit` sets `GOMEMLIMIT`; `archive.resources` replaces `ledger.partition.resources` for this Job and by default requests the same amount with no limit. Raise both together.
+- **Deadline.** `archive.activeDeadlineSeconds` (6 h by default) must stay above the export of the largest unit, or of the copy, export and verification of the largest floor slice: a run killed in the middle starts that work again on the next pass.
+
+##### Archiving a Converted Database
+
+On a database whose `transaction` and `operation` were converted with `convert`, the history before the cut sits in one floor partition per table, and the archive takes it only through a floor plan, in slices of whole UTC days ("Converted databases", "Floor plan" and "Floor drain" in the guide). Without a plan, or with a plan and without `ARCHIVE_FLOOR_SLICES_ENABLED=true` in the archive Job, the hourly pass fails every hour on that database (`Partition archive floor held`, `reason=floor_plan_missing` or `floor_slices_disabled`) from 3 h after the retain is set and the cut has left the window. A database born partitioned needs none of this.
+
+`ledger.partition.archiveFloor.enabled=true` renders two suspended CronJobs that never run on their own, `<fullname>-partition-archive-floor-plan` and `-status` (`midaz-ledger-partition-archive-floor-plan` with the default names; ledger images from `4.7.0-beta.140`, except `4.7.0-rc.1` to `4.7.0-rc.3`), and adds `ARCHIVE_FLOOR_SLICES_ENABLED=true` to the chart's archive CronJob, with `ARCHIVE_FLOOR_SLICES_PER_PASS` from `archiveFloor.slicesPerPass` and `ARCHIVE_FLOOR_REVERIFY_DOWNLOAD=true` from `archiveFloor.reverifyDownload` when set. `plan` gets the key too; `status` only reads and gets neither the key nor the plan flags. Both run as the maintenance login when set, else the application login, and touch PostgreSQL only: no bucket, MongoDB, service account or `TMPDIR` volume. They are independent of `archive.enabled`, so the plan Jobs also serve an archive CronJob you run yourself; that CronJob must carry `ARCHIVE_FLOOR_SLICES_ENABLED=true` (and the pace and download keys you choose) in its own environment.
+
+Before you start, read the guide's runbook under "Floor drain": the ledger and the runner run a release with migration `000092`, and once the floor is frozen there is no way back to an earlier release ("Rollback"). Then, per database (per tenant in multi-tenant mode):
+
+1. Set `archiveFloor.enabled=true` with `archive.enabled=true`, `archiveFloor.freeBytes` to the free disk of the database volume, in bytes, and, in multi-tenant mode, `archiveFloor.tenant`; choose `slicesPerPass` from "Pace" and set `reverifyDownload` only as "When to set `ARCHIVE_FLOOR_REVERIFY_DOWNLOAD`" says. Sync. The tenant and the plan flags are fixed in the CronJob, so change them with a values change and a sync before the next Job.
+2. Set the retain with `partition configure --table transaction --interval <day|week|month> --retain <n>`, as the guide says. The chart renders no Job for `configure`.
+3. Within 3 h of that call, run `ANALYZE` on a floor without statistics and record the plan: `kubectl -n <namespace> create job <job-name> --from=cronjob/<fullname>-partition-archive-floor-plan`. Its log line `Partition floor plan recorded` carries the cut, the slices, the largest slice and `copy_estimate_bytes`; a refusal logs `Partition floor plan refused` with its `reason` and changes nothing.
+4. Check it with `kubectl -n <namespace> create job <job-name> --from=cronjob/<fullname>-partition-archive-floor-status`. The Job prints one JSON line per database: `plan`, `cut`, `slices`, `states`, `largest_slice_rows`, and as the drain advances `frozen_at`, `labels_seen`, `in_progress`, `published_at` and `sealed_at`.
+5. Leave the hourly archive Job to it. Follow its `Partition archive floor ...` log lines (frozen, slice verified, rechecked, published, sealed, dropped, concluded) and the `status` Job, and clear each stop as "What the log shows" in the guide says. `status` shows the progress up to the seal; follow the drop and the conclusion in the archive Job's log.
+6. After `Partition archive floor concluded` on every converted database, set `archiveFloor.enabled=false` and keep `archive.enabled=true`: from then on the database archives as one born partitioned.
 
 #### Creating Ledger Secret Manually
 

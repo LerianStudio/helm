@@ -1,5 +1,14 @@
 # Br-sta Changelog
 
+## [1.2.2](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.2.2)
+
+🧰 Maintenance:
+- Automated update of the four Helm chart components of br-sta to `1.6.1`. (#3464, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.2.1...br-sta-v1.2.2)
+
+---
+
 ## [1.2.1](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.2.1)
 
 🧰 Maintenance:

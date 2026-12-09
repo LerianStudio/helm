@@ -82,12 +82,18 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].args
 
+  # The tag is emptied and the appVersion pinned so the test exercises the
+  # appVersion fallback itself, and no release bump of values.yaml breaks it.
   - it: defaults the image tag to the chart appVersion
     template: templates/worker-deployment.yaml
+    chart:
+      appVersion: 9.9.9
+    set:
+      worker.image.tag: ""
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/lerianstudio/system-facts-worker:1.2.0-beta.4
+          value: ghcr.io/lerianstudio/system-facts-worker:9.9.9
 
   - it: turns the consumer on and never emits the producer variables or the fixed scope
     template: templates/worker-configmap.yaml

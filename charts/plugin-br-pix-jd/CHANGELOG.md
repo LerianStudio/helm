@@ -1,5 +1,14 @@
 # Plugin-br-pix-jd Changelog
 
+## [0.9.3](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.3)
+
+🧰 Maintenance:
+- Automated update of the Helm chart so that plugin-br-pix-jd is deployed at version `1.8.1`. (#3468, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.9.2...plugin-br-pix-jd-v0.9.3)
+
+---
+
 ## [0.9.2](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.2)
 
 🧰 Maintenance:

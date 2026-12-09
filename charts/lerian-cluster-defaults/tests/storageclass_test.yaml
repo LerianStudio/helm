@@ -1,0 +1,383 @@
+# The chart's render contract: one StorageClass, the EKS defaults, values for
+# other clouds, and the install-time guards (lookup is mocked through
+# kubernetesProvider, standing in for the live cluster the agent installs into).
+suite: StorageClass
+templates:
+  - templates/storageclass.yaml
+release:
+  name: lerian-cluster-defaults
+  namespace: lerian-infra
+tests:
+  - it: renders exactly one cluster-scoped StorageClass
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: StorageClass
+      - isAPIVersion:
+          of: storage.k8s.io/v1
+      - notExists:
+          path: metadata.namespace
+
+  - it: defaults to the encrypted gp3 EBS class from the EKS foundation
+    asserts:
+      - equal:
+          path: metadata.name
+          value: gp3
+      - equal:
+          path: metadata.annotations["storageclass.kubernetes.io/is-default-class"]
+          value: "true"
+      - equal:
+          path: provisioner
+          value: ebs.csi.aws.com
+      - equal:
+          path: parameters
+          value:
+            type: gp3
+            encrypted: "true"
+      - equal:
+          path: reclaimPolicy
+          value: Delete
+      - equal:
+          path: volumeBindingMode
+          value: WaitForFirstConsumer
+      - equal:
+          path: allowVolumeExpansion
+          value: true
+      - notExists:
+          path: mountOptions
+      - notExists:
+          path: allowedTopologies
+
+  - it: takes the class name and reclaim policy from values (production)
+    set:
+      storageClass.name: lerian-default
+      storageClass.reclaimPolicy: Retain
+    asserts:
+      - equal:
+          path: metadata.name
+          value: lerian-default
+      - equal:
+          path: reclaimPolicy
+          value: Retain
+
+  - it: renders a GKE class from the provisioner alone, with no EBS parameter leaking in
+    values:
+      - ./values/gke.yaml
+    asserts:
+      - equal:
+          path: provisioner
+          value: pd.csi.storage.gke.io
+      - equal:
+          path: parameters
+          value:
+            type: pd-balanced
+
+  - it: renders an Azure disk class from the provisioner alone
+    values:
+      - ./values/azure.yaml
+    asserts:
+      - equal:
+          path: provisioner
+          value: disk.csi.azure.com
+      - equal:
+          path: parameters
+          value:
+            skuName: StandardSSD_LRS
+
+  - it: quotes every parameter, since the API takes strings only
+    set:
+      storageClass.parameters.iops: 3000
+      storageClass.parameters.throughput: 125
+    asserts:
+      - equal:
+          path: parameters.iops
+          value: "3000"
+      - equal:
+          path: parameters.throughput
+          value: "125"
+
+  - it: lets storageClass.parameters override a preset key and drop one with null
+    set:
+      storageClass.parameters.encrypted: null
+      storageClass.parameters.type: io2
+      storageClass.parameters.kmsKeyId: arn:aws:kms:us-east-1:111122223333:key/example
+    asserts:
+      - equal:
+          path: parameters
+          value:
+            type: io2
+            kmsKeyId: arn:aws:kms:us-east-1:111122223333:key/example
+
+  - it: uses storageClass.parameters alone for a provisioner with no preset
+    set:
+      storageClass.provisioner: csi.example.com
+      storageClass.parameters.tier: fast
+      guards.requireKnownProvisioner: false
+    asserts:
+      - equal:
+          path: parameters
+          value:
+            tier: fast
+
+  - it: renders a non-default class when storageClass.default is false
+    set:
+      storageClass.default: false
+    asserts:
+      - equal:
+          path: metadata.annotations["storageclass.kubernetes.io/is-default-class"]
+          value: "false"
+
+  - it: adds operator labels, annotations, mount options and topologies
+    set:
+      commonLabels:
+        team: platform
+      storageClass.labels:
+        tier: ssd
+      storageClass.annotations:
+        example.com/owner: lerian
+      storageClass.mountOptions:
+        - noatime
+      storageClass.allowedTopologies:
+        - matchLabelExpressions:
+            - key: topology.ebs.csi.aws.com/zone
+              values: [us-east-1a]
+    asserts:
+      - equal:
+          path: metadata.labels.team
+          value: platform
+      - equal:
+          path: metadata.labels.tier
+          value: ssd
+      - equal:
+          path: metadata.annotations["example.com/owner"]
+          value: lerian
+      - equal:
+          path: mountOptions
+          value: [noatime]
+      - equal:
+          path: allowedTopologies[0].matchLabelExpressions[0].key
+          value: topology.ebs.csi.aws.com/zone
+
+  - it: refuses an empty class name
+    set:
+      storageClass.name: ""
+    asserts:
+      - failedTemplate: {}
+
+  # ---- install-time guards (lookup against the cluster) ----
+
+  - it: installs on a fresh EKS cluster whose only class is the non-default gp2
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp2
+          provisioner: kubernetes.io/aws-ebs
+    asserts:
+      - isKind:
+          of: StorageClass
+      - equal:
+          path: metadata.name
+          value: gp3
+
+  - it: refuses a second default (gp2 still default on a cluster born before EKS 1.30)
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp2
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: kubernetes.io/aws-ebs
+    asserts:
+      - failedTemplate:
+          errorPattern: "StorageClass gp2 is already the cluster default"
+
+  - it: sees the beta default annotation too
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: legacy
+            annotations:
+              storageclass.beta.kubernetes.io/is-default-class: "true"
+          provisioner: ebs.csi.aws.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "StorageClass legacy is already the cluster default"
+
+  - it: accepts a second default when the operator opts in
+    set:
+      guards.refuseSecondDefault: false
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp2
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: kubernetes.io/aws-ebs
+    asserts:
+      - isKind:
+          of: StorageClass
+
+  - it: does not count its own class on upgrade
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: ebs.csi.aws.com
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp2
+          provisioner: kubernetes.io/aws-ebs
+    asserts:
+      - isKind:
+          of: StorageClass
+
+  - it: counts its own class as provisioner evidence on upgrade
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: ebs.csi.aws.com
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: efs-sc
+          provisioner: efs.csi.aws.com
+    asserts:
+      - isKind:
+          of: StorageClass
+
+  - it: refuses an EBS default on a cluster that runs another driver (GKE)
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: standard-rwo
+          provisioner: pd.csi.storage.gke.io
+    asserts:
+      - failedTemplate:
+          errorPattern: "no StorageClass in this cluster uses provisioner ebs.csi.aws.com"
+
+  - it: installs when the provisioner is set for the cluster that runs it
+    values:
+      - ./values/gke.yaml
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: standard
+          provisioner: kubernetes.io/gce-pd
+    asserts:
+      - equal:
+          path: provisioner
+          value: pd.csi.storage.gke.io
+
+  - it: skips the provisioner guard when the operator opts out
+    set:
+      guards.requireKnownProvisioner: false
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: standard-rwo
+          provisioner: pd.csi.storage.gke.io
+    asserts:
+      - isKind:
+          of: StorageClass
+
+  - it: installs on a cluster with no StorageClass at all (nothing to compare)
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects: []
+    asserts:
+      - isKind:
+          of: StorageClass

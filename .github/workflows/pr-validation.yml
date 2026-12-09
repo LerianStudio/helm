@@ -49,6 +49,7 @@ jobs:
         fetcher
         flowker
         lender
+        lerian-cluster-defaults
         lerian-common
         lerian-consul
         lerian-notification

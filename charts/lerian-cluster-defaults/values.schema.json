@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "commonLabels": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "storageClass": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$",
+          "description": "The StorageClass name, a DNS subdomain. Must not name a class that already exists in the cluster."
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "provisioner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The CSI driver that creates the volumes, e.g. ebs.csi.aws.com, pd.csi.storage.gke.io, disk.csi.azure.com."
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "description": "Parameters laid over provisionerParameters for this provisioner; a key here wins and null drops a preset key. Scalars only: the chart writes every value as a string, which is what the StorageClass API takes."
+        },
+        "reclaimPolicy": {
+          "type": "string",
+          "enum": [
+            "Delete",
+            "Retain"
+          ]
+        },
+        "volumeBindingMode": {
+          "type": "string",
+          "enum": [
+            "WaitForFirstConsumer",
+            "Immediate"
+          ]
+        },
+        "allowVolumeExpansion": {
+          "type": "boolean"
+        },
+        "mountOptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowedTopologies": {
+          "type": "array"
+        },
+        "labels": {
+          "type": "object"
+        },
+        "annotations": {
+          "type": "object"
+        }
+      }
+    },
+    "provisionerParameters": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      },
+      "description": "Default parameters per CSI driver, keyed by provisioner. Only the entry for storageClass.provisioner is used."
+    },
+    "guards": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "refuseSecondDefault": {
+          "type": "boolean"
+        },
+        "requireKnownProvisioner": {
+          "type": "boolean"
+        }
+      }
+    },
+    "global": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

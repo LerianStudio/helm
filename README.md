@@ -379,6 +379,19 @@ For implementation and configuration details, see the [README](https://charts.le
 | `1.1.0` | 2.1.0 |
 -----------------
 
+### Lerian Cluster Defaults
+
+Marks one default StorageClass for the volume provisioner the cluster runs (gp3 on the EBS CSI driver by default). The infra component the Lerian control plane offers when the agent's preflight finds no default StorageClass.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/lerian-cluster-defaults).
+
+#### Application Version Mapping
+
+| Chart Version | Kubernetes |
+| :---: | :---: |
+| `1.0.0` | >=1.26 |
+-----------------
+
 ## License
 
 Copyright 2024 Lerian Studio Ltd. Licensed under the Elastic License 2.0. See

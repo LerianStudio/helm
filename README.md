@@ -300,7 +300,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Br-Ccs Version |
 | :---: | :---: |
-| `1.1.1` | 1.2.0 |
+| `1.1.1` | 1.3.1 |
 -----------------
 
 ### Agent

@@ -1,8 +1,8 @@
 apiVersion: v2
 name: br-sta-helm
-description: A Helm chart for br-sta — the Lerian BACEN STA (Sistema de
-  Transferência de Arquivos) service, a manager (HTTP API) plus its background
-  worker (BACEN transfers, audit trail, scheduled jobs)
+description: A Helm chart for br-sta — the Lerian BACEN STA (Sistema de Transferência
+  de Arquivos) service, a manager (HTTP API) plus its background worker (BACEN transfers,
+  audit trail, scheduled jobs)
 type: application
 annotations:
   lerian.studio/chart-type: multi-component
@@ -17,7 +17,7 @@ version: 1.2.0
 # migrations Job and the dev-only mock STA server (the four images are released
 # together under one tag). Override via manager.image.tag / worker.image.tag /
 # migrations.image.tag / mockSta.image.tag when needed.
-appVersion: "1.5.0"
+appVersion: "1.6.0"
 keywords:
   - br-sta
   - sta

@@ -1,11 +1,10 @@
 apiVersion: v2
 name: lerian-cluster-defaults
 description: >-
-  Marks one default StorageClass for the volume provisioner the cluster runs,
-  so a PersistentVolumeClaim that names no class binds instead of staying
-  Pending. The infra component the Lerian control plane offers when the
-  agent's preflight fails default_storage_class; it renders one StorageClass
-  and nothing else.
+  Marks one default StorageClass for the volume provisioner the cluster runs, so
+  a PersistentVolumeClaim that names no class binds instead of staying Pending.
+  The infra component the Lerian control plane offers when the agent's preflight
+  fails default_storage_class; it renders one StorageClass and nothing else.
 type: application
 annotations:
   lerian.studio/chart-type: single-service

@@ -290,6 +290,19 @@ For implementation and configuration details, see the [README](https://charts.le
 | `1.2.0` | 1.5.0 | 1.5.0 | 1.5.0 |
 -----------------
 
+### BR CCS
+
+BACEN CCS (Cadastro de Clientes do Sistema Financeiro Nacional) regulatory integration service. The migrations image follows the app tag.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/br-ccs).
+
+#### Application Version Mapping
+
+| Chart Version | Br-Ccs Version |
+| :---: | :---: |
+| `1.1.1` | 1.2.0 |
+-----------------
+
 ### Agent
 
 Lerian BYOC agent: runs in your Kubernetes cluster, polls the Lerian control plane over an outbound-only connection and executes the Helm operations it is assigned.

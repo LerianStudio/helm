@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [9.1.5](https://github.com/LerianStudio/helm/releases/tag/midaz-v9.1.5)
+
+🧰 Maintenance:
+- Updated a Helm chart component to `3.8.12` for the legacy `3.8.x` app line, released from the `midaz-9.1.x` maintenance chart line. (#3451, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v9.1.4...midaz-v9.1.5)
+
+---
+
 ## [9.1.4](https://github.com/LerianStudio/helm/releases/tag/midaz-v9.1.4)
 
 🧰 Maintenance:

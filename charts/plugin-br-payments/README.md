@@ -65,7 +65,7 @@ The password comes from, in order:
 
 1. `valkey.auth.existingSecret`: a Secret you create, holding the password under `valkey.auth.existingSecretPasswordKey` (default `valkey-password`). The subchart and the app both read it. This is the recommended way in production.
 2. `valkey.auth.password`: the subchart writes it into `<release>-valkey`.
-3. Neither: the subchart generates a random password on the first install and keeps it on upgrade by reading it back from the cluster. A renderer without cluster access, such as Argo CD, generates a new one on every sync.
+3. Neither: the subchart generates a random password on the first install and keeps it on upgrade by reading it back from the cluster. A renderer without cluster access, such as Argo CD, generates a new one on every sync: the Valkey Secret changes and Valkey restarts with it, while the app pods keep the old one and the limiter answers 503 until they restart. So every environment Argo CD renders, not only production, sets 1 or 2.
 
 In production (`global.env.name`, or `app.configmap.ENV_NAME`, set to `"production"`, the default when unset) the render fails unless 1 or 2 is set. `app.secrets.REDIS_PASSWORD` is refused with the bundled Valkey, since the app would not read it.
 
@@ -123,16 +123,22 @@ When `app.configmap.MULTI_TENANT_ENABLED=true`, the `PROVIDER_CLIENT_*` and `PLU
 This release adds a bundled Valkey (`valkey.enabled=true` by default) for the rate
 limiter, and in production the render **fails** while no Valkey password is defined. An
 existing production overlay therefore stops rendering on `helm upgrade`, whatever app
-image it pins. Before upgrading, in your overlay, do one of these:
+image it pins. The default also adds a Valkey Deployment, Service, Secret, NetworkPolicy
+and PodDisruptionBudget to every existing release, in every environment, even where the
+pinned app image does not use Valkey yet: decide per environment before the version bump.
+Before upgrading, in your overlay, do one of these:
 
 1. **Provide the password:** create a Secret holding it under `valkey-password` (or the key
    you set in `valkey.auth.existingSecretPasswordKey`) and set `valkey.auth.existingSecret`
    to its name. Deliver it the way you already deliver the PostgreSQL password; do not put
    it in plain text in the overlay.
 2. **Defer Valkey:** while the app image you pin does not use Valkey yet, set
-   `valkey.enabled=false` and leave `REDIS_HOST` unset. Provide the password as in step 1
-   before moving to an image that counts its limits in Valkey: in production that image
-   refuses to boot without `REDIS_HOST`.
+   `valkey.enabled=false` and leave `REDIS_HOST` and every Valkey password unset.
+   Before moving to an image that counts its limits in Valkey, leave the deferral: set
+   `valkey.enabled=true` again and provide the password as in step 1 (or point
+   `REDIS_HOST` at an external Valkey, see [Valkey](#valkey)). In production that image
+   refuses to boot without `REDIS_HOST`, so the render fails while a Valkey password is set
+   with Valkey disabled and no `REDIS_HOST`.
 
 For an external Valkey, see [Valkey](#valkey).
 

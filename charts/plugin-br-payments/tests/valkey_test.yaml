@@ -119,6 +119,30 @@ tests:
             name: REDIS_PASSWORD
           any: true
         template: templates/deployment.yaml
+  - it: fails in production when Valkey is disabled, a password is set and no host resolves
+    template: templates/deployment.yaml
+    set:
+      valkey.enabled: false
+      valkey.auth.existingSecret: payments-valkey-auth
+    asserts:
+      - failedTemplate:
+          errorPattern: a Valkey password is set but no REDIS_HOST resolves
+  - it: fails in production when Valkey is disabled with app.secrets.REDIS_PASSWORD and no host
+    template: templates/deployment.yaml
+    set:
+      valkey.enabled: false
+      app.secrets.REDIS_PASSWORD: s3cret
+    asserts:
+      - failedTemplate:
+          errorPattern: a Valkey password is set but no REDIS_HOST resolves
+  - it: renders outside production when Valkey is disabled with a password and no host
+    template: templates/deployment.yaml
+    set:
+      global.env.name: development
+      valkey.enabled: false
+      valkey.auth.existingSecret: payments-valkey-auth
+    asserts:
+      - notFailedTemplate: {}
   - it: fails in production with an external Valkey and no password
     template: templates/deployment.yaml
     set:

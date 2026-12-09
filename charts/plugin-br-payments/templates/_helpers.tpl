@@ -371,6 +371,9 @@ plugin-br-payments README.
 {{- if and $vkBundled .Values.app.secrets.REDIS_PASSWORD }}
 {{- fail "\n\nERROR: app.secrets.REDIS_PASSWORD is not read with the bundled Valkey: the app reads the password from the Valkey Secret.\n   Set valkey.auth.existingSecret (preferred) or valkey.auth.password instead.\n" }}
 {{- end }}
+{{- if and $production (not $vkBundled) (not (include "plugin-br-payments.redisHost" .)) (or $vkAuth.existingSecret $vkAuth.password .Values.app.secrets.REDIS_PASSWORD) }}
+{{- fail "\n\nERROR: a Valkey password is set but no REDIS_HOST resolves (valkey.enabled=false, production).\n   A password marks the move to an app image that counts its limits in Valkey, and in production\n   that image refuses to boot without REDIS_HOST. Set valkey.enabled=true for the bundled Valkey,\n   or set app.configmap.REDIS_HOST (or datastores.redis.host) for an external one.\n   While you defer Valkey, leave valkey.auth.existingSecret, valkey.auth.password\n   and app.secrets.REDIS_PASSWORD unset.\n" }}
+{{- end }}
 {{- if and $production (not $vkAuth.existingSecret) }}
 {{- if and $vkBundled (not $vkAuth.password) }}
 {{- fail "\n\nERROR: the Valkey password is REQUIRED in production (ENV_NAME / global.env.name \"production\", the default).\n   Set valkey.auth.existingSecret to a Secret holding it under valkey.auth.existingSecretPasswordKey\n   (default valkey-password), or valkey.auth.password. Left empty, the subchart would generate one\n   that a renderer without cluster access (Argo CD) regenerates on every sync.\n" }}

@@ -70,10 +70,13 @@ which is all lookup needs.
 {{- $others := list -}}
 {{- $otherDefaults := list -}}
 {{- $provisioners := list -}}
+{{- /* The release's own class counts as evidence that its driver runs (an
+upgrade where it is the only class on that driver must pass), but never as
+another default. */ -}}
 {{- range $items -}}
+{{-   $provisioners = append $provisioners .provisioner -}}
 {{-   if ne .metadata.name $name -}}
 {{-     $others = append $others .metadata.name -}}
-{{-     $provisioners = append $provisioners .provisioner -}}
 {{-     if include "lerian-cluster-defaults.isDefault" . -}}
 {{-       $otherDefaults = append $otherDefaults .metadata.name -}}
 {{-     end -}}

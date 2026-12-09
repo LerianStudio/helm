@@ -280,6 +280,32 @@ tests:
       - isKind:
           of: StorageClass
 
+  - it: counts its own class as provisioner evidence on upgrade
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: ebs.csi.aws.com
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: efs-sc
+          provisioner: efs.csi.aws.com
+    asserts:
+      - isKind:
+          of: StorageClass
+
   - it: refuses an EBS default on a cluster that runs another driver (GKE)
     kubernetesProvider:
       scheme:

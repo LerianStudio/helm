@@ -23,7 +23,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.8.0` | 4.6.0 | 3.8.4 |
+| `11.9.0` | 4.6.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart

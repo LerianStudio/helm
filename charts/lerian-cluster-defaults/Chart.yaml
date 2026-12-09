@@ -1,0 +1,33 @@
+apiVersion: v2
+name: lerian-cluster-defaults
+description: >-
+  Marks one default StorageClass for the volume provisioner the cluster runs,
+  so a PersistentVolumeClaim that names no class binds instead of staying
+  Pending. The infra component the Lerian control plane offers when the
+  agent's preflight fails default_storage_class; it renders one StorageClass
+  and nothing else.
+type: application
+annotations:
+  lerian.studio/chart-type: single-service
+
+# Seed version only. semantic-release owns the published OCI package version;
+# never hand-bump this field.
+version: 1.0.0
+
+# The floor is where Kubernetes resolves two default classes deterministically
+# (the newest wins, 1.26+) instead of refusing every classless claim. The BYOC
+# agent that installs this chart through the repair flow requires 1.33 anyway.
+kubeVersion: ">=1.26.0-0"
+
+icon: https://avatars.githubusercontent.com/u/148895005?s=200&v=4
+home: https://github.com/LerianStudio/helm/tree/main/charts/lerian-cluster-defaults
+sources:
+  - https://github.com/LerianStudio/helm/tree/main/charts/lerian-cluster-defaults
+maintainers:
+  - name: "Lerian Studio"
+    email: "support@lerian.studio"
+keywords:
+  - lerian
+  - byoc
+  - storageclass
+  - preflight

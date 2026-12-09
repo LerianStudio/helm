@@ -1,0 +1,7 @@
+{{ .Chart.Name }} {{ .Chart.Version }} {{ ternary "upgraded" "installed" .Release.IsUpgrade }}.
+
+StorageClass {{ .Values.storageClass.name }} (provisioner {{ .Values.storageClass.provisioner }}, reclaimPolicy {{ .Values.storageClass.reclaimPolicy }}){{ if .Values.storageClass.default }} is the cluster default: a PersistentVolumeClaim that names no class now binds to it.{{ else }} is NOT marked default; this release repairs nothing.{{ end }}
+
+Check it:
+
+  kubectl get storageclass

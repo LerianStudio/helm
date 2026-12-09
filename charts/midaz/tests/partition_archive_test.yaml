@@ -418,14 +418,12 @@ tests:
               secretKeyRef:
                 name: maint
                 key: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
-  - it: never runs as the owner login
+  - it: runs as the application login without the maintenance login
     template: templates/ledger/partition-archive-cronjob.yaml
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.archive.enabled: true
       ledger.partition.archive.tmp.size: 20Gi
-      ledger.partition.ownerCredentials.user: ledger_owner
-      ledger.partition.ownerCredentials.existingSecret: ledger-owner
     asserts:
       - contains:
           path: spec.jobTemplate.spec.template.spec.containers[0].env
@@ -440,22 +438,16 @@ tests:
               secretKeyRef:
                 name: midaz-postgresql
                 key: password
-      - notContains:
-          path: spec.jobTemplate.spec.template.spec.containers[0].env
-          content:
-            name: DB_TRANSACTION_PASSWORD
-            valueFrom:
-              secretKeyRef:
-                name: ledger-owner
-                key: password
-  - it: takes the maintenance login beside an owner login
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+  - it: takes the maintenance login when it is set
     template: templates/ledger/partition-archive-cronjob.yaml
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.archive.enabled: true
       ledger.partition.archive.tmp.size: 20Gi
-      ledger.partition.ownerCredentials.user: ledger_owner
-      ledger.partition.ownerCredentials.existingSecret: ledger-owner
       ledger.partition.maintenance.existingSecret: maint
     asserts:
       - contains:
@@ -819,13 +811,11 @@ tests:
       - equal:
           path: spec.jobTemplate.spec.ttlSecondsAfterFinished
           value: 86400
-  - it: never runs the floor Jobs as the owner login
+  - it: runs the floor Jobs as the application login without the maintenance login
     template: templates/ledger/partition-archive-floor-cronjob.yaml
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.archiveFloor.enabled: true
-      ledger.partition.ownerCredentials.user: ledger_owner
-      ledger.partition.ownerCredentials.existingSecret: ledger-owner
     asserts:
       - contains:
           path: spec.jobTemplate.spec.template.spec.containers[0].env
@@ -840,21 +830,15 @@ tests:
               secretKeyRef:
                 name: midaz-postgresql
                 key: password
-      - notContains:
-          path: spec.jobTemplate.spec.template.spec.containers[0].env
-          content:
-            name: DB_TRANSACTION_PASSWORD
-            valueFrom:
-              secretKeyRef:
-                name: ledger-owner
-                key: password
-  - it: gives the floor Jobs the maintenance login beside an owner login
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+  - it: gives the floor Jobs the maintenance login when it is set
     template: templates/ledger/partition-archive-floor-cronjob.yaml
     set:
       ledger.image.tag: 4.8.0
       ledger.partition.archiveFloor.enabled: true
-      ledger.partition.ownerCredentials.user: ledger_owner
-      ledger.partition.ownerCredentials.existingSecret: ledger-owner
       ledger.partition.maintenance.existingSecret: maint
     asserts:
       - contains:

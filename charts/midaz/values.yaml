@@ -403,8 +403,8 @@ ledger:
       ttlSecondsAfterFinished: 2592000
     archive:
       # -- Render `<fullname>-partition-archive`, an hourly CronJob that runs `partition archive`
-      # (ledger tags >= 4.5.0-beta.51). It never runs as ownerCredentials: it takes the maintenance
-      # login when set, else the application login. The bucket, ARCHIVE_STORE_*, is deliberately
+      # (ledger tags >= 4.5.0-beta.51). It takes the maintenance login when set, else the
+      # application login. The bucket, ARCHIVE_STORE_*, is deliberately
       # not a key here: set it in `ledger.extraEnvVars`, which the API reads too. The archive pod sets
       # fsGroup from the container group, unless ledger.podSecurityContext does, so the TMPDIR volume is writable
       enabled: false
@@ -456,21 +456,9 @@ ledger:
       activeDeadlineSeconds:
       # -- How long a finished archive-floor Job and its log are kept (30 days)
       ttlSecondsAfterFinished: 2592000
-    # -- Role that owns transaction, operation and transaction_intention, for every ledger partition run:
-    # the reconcile hook and the ensure, build, convert and convert-intention Jobs (single-tenant only); empty
-    # keeps the maintenance login when set, else the transaction database credentials. Create existingSecret before the
-    # install or upgrade that sets it: the reconcile hook reads it
-    ownerCredentials:
-      # -- Owner role name; set together with existingSecret
-      user: ""
-      # -- Existing Secret holding the owner role's password
-      existingSecret: ""
-      # -- Key of the password in existingSecret
-      passwordKey: password
     maintenance:
       # -- Existing Secret with the history maintenance credential, mounted in the partition
-      # jobs only (never in the application pods), and not in the Jobs that run as ownerCredentials.
-      # Empty renders nothing: the jobs keep the application login.
+      # jobs only (never in the application pods). Empty renders nothing: the jobs keep the application login.
       existingSecret: ""
       # -- Key of the Tenant Manager API key of the `<APPLICATION_NAME>-maintenance` service
       # (multi-tenant mode: MULTI_TENANT_ENABLED=true)

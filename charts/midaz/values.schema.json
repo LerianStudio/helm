@@ -506,7 +506,7 @@
                 "enabled": {
                   "type": "boolean",
                   "default": false,
-                  "description": "Render <fullname>-partition-archive, an hourly CronJob that runs `partition archive` (ledger tags >= 4.5.0-beta.51); never as ownerCredentials. ARCHIVE_STORE_* is set through ledger.extraEnvVars, not here"
+                  "description": "Render <fullname>-partition-archive, an hourly CronJob that runs `partition archive` (ledger tags >= 4.5.0-beta.51), as the maintenance login when set, else the application login. ARCHIVE_STORE_* is set through ledger.extraEnvVars, not here"
                 },
                 "schedule": {
                   "type": "string",
@@ -642,28 +642,6 @@
                   "minimum": 0,
                   "default": 2592000,
                   "description": "How long a finished archive-floor Job is kept"
-                }
-              },
-              "additionalProperties": true
-            },
-            "ownerCredentials": {
-              "type": "object",
-              "description": "Role that owns transaction and operation, for every ledger partition run: the reconcile hook and the ensure, build and convert Jobs (single-tenant only); empty keeps the transaction database credentials. Create existingSecret before the install or upgrade that sets it: the reconcile hook reads it",
-              "properties": {
-                "user": {
-                  "type": "string",
-                  "default": "",
-                  "description": "Owner role name; set together with existingSecret"
-                },
-                "existingSecret": {
-                  "type": "string",
-                  "default": "",
-                  "description": "Existing Secret holding the owner role's password"
-                },
-                "passwordKey": {
-                  "type": "string",
-                  "default": "password",
-                  "description": "Key of the password in existingSecret"
                 }
               },
               "additionalProperties": true

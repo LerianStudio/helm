@@ -220,26 +220,6 @@ tests:
         documentSelector:
           path: metadata.name
           value: midaz-ledger-partition-convert-intention-check
-  - it: runs every convert-intention step as the owner role when set
-    set:
-      ledger.image.tag: 4.8.0
-      ledger.partition.convertIntention.enabled: true
-      ledger.partition.ownerCredentials.user: ledger_owner
-      ledger.partition.ownerCredentials.existingSecret: ledger-owner
-    asserts:
-      - contains:
-          path: spec.jobTemplate.spec.template.spec.containers[0].env
-          content:
-            name: DB_TRANSACTION_USER
-            value: ledger_owner
-      - contains:
-          path: spec.jobTemplate.spec.template.spec.containers[0].env
-          content:
-            name: DB_TRANSACTION_PASSWORD
-            valueFrom:
-              secretKeyRef:
-                name: ledger-owner
-                key: password
   - it: keeps every convert-intention CronJob name within 52 characters under a 56-character nameOverride
     set:
       nameOverride: acme-banking-core-platform-production-eu1-sao-paulo-blue

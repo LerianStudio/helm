@@ -158,7 +158,7 @@ spec:
           labels:
             {{- include $podLabelsFn $labels | nindent 12 }}
         spec:
-          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "ensure" "--reconcile-indexes") "owner" true "maxBuildBytes" (dig "maxBuildBytes" 12884901888 $partition) "buildWindowSeconds" (dig "buildWindowSeconds" 600 $partition) "boundsPath" (printf "%s.partition" .product)) | nindent 10 }}
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "ensure" "--reconcile-indexes") "maxBuildBytes" (dig "maxBuildBytes" 12884901888 $partition) "buildWindowSeconds" (dig "buildWindowSeconds" 600 $partition) "boundsPath" (printf "%s.partition" .product)) | nindent 10 }}
 {{- end -}}
 
 {{/* Suspended: an operator starts it with kubectl create job --from=cronjob/<name>. */}}
@@ -202,7 +202,7 @@ spec:
           labels:
             {{- include $podLabelsFn $labels | nindent 12 }}
         spec:
-          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes") "owner" true "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.build" .product)) | nindent 10 }}
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes") "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.build" .product)) | nindent 10 }}
 {{- end -}}
 
 {{/* Suspended, one CronJob per step of a convert verb (`convert`, or `convert-intention` with its values under
@@ -268,10 +268,10 @@ spec:
           labels:
             {{- include "midaz.podLabels" $labels | nindent 12 }}
         spec:
-          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" $args "owner" true "extraEnv" (list (dict "name" "PARTITION_CONVERT_ENABLED" "value" "true")) "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.%s" .product $key)) | nindent 10 }}
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" $args "extraEnv" (list (dict "name" "PARTITION_CONVERT_ENABLED" "value" "true")) "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.%s" .product $key)) | nindent 10 }}
 {{- end -}}
 
-{{/* Hourly, never as the owner login. The bucket (ARCHIVE_STORE_*) arrives through the ledger ConfigMap;
+{{/* Hourly. The bucket (ARCHIVE_STORE_*) arrives through the ledger ConfigMap;
      credentials from the ledger service account, or from storeCredentials. TMPDIR spills to a volume of its own. */}}
 {{- define "midaz.partitionArchiveCronJob" -}}
 {{- $ctx := .context -}}
@@ -339,7 +339,7 @@ spec:
 {{- end -}}
 
 {{/* Suspended, one CronJob per `archive-floor` step (plan, status): an operator starts a step with
-     kubectl create job --from=cronjob/<name>. Both only touch PostgreSQL, never as the owner login. */}}
+     kubectl create job --from=cronjob/<name>. Both only touch PostgreSQL. */}}
 {{- define "midaz.partitionArchiveFloorCronJob" -}}
 {{- $ctx := .context -}}
 {{- $step := .step -}}
@@ -465,7 +465,7 @@ spec:
       labels:
         {{- include $podLabelsFn $labels | nindent 8 }}
     spec:
-      {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes" "--tolerate-unavailable") "owner" true "licenseHook" $hookSecret "maxBuildBytes" (dig "maxBuildBytes" 2147483648 $reconcile) "buildWindowSeconds" (dig "buildWindowSeconds" 60 $reconcile) "boundsPath" (printf "%s.partition.reconcile" .product)) | nindent 6 }}
+      {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes" "--tolerate-unavailable") "licenseHook" $hookSecret "maxBuildBytes" (dig "maxBuildBytes" 2147483648 $reconcile) "buildWindowSeconds" (dig "buildWindowSeconds" 60 $reconcile) "boundsPath" (printf "%s.partition.reconcile" .product)) | nindent 6 }}
 {{- end -}}
 
 {{/* Every partition workload uses the product's connections and migration credentials. */}}
@@ -479,10 +479,6 @@ spec:
 {{- $p := index $ctx.Values .product -}}
 {{- $partition := $p.partition | default dict -}}
 {{- $secretName := ternary $p.existingSecretName (include (printf "midaz-%s.fullname" .product) $ctx) $p.useExistingSecret -}}
-{{- $owner := dict -}}
-{{- if and .owner (eq .product "ledger") -}}
-{{- $owner = include "midaz-ledger.partitionOwner" $ctx | fromYaml -}}
-{{- end -}}
 restartPolicy: Never
 {{- if .serviceAccount }}
 serviceAccountName: {{ include (printf "midaz-%s.serviceAccountName" .product) $ctx }}
@@ -525,23 +521,13 @@ containers:
       {{- . | nindent 6 }}
       {{- end }}
       {{- if eq .product "ledger" }}
-      {{- $inline := include "midaz-ledger.partitionInlineEnv" $ctx | fromYaml }}
-      {{- with $owner.user }}{{ $_ := set $inline "DB_TRANSACTION_USER" . }}{{ end }}
-      {{- range $name, $value := $inline }}
+      {{- range $name, $value := include "midaz-ledger.partitionInlineEnv" $ctx | fromYaml }}
       - name: {{ $name }}
         value: {{ $value | toString | quote }}
       {{- end }}
       {{- end }}
-      {{- if $owner.user }}
-      - name: DB_TRANSACTION_PASSWORD
-        valueFrom:
-          secretKeyRef:
-            name: {{ $owner.existingSecret }}
-            key: {{ $owner.passwordKey }}
-      {{- else }}
       {{- with include (printf "midaz-%s.partitionSecretEnv" .product) (dict "context" $ctx "secretName" $secretName) }}
       {{- . | nindent 6 }}
-      {{- end }}
       {{- end }}
       {{- range .extraEnv }}
       - name: {{ .name }}
@@ -550,10 +536,8 @@ containers:
       {{- with .envEntries }}
       {{- toYaml . | nindent 6 }}
       {{- end }}
-      {{- if not $owner.user }}
       {{- with include "midaz.partitionMaintenanceEnv" (dict "context" $ctx "product" .product) }}
       {{- . | nindent 6 }}
-      {{- end }}
       {{- end }}
       - name: PARTITION_INDEX_BUILD_MAX_BYTES
         value: {{ $maxBuildBytes }}
@@ -654,22 +638,6 @@ MULTI_TENANT_ENABLED: {{ $cm.MULTI_TENANT_ENABLED | default "false" | quote }}
 {{- include "midaz.infraSecretRef" (dict "context" $ctx "subchart" "valkey" "key" "valkey-password" "envName" "REDIS_PASSWORD") }}
 {{- end }}
 {{- end }}
-{{- end -}}
-
-{{/* Owner role of transaction and operation for every ledger partition run; empty keeps the transaction credentials. */}}
-{{- define "midaz-ledger.partitionOwner" -}}
-{{- $o := dig "partition" "ownerCredentials" dict .Values.ledger -}}
-{{- if or $o.user $o.existingSecret -}}
-{{- if eq (include "midaz.isTrue" (.Values.ledger.configmap.MULTI_TENANT_ENABLED | default "false")) "true" -}}
-{{- fail "midaz: ledger.partition.ownerCredentials cannot be set in multi-tenant mode (MULTI_TENANT_ENABLED=true): the runner takes each tenant's credentials from the tenant manager" -}}
-{{- end -}}
-{{- if not (and $o.user $o.existingSecret) -}}
-{{- fail "midaz: ledger.partition.ownerCredentials needs both user and existingSecret" -}}
-{{- end }}
-user: {{ $o.user | toString | quote }}
-existingSecret: {{ $o.existingSecret | toString | quote }}
-passwordKey: {{ $o.passwordKey | default "password" | toString | quote }}
-{{- end -}}
 {{- end -}}
 
 {{/* Password env: single-tenant runners read the bundled PostgreSQL Secret here (an external password arrives through envFrom); multi-tenant ones add nothing (the Tracer Secret carries the tenant settings). */}}

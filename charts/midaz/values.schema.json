@@ -390,6 +390,262 @@
               },
               "additionalProperties": true
             },
+            "convert": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Render five suspended CronJobs, <fullname>-partition-convert-<step> for check, prepare, swap, status and abort (ledger tags >= 4.7.0-beta.77 except 4.7.0-rc.1, which has no convert command). PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES is set through ledger.extraEnvVars, not here"
+                },
+                "tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Tenant whose database each step runs on (every step); required in multi-tenant mode"
+                },
+                "cut": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Cut of the range, a UTC midnight in RFC 3339, for prepare only; empty takes the runner's default"
+                },
+                "freeBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": null,
+                  "description": "Free disk of the database volume, in bytes, for prepare; empty leaves --free-bytes out"
+                },
+                "allowUnidentifiedSessions": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-unidentified-sessions to prepare and swap"
+                },
+                "allowEnsureNotSeen": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-ensure-not-seen to prepare"
+                },
+                "allowOldPending": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Pass --allow-old-pending to swap"
+                },
+                "swapLockWait": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Lock wait of one swap attempt, a Go duration, for swap only; empty takes the runner's default"
+                },
+                "swapExecution": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Execution limit of one swap attempt, a Go duration, for swap only; empty takes the runner's default"
+                },
+                "activeDeadlineSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Hard timeout for one step, in seconds; empty sets no deadline"
+                },
+                "ttlSecondsAfterFinished": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 2592000,
+                  "description": "How long a finished convert Job is kept"
+                }
+              },
+              "additionalProperties": true
+            },
+            "convertIntention": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Render four suspended CronJobs, <fullname>-partition-convert-intention-<step> for check, run, status and abort, that move a populated transaction_intention to the partitioned layout (ledger tags >= 4.7.0-beta.97 except 4.7.0-rc.1 to 4.7.0-rc.3, which have no convert-intention command)"
+                },
+                "tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Tenant whose database each step runs on (every step); required in multi-tenant mode"
+                },
+                "freeBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": null,
+                  "description": "Free disk of the database volume, in bytes, for check and run; empty leaves --free-bytes out"
+                },
+                "activeDeadlineSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Hard timeout for one step, in seconds; empty sets no deadline"
+                },
+                "ttlSecondsAfterFinished": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 2592000,
+                  "description": "How long a finished convert-intention Job is kept"
+                }
+              },
+              "additionalProperties": true
+            },
+            "archive": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Render <fullname>-partition-archive, an hourly CronJob that runs `partition archive` (ledger tags >= 4.5.0-beta.51), as the maintenance login when set, else the application login. ARCHIVE_STORE_* is set through ledger.extraEnvVars, not here"
+                },
+                "schedule": {
+                  "type": "string",
+                  "default": "17 * * * *",
+                  "description": "Cron schedule of the archive run"
+                },
+                "before": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Keep every unit ending after this instant, RFC 3339 (--before); empty leaves the flag out"
+                },
+                "tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Tenant to archive (--tenant), multi-tenant only; empty archives every tenant"
+                },
+                "activeDeadlineSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 21600,
+                  "description": "Hard timeout for one run, in seconds"
+                },
+                "goMemLimit": {
+                  "type": "string",
+                  "default": "1260MiB",
+                  "description": "GOMEMLIMIT of the runner"
+                },
+                "resources": {
+                  "type": "object",
+                  "description": "Resources of the archive runner; replaces ledger.partition.resources for this Job",
+                  "additionalProperties": true
+                },
+                "tmp": {
+                  "type": "object",
+                  "properties": {
+                    "size": {
+                      "type": "string",
+                      "default": "",
+                      "description": "Size of the TMPDIR volume (a generic ephemeral volume); required when enabled"
+                    },
+                    "storageClassName": {
+                      "type": "string",
+                      "default": "",
+                      "description": "Storage class of the TMPDIR volume; empty takes the cluster default"
+                    }
+                  },
+                  "additionalProperties": true
+                },
+                "storeCredentials": {
+                  "type": "object",
+                  "properties": {
+                    "existingSecret": {
+                      "type": "string",
+                      "default": "",
+                      "description": "Existing Secret with static bucket keys, mounted in this Job only"
+                    },
+                    "accessKeyIdKey": {
+                      "type": "string",
+                      "default": "AWS_ACCESS_KEY_ID",
+                      "description": "Key of the access key id, mounted as AWS_ACCESS_KEY_ID"
+                    },
+                    "secretAccessKeyKey": {
+                      "type": "string",
+                      "default": "AWS_SECRET_ACCESS_KEY",
+                      "description": "Key of the secret access key, mounted as AWS_SECRET_ACCESS_KEY"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              },
+              "additionalProperties": true
+            },
+            "archiveFloor": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Render two suspended CronJobs, <fullname>-partition-archive-floor-<step> for plan and status (ledger tags >= 4.7.0-beta.140 except 4.7.0-rc.1 to 4.7.0-rc.3, which have no archive-floor command), and set ARCHIVE_FLOOR_SLICES_ENABLED=true in the chart's archive CronJob"
+                },
+                "tenant": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Tenant whose database each step runs on (both steps); required in multi-tenant mode"
+                },
+                "freeBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Free disk of the database volume, in bytes, for plan; empty leaves --free-bytes out"
+                },
+                "maxRows": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 96000000,
+                  "default": null,
+                  "description": "Estimated rows of one slice, for plan (--max-rows); empty takes the runner's default"
+                },
+                "slicesPerPass": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": null,
+                  "description": "ARCHIVE_FLOOR_SLICES_PER_PASS of the archive CronJob, 0 for no cap; empty takes the runner's default"
+                },
+                "reverifyDownload": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Set ARCHIVE_FLOOR_REVERIFY_DOWNLOAD=true in the archive CronJob"
+                },
+                "activeDeadlineSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Hard timeout for one step, in seconds; empty sets no deadline"
+                },
+                "ttlSecondsAfterFinished": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "default": 2592000,
+                  "description": "How long a finished archive-floor Job is kept"
+                }
+              },
+              "additionalProperties": true
+            },
             "resources": {
               "type": "object",
               "properties": {

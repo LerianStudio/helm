@@ -16,6 +16,41 @@ true
 {{- end -}}
 {{- end -}}
 
+{{/* The convert verb ships from 4.7.0-beta.77, the first ledger tag with every `/partition convert` step;
+     4.7.0-rc.1 sorts after it but was cut before the verb and has none. */}}
+{{- define "midaz.partitionConvertSupported" -}}
+{{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
+{{- if semverCompare ">=4.7.0-beta.77, != 4.7.0-rc.1" $tag -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The convert-intention verb ships from 4.7.0-beta.97; 4.7.0-rc.1 to rc.3 sort after it but were cut before it.
+     A later 4.7.0 release candidate or the 4.7.0 release carries it only when cut after that beta. */}}
+{{- define "midaz.partitionConvertIntentionSupported" -}}
+{{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
+{{- if semverCompare ">=4.7.0-beta.97, != 4.7.0-rc.1, != 4.7.0-rc.2, != 4.7.0-rc.3" $tag -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The archive-floor verb ships from 4.7.0-beta.140; 4.7.0-rc.1 to rc.3 sort after it but were cut before it.
+     A later 4.7.0 release candidate or the 4.7.0 release carries it only when cut after that beta. */}}
+{{- define "midaz.partitionArchiveFloorSupported" -}}
+{{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
+{{- if semverCompare ">=4.7.0-beta.140, != 4.7.0-rc.1, != 4.7.0-rc.2, != 4.7.0-rc.3" $tag -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The archive writes format 3 from 4.5.0-beta.51; earlier tags wrote formats 1 and 2, which later releases never read. */}}
+{{- define "midaz.partitionArchiveSupported" -}}
+{{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
+{{- if semverCompare ">=4.5.0-beta.51" $tag -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Argo CD gates a sync on a resource's health only while a later wave, or a hook in the same wave, is
      still pending: both products' CronJobs go after every hook and Deployment so a Degraded one cannot stop them. */}}
 {{- define "midaz.partitionLastWave" -}}
@@ -47,6 +82,10 @@ true
 
 {{- define "midaz.partitionBuildCronJobName" -}}
 {{- include "midaz.partitionCronJobNameWithSuffix" (dict "context" .context "product" .product "suffix" "partition-build") -}}
+{{- end -}}
+
+{{- define "midaz.partitionConvertCronJobName" -}}
+{{- include "midaz.partitionCronJobNameWithSuffix" (dict "context" .context "product" .product "suffix" (printf "partition-%s-%s" (.verb | default "convert") .step)) -}}
 {{- end -}}
 
 {{/* One index build bound as a quoted integer. */}}
@@ -166,6 +205,214 @@ spec:
           {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" (list "reconcile-indexes") "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.build" .product)) | nindent 10 }}
 {{- end -}}
 
+{{/* Suspended, one CronJob per step of a convert verb (`convert`, or `convert-intention` with its values under
+     convertIntention): an operator starts a step with kubectl create job --from=cronjob/<name>.
+     The runner validates every flag it is given on every step (--cut against the clock), so each step gets only its own. */}}
+{{- define "midaz.partitionConvertCronJob" -}}
+{{- $ctx := .context -}}
+{{- $step := .step -}}
+{{- $verb := .verb | default "convert" -}}
+{{- $key := ternary "convertIntention" "convert" (eq $verb "convert-intention") -}}
+{{- $partition := (index $ctx.Values .product).partition | default dict -}}
+{{- $convert := dig $key dict $partition -}}
+{{- $component := printf "%s-partition-%s-%s" (index $ctx.Values .product).name $verb $step -}}
+{{- $labels := dict "context" $ctx "component" $component "name" $component "fit" true }}
+{{- $args := list $verb "--step" $step -}}
+{{- with $convert.tenant }}{{ $args = concat $args (list "--tenant" (toString .)) }}{{ end -}}
+{{- if eq $verb "convert-intention" -}}
+{{- if and (has $step (list "check" "run")) (not (kindIs "invalid" $convert.freeBytes)) }}{{ $args = concat $args (list "--free-bytes" (int64 $convert.freeBytes | toString)) }}{{ end -}}
+{{- else -}}
+{{- if eq $step "prepare" -}}
+{{- with $convert.cut }}{{ $args = concat $args (list "--cut" (toString .)) }}{{ end -}}
+{{- if not (kindIs "invalid" $convert.freeBytes) }}{{ $args = concat $args (list "--free-bytes" (int64 $convert.freeBytes | toString)) }}{{ end -}}
+{{- end -}}
+{{- if and (has $step (list "prepare" "swap")) (eq (toString $convert.allowUnidentifiedSessions) "true") }}{{ $args = append $args "--allow-unidentified-sessions" }}{{ end -}}
+{{- if and (eq $step "prepare") (eq (toString $convert.allowEnsureNotSeen) "true") }}{{ $args = append $args "--allow-ensure-not-seen" }}{{ end -}}
+{{- if eq $step "swap" -}}
+{{- if eq (toString $convert.allowOldPending) "true" }}{{ $args = append $args "--allow-old-pending" }}{{ end -}}
+{{- with $convert.swapLockWait }}{{ $args = concat $args (list "--swap-lock-wait" (toString .)) }}{{ end -}}
+{{- with $convert.swapExecution }}{{ $args = concat $args (list "--swap-execution" (toString .)) }}{{ end -}}
+{{- end -}}
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "midaz.partitionConvertCronJobName" (dict "context" $ctx "product" .product "verb" $verb "step" $step) }}
+  labels:
+    {{- include "midaz.labels" $labels | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ include "midaz.partitionLastWave" . | quote }}
+spec:
+  suspend: true
+  schedule: {{ $partition.schedule | default "0 6 * * *" | quote }}
+  {{- with $partition.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: Forbid
+  {{- /* Jobs from kubectl create job --from carry this CronJob as controller, so these limits
+         also prune them: keep them high and let ttlSecondsAfterFinished decide. */}}
+  successfulJobsHistoryLimit: 100
+  failedJobsHistoryLimit: 100
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "midaz.labels" $labels | nindent 8 }}
+    spec:
+      backoffLimit: 0
+      {{- with dig "activeDeadlineSeconds" nil $convert }}
+      activeDeadlineSeconds: {{ . | int64 }}
+      {{- end }}
+      ttlSecondsAfterFinished: {{ dig "ttlSecondsAfterFinished" 2592000 $convert | int64 }}
+      template:
+        metadata:
+          labels:
+            {{- include "midaz.podLabels" $labels | nindent 12 }}
+        spec:
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" .product "args" $args "extraEnv" (list (dict "name" "PARTITION_CONVERT_ENABLED" "value" "true")) "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" (printf "%s.partition.%s" .product $key)) | nindent 10 }}
+{{- end -}}
+
+{{/* Hourly. The bucket (ARCHIVE_STORE_*) arrives through the ledger ConfigMap;
+     credentials from the ledger service account, or from storeCredentials. TMPDIR spills to a volume of its own. */}}
+{{- define "midaz.partitionArchiveCronJob" -}}
+{{- $ctx := .context -}}
+{{- $p := $ctx.Values.ledger -}}
+{{- $archive := dig "partition" "archive" dict $p -}}
+{{- $tmp := dig "tmp" dict $archive -}}
+{{- $size := required "midaz: ledger.partition.archive.tmp.size is required when ledger.partition.archive.enabled is true: size the runner's TMPDIR volume (\"Runner sizing for operators\" in the Midaz archive report: 1.5 x the peak temp files of the largest unit)" ($tmp.size | default "" | toString) -}}
+{{- $component := printf "%s-partition-archive" $p.name -}}
+{{- $labels := dict "context" $ctx "component" $component "name" $component "fit" true }}
+{{- $args := list "archive" -}}
+{{- with $archive.before }}{{ $args = concat $args (list "--before" (toString .)) }}{{ end -}}
+{{- with $archive.tenant }}{{ $args = concat $args (list "--tenant" (toString .)) }}{{ end -}}
+{{- $env := list (dict "name" "TMPDIR" "value" "/scratch") (dict "name" "GOMEMLIMIT" "value" ($archive.goMemLimit | default "1260MiB" | toString)) -}}
+{{- $floor := dig "partition" "archiveFloor" dict $p -}}
+{{- if and (eq (toString $floor.enabled) "true") (include "midaz.partitionArchiveFloorSupported" $ctx) -}}
+{{- $env = append $env (dict "name" "ARCHIVE_FLOOR_SLICES_ENABLED" "value" "true") -}}
+{{- if not (kindIs "invalid" $floor.slicesPerPass) }}{{ $env = append $env (dict "name" "ARCHIVE_FLOOR_SLICES_PER_PASS" "value" (int64 $floor.slicesPerPass | toString)) }}{{ end -}}
+{{- if eq (toString $floor.reverifyDownload) "true" }}{{ $env = append $env (dict "name" "ARCHIVE_FLOOR_REVERIFY_DOWNLOAD" "value" "true") }}{{ end -}}
+{{- end -}}
+{{- $secretName := ternary $p.existingSecretName (include "midaz-ledger.fullname" $ctx) $p.useExistingSecret -}}
+{{- $entries := include "midaz-ledger.partitionArchiveMongoEnv" (dict "context" $ctx "secretName" $secretName) | fromYamlArray -}}
+{{- $store := dig "storeCredentials" dict $archive -}}
+{{- with $store.existingSecret }}
+{{- $entries = append $entries (dict "name" "AWS_ACCESS_KEY_ID" "valueFrom" (dict "secretKeyRef" (dict "name" (toString .) "key" ($store.accessKeyIdKey | default "AWS_ACCESS_KEY_ID")))) }}
+{{- $entries = append $entries (dict "name" "AWS_SECRET_ACCESS_KEY" "valueFrom" (dict "secretKeyRef" (dict "name" (toString .) "key" ($store.secretAccessKeyKey | default "AWS_SECRET_ACCESS_KEY")))) }}
+{{- end }}
+{{- $claim := dict "accessModes" (list "ReadWriteOnce") "resources" (dict "requests" (dict "storage" $size)) -}}
+{{- with $tmp.storageClassName }}{{ $_ := set $claim "storageClassName" (toString .) }}{{ end -}}
+{{- $volumes := list (dict "name" "scratch" "ephemeral" (dict "volumeClaimTemplate" (dict "spec" $claim))) -}}
+{{- $mounts := list (dict "name" "scratch" "mountPath" "/scratch") -}}
+{{- $resources := dig "resources" (dict "requests" (dict "memory" "1260Mi")) $archive -}}
+{{- /* A fresh TMPDIR claim is root-owned: fsGroup from the container's group (else its user) makes it writable. */ -}}
+{{- $podSecurity := deepCopy ($p.podSecurityContext | default dict) -}}
+{{- $container := $p.securityContext | default dict -}}
+{{- $group := ternary $container.runAsGroup $container.runAsUser (not (kindIs "invalid" $container.runAsGroup)) -}}
+{{- if and (not (hasKey $podSecurity "fsGroup")) (not (kindIs "invalid" $group)) }}{{ $_ := set $podSecurity "fsGroup" $group }}{{ end -}}
+{{- if and (hasKey $podSecurity "fsGroup") (not (hasKey $podSecurity "fsGroupChangePolicy")) }}{{ $_ := set $podSecurity "fsGroupChangePolicy" "OnRootMismatch" }}{{ end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "midaz.partitionCronJobNameWithSuffix" (dict "context" $ctx "product" "ledger" "suffix" "partition-archive") }}
+  labels:
+    {{- include "midaz.labels" $labels | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ include "midaz.partitionLastWave" . | quote }}
+spec:
+  schedule: {{ $archive.schedule | default "17 * * * *" | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "midaz.labels" $labels | nindent 8 }}
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ $archive.activeDeadlineSeconds | default 21600 | int64 }}
+      template:
+        metadata:
+          labels:
+            {{- include "midaz.podLabels" $labels | nindent 12 }}
+        spec:
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" "ledger" "args" $args "extraEnv" $env "envEntries" $entries "serviceAccount" true "volumes" $volumes "volumeMounts" $mounts "resources" $resources "podSecurityContext" $podSecurity "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" "ledger.partition.archive") | nindent 10 }}
+{{- end -}}
+
+{{/* Suspended, one CronJob per `archive-floor` step (plan, status): an operator starts a step with
+     kubectl create job --from=cronjob/<name>. Both only touch PostgreSQL. */}}
+{{- define "midaz.partitionArchiveFloorCronJob" -}}
+{{- $ctx := .context -}}
+{{- $step := .step -}}
+{{- $partition := $ctx.Values.ledger.partition | default dict -}}
+{{- $floor := dig "archiveFloor" dict $partition -}}
+{{- $component := printf "%s-partition-archive-floor-%s" $ctx.Values.ledger.name $step -}}
+{{- $labels := dict "context" $ctx "component" $component "name" $component "fit" true }}
+{{- $args := list "archive-floor" "--step" $step -}}
+{{- with $floor.tenant }}{{ $args = concat $args (list "--tenant" (toString .)) }}{{ end -}}
+{{- $env := list -}}
+{{- if eq $step "plan" -}}
+{{- if not (kindIs "invalid" $floor.freeBytes) }}{{ $args = concat $args (list "--free-bytes" (int64 $floor.freeBytes | toString)) }}{{ end -}}
+{{- if not (kindIs "invalid" $floor.maxRows) }}{{ $args = concat $args (list "--max-rows" (int64 $floor.maxRows | toString)) }}{{ end -}}
+{{- $env = list (dict "name" "ARCHIVE_FLOOR_SLICES_ENABLED" "value" "true") -}}
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "midaz.partitionConvertCronJobName" (dict "context" $ctx "product" "ledger" "verb" "archive-floor" "step" $step) }}
+  labels:
+    {{- include "midaz.labels" $labels | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ include "midaz.partitionLastWave" . | quote }}
+spec:
+  suspend: true
+  schedule: {{ $partition.schedule | default "0 6 * * *" | quote }}
+  {{- with $partition.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: Forbid
+  {{- /* Jobs from kubectl create job --from carry this CronJob as controller, so these limits
+         also prune them: keep them high and let ttlSecondsAfterFinished decide. */}}
+  successfulJobsHistoryLimit: 100
+  failedJobsHistoryLimit: 100
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "midaz.labels" $labels | nindent 8 }}
+    spec:
+      backoffLimit: 0
+      {{- with dig "activeDeadlineSeconds" nil $floor }}
+      activeDeadlineSeconds: {{ . | int64 }}
+      {{- end }}
+      ttlSecondsAfterFinished: {{ dig "ttlSecondsAfterFinished" 2592000 $floor | int64 }}
+      template:
+        metadata:
+          labels:
+            {{- include "midaz.podLabels" $labels | nindent 12 }}
+        spec:
+          {{- include "midaz.partitionPodSpec" (dict "context" $ctx "product" "ledger" "args" $args "extraEnv" $env "maxBuildBytes" 0 "buildWindowSeconds" 0 "boundsPath" "ledger.partition.archiveFloor") | nindent 10 }}
+{{- end -}}
+
+{{/* The Deployment's MongoDB passwords of the two databases the archive pass opens: transaction and Fees. */}}
+{{- define "midaz-ledger.partitionArchiveMongoEnv" -}}
+{{- $ctx := .context -}}
+{{- include "midaz.mongodbAuthRequired" $ctx -}}
+{{- $mongo := $ctx.Values.mongodb | default dict -}}
+{{- if or (and (ne (toString $mongo.enabled) "false") (not $mongo.external)) (include "midaz.operatorSecret" (dict "context" $ctx "subchart" "mongodb")) }}
+{{ include "midaz.infraSecretRef" (dict "context" $ctx "subchart" "mongodb" "key" "mongodb-root-password" "envName" "MONGO_TRANSACTION_PASSWORD") }}
+{{ include "midaz.infraSecretRef" (dict "context" $ctx "subchart" "mongodb" "key" "mongodb-root-password" "envName" "MONGO_FEES_PASSWORD") }}
+{{- else }}
+{{- range $name := list "MONGO_TRANSACTION_PASSWORD" "MONGO_FEES_PASSWORD" }}
+{{- if dig $name "" ($ctx.Values.ledger.secrets | default dict) }}
+- name: {{ $name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $.secretName }}
+      key: {{ $name }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
 {{/* Run after migrations; the daily pass retries unavailable databases or indexes. */}}
 {{- define "midaz.partitionReconcileJob" -}}
 {{- $ctx := .context -}}
@@ -233,13 +480,18 @@ spec:
 {{- $partition := $p.partition | default dict -}}
 {{- $secretName := ternary $p.existingSecretName (include (printf "midaz-%s.fullname" .product) $ctx) $p.useExistingSecret -}}
 restartPolicy: Never
+{{- if .serviceAccount }}
+serviceAccountName: {{ include (printf "midaz-%s.serviceAccountName" .product) $ctx }}
+automountServiceAccountToken: true
+{{- else }}
 automountServiceAccountToken: false
+{{- end }}
 {{- with $p.imagePullSecrets }}
 imagePullSecrets:
   {{- toYaml . | nindent 2 }}
 {{- end }}
 securityContext:
-  {{- toYaml $p.podSecurityContext | nindent 2 }}
+  {{- toYaml (ternary .podSecurityContext $p.podSecurityContext (hasKey . "podSecurityContext")) | nindent 2 }}
 containers:
   - name: partition
     image: "{{ $p.image.repository }}:{{ $p.image.tag | default $ctx.Chart.AppVersion }}"
@@ -277,6 +529,13 @@ containers:
       {{- with include (printf "midaz-%s.partitionSecretEnv" .product) (dict "context" $ctx "secretName" $secretName) }}
       {{- . | nindent 6 }}
       {{- end }}
+      {{- range .extraEnv }}
+      - name: {{ .name }}
+        value: {{ .value | quote }}
+      {{- end }}
+      {{- with .envEntries }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
       {{- with include "midaz.partitionMaintenanceEnv" (dict "context" $ctx "product" .product) }}
       {{- . | nindent 6 }}
       {{- end }}
@@ -286,15 +545,27 @@ containers:
         value: {{ $buildWindowSeconds }}
       - name: PARTITION_LOCK_CHECK_PODS
         value: {{ include "midaz.partitionLockPods" . | quote }}
-    {{- with include "midaz.licenseFileVolumeMount" $p }}
+    {{- $licenseMount := include "midaz.licenseFileVolumeMount" $p }}
+    {{- if or $licenseMount .volumeMounts }}
     volumeMounts:
+      {{- with $licenseMount }}
       {{- . | nindent 6 }}
+      {{- end }}
+      {{- with .volumeMounts }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
     {{- end }}
     resources:
-      {{- toYaml $partition.resources | nindent 6 }}
-{{- with include "midaz.licenseFileVolume" $p }}
+      {{- toYaml (ternary .resources $partition.resources (hasKey . "resources")) | nindent 6 }}
+{{- $licenseVolume := include "midaz.licenseFileVolume" $p }}
+{{- if or $licenseVolume .volumes }}
 volumes:
+  {{- with $licenseVolume }}
   {{- . | nindent 2 }}
+  {{- end }}
+  {{- with .volumes }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
 {{- end }}
 {{- with $p.nodeSelector }}
 nodeSelector:

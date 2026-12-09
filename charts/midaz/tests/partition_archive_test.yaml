@@ -1,0 +1,1075 @@
+suite: ledger partition archive
+templates:
+  - templates/ledger/partition-archive-cronjob.yaml
+  - templates/ledger/partition-cronjob.yaml
+  - templates/ledger/partition-archive-floor-cronjob.yaml
+  - templates/ledger/partition-convert-cronjob.yaml
+  - templates/ledger/partition-convert-intention-cronjob.yaml
+release:
+  name: midaz
+  namespace: midaz
+set:
+  ledger.configmap.ENV_NAME: development
+  ledger.secrets.RABBITMQ_DEFAULT_PASS: sample
+  ledger.secrets.RABBITMQ_CONSUMER_PASS: sample
+  ledger.secrets.LCRYPTO_HASH_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ledger.secrets.LCRYPTO_ENCRYPT_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  rabbitmq.authentication.erlangCookie.value: "0123456789abcdef0123456789abcdef"
+tests:
+  - it: renders no archive CronJob by default
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive CronJob with the runner off
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.enabled: false
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive CronJob below the first tag that writes format 3
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.5.0-beta.50
+      ledger.partition.archive.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive CronJob on a non-SemVer tag
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: develop
+      ledger.partition.enabled: true
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders the archive CronJob from 4.5.0-beta.51
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.5.0-beta.51
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - hasDocuments:
+          count: 1
+  - it: renders the archive CronJob on a 4.5.0 release candidate
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.5.0-rc.1
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - hasDocuments:
+          count: 1
+  - it: renders the archive CronJob on 4.6.0
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.6.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - hasDocuments:
+          count: 1
+  - it: renders the archive CronJob on 4.8.0
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - hasDocuments:
+          count: 1
+  - it: renders the hourly archive CronJob with its defaults
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: metadata.name
+          value: midaz-ledger-partition-archive
+      - equal:
+          path: spec.schedule
+          value: "17 * * * *"
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - notExists:
+          path: spec.suspend
+      - equal:
+          path: spec.successfulJobsHistoryLimit
+          value: 3
+      - equal:
+          path: spec.failedJobsHistoryLimit
+          value: 3
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "2"
+      - equal:
+          path: spec.jobTemplate.spec.backoffLimit
+          value: 0
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 21600
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: [/partition]
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive]
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"]
+          value: midaz-ledger-partition-archive
+  - it: passes --before and --tenant in that order when set
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archive.before: "2026-01-01T00:00:00Z"
+      ledger.partition.archive.tenant: t1
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive, --before, "2026-01-01T00:00:00Z", --tenant, t1]
+  - it: takes the schedule and deadline from values
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archive.schedule: "5 * * * *"
+      ledger.partition.archive.activeDeadlineSeconds: 43200
+    asserts:
+      - equal:
+          path: spec.schedule
+          value: "5 * * * *"
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 43200
+  - it: spills TMPDIR to a generic ephemeral volume of the given size
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: TMPDIR
+            value: /scratch
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: scratch
+              mountPath: /scratch
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          value:
+            - name: scratch
+              ephemeral:
+                volumeClaimTemplate:
+                  spec:
+                    accessModes: [ReadWriteOnce]
+                    resources:
+                      requests:
+                        storage: 20Gi
+  - it: sets the storage class of the TMPDIR volume when given
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archive.tmp.storageClassName: gp3
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.storageClassName
+          value: gp3
+  - it: keeps the license volume beside the TMPDIR volume
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.licenseFile.existingSecret: lic
+    asserts:
+      - lengthEqual:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          count: 2
+      - lengthEqual:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          count: 2
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: scratch
+            mountPath: /scratch
+  - it: fails without a TMPDIR volume size
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "ledger\\.partition\\.archive\\.tmp\\.size is required"
+  - it: sets GOMEMLIMIT and a memory request with no limit
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: GOMEMLIMIT
+            value: 1260MiB
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value:
+            requests:
+              memory: 1260Mi
+  - it: runs under the ledger service account with its token mounted
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.serviceAccountName
+          value: midaz-ledger
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.automountServiceAccountToken
+          value: true
+  - it: does not turn the floor slices on
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+          any: true
+  - it: mounts the static store keys from their Secret only when one is named
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archive.storeCredentials.existingSecret: s3-keys
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: s3-keys
+                key: AWS_ACCESS_KEY_ID
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: s3-keys
+                key: AWS_SECRET_ACCESS_KEY
+  - it: reads the static store keys under custom key names
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archive.storeCredentials.existingSecret: s3-keys
+      ledger.partition.archive.storeCredentials.accessKeyIdKey: id
+      ledger.partition.archive.storeCredentials.secretAccessKeyKey: secret
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: s3-keys
+                key: id
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: s3-keys
+                key: secret
+  - it: mounts no static store key without a Secret
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: AWS_SECRET_ACCESS_KEY
+          any: true
+  - it: gets the transaction and Fees Mongo passwords from the bundled MongoDB Secret
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MONGO_TRANSACTION_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: midaz-mongodb
+                key: mongodb-root-password
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MONGO_FEES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: midaz-mongodb
+                key: mongodb-root-password
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MONGO_ONBOARDING_PASSWORD
+          any: true
+  - it: gets the Mongo passwords from the ledger Secret with an external MongoDB
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      mongodb.enabled: false
+      ledger.secrets.MONGO_TRANSACTION_PASSWORD: tx
+      ledger.secrets.MONGO_FEES_PASSWORD: fees
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MONGO_TRANSACTION_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: midaz-ledger
+                key: MONGO_TRANSACTION_PASSWORD
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MONGO_FEES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: midaz-ledger
+                key: MONGO_FEES_PASSWORD
+  - it: renders in multi-tenant mode with the tenant flag
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archive.tenant: t1
+      ledger.partition.maintenance.existingSecret: maint
+      ledger.configmap.MULTI_TENANT_ENABLED: "true"
+      ledger.configmap.MULTI_TENANT_URL: http://tm
+      ledger.configmap.MULTI_TENANT_REDIS_HOST: redis
+      ledger.secrets.MULTI_TENANT_SERVICE_API_KEY: k
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive, --tenant, t1]
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MULTI_TENANT_ENABLED
+            value: "true"
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
+  - it: runs as the application login without the maintenance login
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: midaz-postgresql
+                key: password
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+  - it: takes the maintenance login when it is set
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.maintenance.existingSecret: maint
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_USER
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_PASSWORD
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+  - it: keeps the CronJob name within 52 characters under a 56-character nameOverride
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      nameOverride: acme-banking-core-platform-production-eu1-sao-paulo-blue
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - equal:
+          path: metadata.name
+          value: acme-banking-core-platform-product-partition-archive
+      - matchRegex:
+          path: metadata.name
+          pattern: ^.{1,34}-partition-archive$
+  - it: refuses a deadline that is not an integer
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archive.activeDeadlineSeconds: abc
+    asserts:
+      - failedTemplate:
+          errorPattern: "ledger/partition/archive/activeDeadlineSeconds"
+  - it: refuses a schedule that is not a string
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archive.schedule: 17
+    asserts:
+      - failedTemplate:
+          errorPattern: "ledger/partition/archive/schedule"
+  - it: gives the archive pod the container group as fsGroup so the TMPDIR volume is writable
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext
+          value:
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+  - it: falls back to the container user when no group is set
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.securityContext.runAsGroup: null
+      ledger.securityContext.runAsUser: 1500
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext.fsGroup
+          value: 1500
+  - it: keeps the fsGroup and change policy set in ledger.podSecurityContext
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.podSecurityContext.fsGroup: 2000
+      ledger.podSecurityContext.fsGroupChangePolicy: Always
+      ledger.podSecurityContext.runAsNonRoot: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext
+          value:
+            fsGroup: 2000
+            fsGroupChangePolicy: Always
+            runAsNonRoot: true
+  - it: leaves the daily CronJob's pod securityContext as ledger.podSecurityContext
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext
+          value: {}
+        template: templates/ledger/partition-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext.fsGroup
+          value: 1000
+        template: templates/ledger/partition-archive-cronjob.yaml
+  - it: renders no archive-floor CronJob by default
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob with the runner off
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.enabled: false
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob below the first tag with the verb
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0-beta.139
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob on 4.7.0-rc.1, cut before the verb
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0-rc.1
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob on 4.7.0-rc.2, cut before the verb
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0-rc.2
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob on 4.7.0-rc.3, cut before the verb
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0-rc.3
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob on a non-SemVer tag
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: develop
+      ledger.partition.enabled: true
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders both archive-floor CronJobs from 4.7.0-beta.140
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0-beta.140
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+  - it: renders both archive-floor CronJobs on 4.8.0
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+  - it: renders the plan and status CronJobs suspended, with only their step
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: metadata.name
+          value: midaz-ledger-partition-archive-floor-plan
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: midaz-ledger-partition-archive-floor-status
+        documentIndex: 1
+      - equal:
+          path: spec.suspend
+          value: true
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.successfulJobsHistoryLimit
+          value: 100
+      - equal:
+          path: spec.failedJobsHistoryLimit
+          value: 100
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "2"
+      - equal:
+          path: spec.jobTemplate.spec.backoffLimit
+          value: 0
+      - notExists:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+      - equal:
+          path: spec.jobTemplate.spec.ttlSecondsAfterFinished
+          value: 2592000
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: [/partition]
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive-floor, --step, plan]
+        documentIndex: 0
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive-floor, --step, status]
+        documentIndex: 1
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"]
+          value: midaz-ledger-partition-archive-floor-plan
+        documentIndex: 0
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"]
+          value: midaz-ledger-partition-archive-floor-status
+        documentIndex: 1
+  - it: sets ARCHIVE_FLOOR_SLICES_ENABLED on plan only
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+            value: "true"
+        documentIndex: 0
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+          any: true
+        documentIndex: 1
+  - it: gives the floor Jobs no convert key, bucket, TMPDIR volume or service account
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archive.storeCredentials.existingSecret: store
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PARTITION_CONVERT_ENABLED
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: TMPDIR
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: GOMEMLIMIT
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MONGO_TRANSACTION_PASSWORD
+          any: true
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.serviceAccountName
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.automountServiceAccountToken
+          value: false
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.volumes
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext
+          value: {}
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value:
+            limits:
+              cpu: 200m
+              memory: 128Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+  - it: passes --tenant to both steps and the plan bounds to plan only, as digits
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.tenant: t1
+      ledger.partition.archiveFloor.freeBytes: 500000000000
+      ledger.partition.archiveFloor.maxRows: 96000000
+      ledger.configmap.MULTI_TENANT_ENABLED: "true"
+      ledger.configmap.MULTI_TENANT_URL: http://tm
+      ledger.configmap.MULTI_TENANT_REDIS_HOST: redis
+      ledger.secrets.MULTI_TENANT_SERVICE_API_KEY: k
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive-floor, --step, plan, --tenant, t1, --free-bytes, "500000000000", --max-rows, "96000000"]
+        documentIndex: 0
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive-floor, --step, status, --tenant, t1]
+        documentIndex: 1
+  - it: passes the plan bounds without a tenant in single-tenant mode
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.freeBytes: 500000000000
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive-floor, --step, plan, --free-bytes, "500000000000"]
+        documentIndex: 0
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [archive-floor, --step, status]
+        documentIndex: 1
+  - it: takes the floor Jobs' deadline and retention from values
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.activeDeadlineSeconds: 3600
+      ledger.partition.archiveFloor.ttlSecondsAfterFinished: 86400
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 3600
+      - equal:
+          path: spec.jobTemplate.spec.ttlSecondsAfterFinished
+          value: 86400
+  - it: runs the floor Jobs as the application login without the maintenance login
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: midaz-postgresql
+                key: password
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_USER")]
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env[?(@.name == "DB_TRANSACTION_MAINTENANCE_PASSWORD")]
+  - it: gives the floor Jobs the maintenance login when it is set
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.maintenance.existingSecret: maint
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_USER
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_USER
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_MAINTENANCE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: DB_TRANSACTION_MAINTENANCE_PASSWORD
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: DB_TRANSACTION_USER
+            value: midaz
+  - it: gives the floor Jobs the maintenance service key in multi-tenant mode
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.tenant: t1
+      ledger.partition.maintenance.existingSecret: maint
+      ledger.configmap.MULTI_TENANT_ENABLED: "true"
+      ledger.configmap.MULTI_TENANT_URL: http://tm
+      ledger.configmap.MULTI_TENANT_REDIS_HOST: redis
+      ledger.secrets.MULTI_TENANT_SERVICE_API_KEY: k
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: maint
+                key: MULTI_TENANT_MAINTENANCE_SERVICE_API_KEY
+  - it: keeps both archive-floor CronJob names within 52 characters under a 56-character nameOverride
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      nameOverride: acme-banking-core-platform-production-eu1-sao-paulo-blue
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^.{1,23}-partition-archive-floor-plan$
+        documentIndex: 0
+      - matchRegex:
+          path: metadata.name
+          pattern: ^.{1,21}-partition-archive-floor-status$
+        documentIndex: 1
+  - it: refuses a maxRows above 96000000
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.maxRows: 96000001
+    asserts:
+      - failedTemplate:
+          errorPattern: "ledger/partition/archiveFloor/maxRows"
+  - it: refuses a freeBytes that is not an integer
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.freeBytes: x
+    asserts:
+      - failedTemplate:
+          errorPattern: "ledger/partition/archiveFloor/freeBytes"
+  - it: refuses a negative slicesPerPass
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.slicesPerPass: -1
+    asserts:
+      - failedTemplate:
+          errorPattern: "ledger/partition/archiveFloor/slicesPerPass"
+  - it: turns the floor slices on in the archive CronJob with archiveFloor
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+            value: "true"
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_PER_PASS
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_REVERIFY_DOWNLOAD
+          any: true
+  - it: passes the pace and the download recheck to the archive CronJob when set
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.slicesPerPass: 3
+      ledger.partition.archiveFloor.reverifyDownload: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_PER_PASS
+            value: "3"
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_REVERIFY_DOWNLOAD
+            value: "true"
+  - it: passes a pace of 0, no cap, to the archive CronJob
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.slicesPerPass: 0
+      ledger.partition.archiveFloor.reverifyDownload: false
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_PER_PASS
+            value: "0"
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_REVERIFY_DOWNLOAD
+          any: true
+  - it: keeps the floor key out of the archive CronJob on a tag without the verb
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0-rc.1
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.slicesPerPass: 3
+    asserts:
+      - hasDocuments:
+          count: 1
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_PER_PASS
+          any: true
+  - it: renders only the two suspended floor CronJobs with the archive off
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+        template: templates/ledger/partition-archive-floor-cronjob.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/ledger/partition-archive-cronjob.yaml
+  - it: leaves the daily, convert and convert-intention CronJobs without the floor key
+    set:
+      ledger.image.tag: 4.8.0
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.convert.enabled: true
+      ledger.partition.convertIntention.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/ledger/partition-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [ensure, --reconcile-indexes]
+        template: templates/ledger/partition-cronjob.yaml
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+          any: true
+        template: templates/ledger/partition-cronjob.yaml
+      - hasDocuments:
+          count: 5
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert, --step, check]
+        template: templates/ledger/partition-convert-cronjob.yaml
+        documentIndex: 0
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PARTITION_CONVERT_ENABLED
+            value: "true"
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+          any: true
+        template: templates/ledger/partition-convert-cronjob.yaml
+      - hasDocuments:
+          count: 4
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value: [convert-intention, --step, check]
+        template: templates/ledger/partition-convert-intention-cronjob.yaml
+        documentIndex: 0
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+          any: true
+        template: templates/ledger/partition-convert-intention-cronjob.yaml

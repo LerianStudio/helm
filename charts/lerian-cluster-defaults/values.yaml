@@ -1,0 +1,82 @@
+# lerian-cluster-defaults renders ONE StorageClass and nothing else: no
+# workload, no image, no CRD, no webhook, no RBAC. That is what keeps it inside
+# the single cluster-scoped write the BYOC agent holds (storageclasses), so the
+# control plane's preflight repair can install it without a person and kubectl.
+#
+# The defaults are the EKS class the foundation stack documents (gp3 on the EBS
+# CSI driver, encrypted, bound at first consumer, expandable). Every other cloud
+# is a values change, never a template change: see README.md, "Other clouds".
+
+# Extra labels on every object this chart renders.
+commonLabels: {}
+
+storageClass:
+  # The class name. A cluster has one default, so the name is fixed here and
+  # is not derived from the release name. It must not be the name of a class
+  # that already exists in the cluster: Helm refuses to take over an object
+  # another owner created.
+  name: gp3
+
+  # Mark this class the cluster default (storageclass.kubernetes.io/is-default-class).
+  # Turning it off renders a plain class, which repairs nothing.
+  default: true
+
+  # The CSI driver that provisions the volumes. It must be the driver the
+  # cluster actually runs, or every claim on this class stays Pending with
+  # "waiting for a volume to be created by the external provisioner".
+  provisioner: ebs.csi.aws.com
+
+  # Extra or overriding parameters, laid over provisionerParameters for this
+  # provisioner (a key here wins). The StorageClass API takes strings only, so
+  # the chart quotes every value (3000 becomes "3000").
+  parameters: {}
+
+  # Delete discards the volume with its claim (evaluation). Production sets
+  # Retain, so deleting a release does not take its data with it.
+  reclaimPolicy: Delete
+
+  # WaitForFirstConsumer creates the volume in the zone of the node the pod
+  # lands on. Immediate creates it at claim time, in any zone.
+  volumeBindingMode: WaitForFirstConsumer
+
+  allowVolumeExpansion: true
+
+  mountOptions: []
+
+  # Restricts where volumes may be provisioned, as the StorageClass field takes it.
+  allowedTopologies: []
+
+  labels: {}
+  annotations: {}
+
+# The parameters each known CSI driver gets by default, keyed by provisioner.
+# Only the entry for storageClass.provisioner is used, so switching clouds is a
+# one-value change and one cloud's parameters never leak into another's class.
+# A provisioner not listed here gets storageClass.parameters alone.
+provisionerParameters:
+  # EKS: gp3, encrypted even where the account has no EBS encryption by default.
+  ebs.csi.aws.com:
+    type: gp3
+    encrypted: "true"
+  # GKE: balanced persistent disk (GKE encrypts every disk at rest).
+  pd.csi.storage.gke.io:
+    type: pd-balanced
+  # AKS: standard SSD managed disk (Azure encrypts every managed disk at rest).
+  disk.csi.azure.com:
+    skuName: StandardSSD_LRS
+
+# Install-time guards, evaluated with Helm's lookup against the live cluster.
+# They do nothing under `helm template` (lookup answers empty), so a render, a
+# scanner or a GitOps tool that only renders is never refused by them.
+guards:
+  # Refuse to install when another StorageClass is already marked default.
+  # Kubernetes then gives a classless claim the most recently created default,
+  # so a second one silently moves where future volumes land.
+  refuseSecondDefault: true
+
+  # Refuse to install when the cluster has other StorageClasses and none of
+  # them is served by storageClass.provisioner (or its in-tree name, e.g.
+  # kubernetes.io/aws-ebs for ebs.csi.aws.com). A default class on a driver the
+  # cluster does not run turns a red preflight green while every claim still
+  # hangs.
+  requireKnownProvisioner: true

@@ -23,7 +23,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.8.0` | 4.6.0 | 3.8.4 |
+| `11.9.0` | 4.6.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -247,7 +247,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.8.0` | 1.5.0 | 1.5.0 |
+| `1.8.1` | 1.5.1 | 1.5.1 |
 | `1.1.0` | `1.0.0-beta.109` | `1.0.0-beta.109` |
 -----------------
 
@@ -377,6 +377,19 @@ For implementation and configuration details, see the [README](https://charts.le
 | Chart Version | App Version |
 | :---: | :---: |
 | `1.1.0` | 2.1.0 |
+-----------------
+
+### Lerian Cluster Defaults
+
+Marks one default StorageClass for the volume provisioner the cluster runs (gp3 on the EBS CSI driver by default). The infra component the Lerian control plane offers when the agent's preflight finds no default StorageClass.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/lerian-cluster-defaults).
+
+#### Application Version Mapping
+
+| Chart Version | Kubernetes |
+| :---: | :---: |
+| `1.0.0` | >=1.26 |
 -----------------
 
 ## License

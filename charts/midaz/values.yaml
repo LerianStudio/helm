@@ -356,6 +356,106 @@ ledger:
       activeDeadlineSeconds:
       # -- How long a finished on-demand build Job is kept for inspection
       ttlSecondsAfterFinished: 259200
+    convert:
+      # -- Render five suspended CronJobs, `<fullname>-partition-convert-<step>` for check,
+      # prepare, swap, status and abort; each runs its `partition convert` step when started
+      # with `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.7.0-beta.77 except
+      # 4.7.0-rc.1, which has no convert command); turn it on only while a conversion is open.
+      # The plain build limit, PARTITION_CONVERT_PLAIN_BUILD_MAX_BYTES, is deliberately not a
+      # key here: set it in `ledger.extraEnvVars`, which lands in the ledger ConfigMap every
+      # partition Job reads, so check, status and prepare read one limit
+      enabled: false
+      # -- Tenant whose database each step runs on (every step); required in multi-tenant mode, refused in single-tenant mode
+      tenant: ""
+      # -- Cut of the range, a UTC midnight in RFC 3339 (quote it), for prepare only; empty takes the runner's default
+      cut: ""
+      # -- Free disk of the database volume, in bytes, for prepare's `--free-bytes`; empty leaves the flag out
+      freeBytes:
+      # -- Pass `--allow-unidentified-sessions` to prepare and swap
+      allowUnidentifiedSessions: false
+      # -- Pass `--allow-ensure-not-seen` to prepare
+      allowEnsureNotSeen: false
+      # -- Pass `--allow-old-pending` to swap
+      allowOldPending: false
+      # -- Lock wait of one swap attempt, a Go duration (e.g. "2s"), for swap only; empty takes the runner's default
+      swapLockWait: ""
+      # -- Execution limit of one swap attempt, a Go duration (e.g. "15s"), for swap only; empty takes the runner's default
+      swapExecution: ""
+      # -- Hard timeout for one step, in seconds; empty sets none (a deadline that cuts a key build loses it)
+      activeDeadlineSeconds:
+      # -- How long a finished convert Job and its log are kept (30 days)
+      ttlSecondsAfterFinished: 2592000
+    convertIntention:
+      # -- Render four suspended CronJobs, `<fullname>-partition-convert-intention-<step>` for
+      # check, run, status and abort; each runs its `partition convert-intention` step, which
+      # moves a populated transaction_intention to the partitioned layout, when started with
+      # `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.7.0-beta.97 except
+      # 4.7.0-rc.1 to 4.7.0-rc.3, which have no convert-intention command); turn it on only
+      # while a conversion is open
+      enabled: false
+      # -- Tenant whose database each step runs on (every step); required in multi-tenant mode, refused in single-tenant mode
+      tenant: ""
+      # -- Free disk of the database volume, in bytes, for the `--free-bytes` of check and run; empty leaves the flag out
+      freeBytes:
+      # -- Hard timeout for one step, in seconds; empty sets none (a deadline that cuts the key build loses it)
+      activeDeadlineSeconds:
+      # -- How long a finished convert-intention Job and its log are kept (30 days)
+      ttlSecondsAfterFinished: 2592000
+    archive:
+      # -- Render `<fullname>-partition-archive`, an hourly CronJob that runs `partition archive`
+      # (ledger tags >= 4.5.0-beta.51). It takes the maintenance login when set, else the
+      # application login. The bucket, ARCHIVE_STORE_*, is deliberately
+      # not a key here: set it in `ledger.extraEnvVars`, which the API reads too. The archive pod sets
+      # fsGroup from the container group, unless ledger.podSecurityContext does, so the TMPDIR volume is writable
+      enabled: false
+      # -- Cron schedule of the archive run
+      schedule: "17 * * * *"
+      # -- Keep every unit ending after this instant, RFC 3339 (`--before`); empty leaves the flag out
+      before: ""
+      # -- Tenant to archive (`--tenant`), multi-tenant only; empty archives every tenant
+      tenant: ""
+      # -- Hard timeout for one run, in seconds (6 h); size it above the export of the largest unit
+      activeDeadlineSeconds: 21600
+      # -- GOMEMLIMIT of the runner
+      goMemLimit: "1260MiB"
+      # -- Resources of the archive runner; replaces `ledger.partition.resources` for this Job
+      resources:
+        requests:
+          memory: 1260Mi
+      tmp:
+        # -- Size of the TMPDIR volume (a generic ephemeral volume); required when enabled
+        size: ""
+        # -- Storage class of the TMPDIR volume; empty takes the cluster default
+        storageClassName: ""
+      storeCredentials:
+        # -- Existing Secret with static bucket keys, mounted in this Job only; empty uses the
+        # ledger service account (IRSA) or the rest of the AWS default chain
+        existingSecret: ""
+        # -- Key of the access key id, mounted as AWS_ACCESS_KEY_ID
+        accessKeyIdKey: AWS_ACCESS_KEY_ID
+        # -- Key of the secret access key, mounted as AWS_SECRET_ACCESS_KEY
+        secretAccessKeyKey: AWS_SECRET_ACCESS_KEY
+    archiveFloor:
+      # -- Render two suspended CronJobs, `<fullname>-partition-archive-floor-<step>` for plan
+      # and status, that record and show the floor plan of a converted database; start a step with
+      # `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.7.0-beta.140 except 4.7.0-rc.1
+      # to 4.7.0-rc.3, which have no archive-floor command). It also sets ARCHIVE_FLOOR_SLICES_ENABLED=true
+      # in the chart's archive CronJob; an archive CronJob of your own must carry that key itself
+      enabled: false
+      # -- Tenant whose database each step runs on (both steps); required in multi-tenant mode, refused in single-tenant mode
+      tenant: ""
+      # -- Free disk of the database volume, in bytes, for plan's `--free-bytes`; empty leaves the flag out
+      freeBytes:
+      # -- Estimated rows of one slice, for plan's `--max-rows` (at most 96000000); empty takes the runner's default
+      maxRows:
+      # -- ARCHIVE_FLOOR_SLICES_PER_PASS of the archive CronJob (0 for no cap); empty takes the runner's default
+      slicesPerPass:
+      # -- Set ARCHIVE_FLOOR_REVERIFY_DOWNLOAD=true in the archive CronJob, for a store that keeps no sha256 label
+      reverifyDownload: false
+      # -- Hard timeout for one step, in seconds; empty sets none
+      activeDeadlineSeconds:
+      # -- How long a finished archive-floor Job and its log are kept (30 days)
+      ttlSecondsAfterFinished: 2592000
     maintenance:
       # -- Existing Secret with the history maintenance credential, mounted in the partition
       # jobs only (never in the application pods). Empty renders nothing: the jobs keep the application login.

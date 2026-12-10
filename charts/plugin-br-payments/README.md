@@ -3,8 +3,8 @@
 ## Chart Contract
 
 - Chart type: `single-service`
-- Required secrets: `app.secrets.LICENSE_KEY` in every environment (unless `app.licenseFile.existingSecret` mounts a signed licence file); `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `INTERNAL_API_KEY`, `CREDENTIAL_ENCRYPTION_KEY` and `BTG_WEBHOOK_HMAC_SECRET` (at least 32 characters) for the default production worker-enabled render; `CONSULT_AUDIT_HMAC_KEY` wherever the API is served (`SERVICE_TYPE` `both`, the default, or `api`); and `PLUGIN_AUTH_CLIENT_ID` / `PLUGIN_AUTH_CLIENT_SECRET` in single-tenant while `MIDAZ_AUTH_ENABLED` is `"true"` (the default); and `SANDBOX_FAKEBTG_ADMIN_KEY` (at least 32 characters) when `SANDBOX_SIMULATION_ENABLED` is `"true"` under `ENV_NAME=production`. The `PROVIDER_CLIENT_*` pair is required in **single-tenant only**; in multi-tenant it is resolved per tenant and must be left empty. With the bundled PostgreSQL subchart the database password is auto-generated and read via `secretKeyRef` — only supply `POSTGRES_PASSWORD` for an external Postgres without `postgresql.auth.existingSecret`.
-- Dependency notes: Uses a local PostgreSQL dependency chart unless external PostgreSQL is configured.
+- Required secrets: `app.secrets.LICENSE_KEY` in every environment (unless `app.licenseFile.existingSecret` mounts a signed licence file); `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `INTERNAL_API_KEY`, `CREDENTIAL_ENCRYPTION_KEY` and `BTG_WEBHOOK_HMAC_SECRET` (at least 32 characters) for the default production worker-enabled render; `CONSULT_AUDIT_HMAC_KEY` wherever the API is served (`SERVICE_TYPE` `both`, the default, or `api`); and `PLUGIN_AUTH_CLIENT_ID` / `PLUGIN_AUTH_CLIENT_SECRET` in single-tenant while `MIDAZ_AUTH_ENABLED` is `"true"` (the default); and `SANDBOX_FAKEBTG_ADMIN_KEY` (at least 32 characters) when `SANDBOX_SIMULATION_ENABLED` is `"true"` under `ENV_NAME=production`. The `PROVIDER_CLIENT_*` pair is required in **single-tenant only**; in multi-tenant it is resolved per tenant and must be left empty. With the bundled PostgreSQL subchart the database password is auto-generated and read via `secretKeyRef` — only supply `POSTGRES_PASSWORD` for an external Postgres without `postgresql.auth.existingSecret`. With the bundled Valkey subchart the app reads the subchart's Secret; in production set `valkey.auth.existingSecret` or `valkey.auth.password` (see [Valkey](#valkey)); only supply `app.secrets.REDIS_PASSWORD` for an external Valkey.
+- Dependency notes: Uses local PostgreSQL and Valkey dependency charts unless external ones are configured.
 - Production overrides: Provide provider and database credentials through chart secrets or an existing Secret where supported; override BTG/Midaz URLs, image tags, ingress, resources, and persistence.
 - Source/license: Source is in `github.com/LerianStudio/helm`; license is Elastic License 2.0.
 
@@ -28,6 +28,7 @@ The default image is the stable `1.2.0` release. The health-port compatibility f
 - Either:
   - the in-cluster PostgreSQL subchart (default, `postgresql.enabled=true`), or
   - an externally managed PostgreSQL 16+ instance.
+- Either the in-cluster Valkey subchart (default, `valkey.enabled=true`) or an external Valkey or Redis that the app can log in to. App versions that rate limit through Valkey refuse to boot in production without `REDIS_HOST`.
 - A reachable `plugin-auth` (lib-auth) deployment when `PLUGIN_AUTH_ENABLED=true`.
 - A reachable Midaz onboarding/transaction stack.
 - A configured Brazilian payment provider (BTG is the first supported adapter).
@@ -46,9 +47,41 @@ There is **no separate worker Deployment** — all background work runs inside t
 
 ## Storage
 
-The plugin uses **PostgreSQL only**:
-- Idempotency is stored in PostgreSQL (no Redis — see ADR-003 in the plugin repo).
-- Async events use the **outbox pattern** with PostgreSQL (no message broker — ADR-002).
+- PostgreSQL holds all state. Idempotency stays in PostgreSQL, and async events use the **outbox pattern** with PostgreSQL (no message broker, ADR-002).
+- Valkey holds only the rate limiter's counters (ADR-003 as amended), shared by every replica. See [Valkey](#valkey).
+
+## Valkey
+
+The API counts its rate limits in Valkey through the lib-commons limiter. The limiter is fail-closed: with Valkey unreachable a limited request is refused with 503, and the readiness check `valkey` fails, so the pod leaves the Service. Under `ENV_NAME=production` the app does not boot without `REDIS_HOST`.
+
+The bundled subchart (`valkey.enabled=true`, the default) is the Bitnami `valkey` chart, the same one midaz and matcher use:
+
+- `architecture: standalone`, no replicas and no persistence. Counters expire with their window, so a restart only resets them.
+- `--maxmemory 256mb` with `--maxmemory-policy volatile-ttl`: every counter has a TTL, so when Valkey is full the counters closest to expiry go first. `noeviction` would refuse writes and every route would answer 503.
+- No TLS inside the cluster. The app accepts plaintext because the chart sets `ALLOW_INSECURE_TLS` to `"true"` by default; with that turned off, set `app.configmap.ALLOW_INSECURE_REDIS: "true"` or enable TLS.
+- Auth as the `default` user with a password, as in the other Lerian charts. The app leaves `REDIS_USER` unset and reads `REDIS_PASSWORD` through a `secretKeyRef` on the subchart's Secret (`<release>-valkey`, key `valkey-password`), the way it reads `POSTGRES_PASSWORD` from the postgresql subchart.
+
+The password comes from, in order:
+
+1. `valkey.auth.existingSecret`: a Secret you create, holding the password under `valkey.auth.existingSecretPasswordKey` (default `valkey-password`). The subchart and the app both read it. This is the recommended way in production.
+2. `valkey.auth.password`: the subchart writes it into `<release>-valkey`.
+3. Neither: the subchart generates a random password on the first install and keeps it on upgrade by reading it back from the cluster. A renderer without cluster access, such as Argo CD, generates a new one on every sync: the Valkey Secret changes and Valkey restarts with it, while the app pods keep the old one and the limiter answers 503 until they restart. So every environment Argo CD renders, not only production, sets 1 or 2.
+
+In production (`global.env.name`, or `app.configmap.ENV_NAME`, set to `"production"`, the default when unset) the render fails unless 1 or 2 is set. `app.secrets.REDIS_PASSWORD` is refused with the bundled Valkey, since the app would not read it.
+
+Rotating the password: the app reads `REDIS_PASSWORD` once, when the container starts. A changed `valkey.auth.password` rolls both Valkey and the app pods (the Deployment carries a `checksum/valkey-password` annotation). A Secret named in `valkey.auth.existingSecret` is outside the chart: after rotating it in place, restart both workloads, or the app keeps the old password and the limiter answers 503. The Valkey primary's name follows the subchart's fullname (`<release>-valkey-primary` by default; `valkey.nameOverride`, `valkey.fullnameOverride` and a release name that already contains `valkey` change it), so find the one this release rendered (the `name` label is `valkey`, or `valkey.nameOverride` when set) and restart it with the app Deployment:
+
+```bash
+kubectl -n <namespace> get deploy,statefulset -l app.kubernetes.io/instance=<release>,app.kubernetes.io/name=valkey,app.kubernetes.io/component=primary
+kubectl -n <namespace> rollout restart <kind>/<that-name>
+kubectl -n <namespace> rollout restart deployment/<app-deployment>
+```
+
+The subchart renders its Secret and Service in the release namespace, so the render fails when `namespaceOverride` moves the app elsewhere while Valkey is bundled.
+
+External Valkey: set `valkey.enabled=false`, `app.configmap.REDIS_HOST` (`host:port`; a comma list is a cluster, and with `REDIS_MASTER_NAME` the list is the sentinels), `REDIS_USER` only when the server has a user for the app other than `default`, `REDIS_TLS` and `REDIS_CA_CERT` (base64 PEM, empty uses the system trust). `REDIS_HOST` and `REDIS_TLS` also resolve through the datastore masks: `datastores.redis.host` / `.tls` (this chart), `global.datastores.redis.host` / `.tls`, and `global.cloud` (`aws` and `azure` turn `REDIS_TLS` on).
+
+One mode decides host, TLS and password. While Valkey is bundled, `REDIS_HOST` is always the bundled Service and `REDIS_TLS` is `"false"` unless `app.configmap.REDIS_TLS` sets it; the datastore masks and `global.cloud` apply only with `valkey.enabled=false`. The env-wide `global.datastores.redis` is ignored while Valkey is bundled, and an explicit `app.configmap.REDIS_HOST` or `datastores.redis.host` fails the render (set `valkey.enabled=false` to use that host). The password comes from `valkey.auth.existingSecret` (preferred), `app.secrets.REDIS_PASSWORD`, or the `app.useExistingSecret` Secret carrying `REDIS_PASSWORD`; `valkey.auth.password` is not read for an external Valkey. When a `REDIS_HOST` resolves, production fails the render without one of them.
 
 ## Required configuration
 
@@ -69,6 +102,7 @@ The chart **fails fast** on `helm install` if any of the following are missing:
 | `app.secrets.CREDENTIAL_ENCRYPTION_KEY` | Base64-encoded AES-256 key. Required when `SERVICE_TYPE` includes worker, when multi-tenant serves the API, or when `ENV_NAME=production` (the default). Generate with `openssl rand -base64 32`. |
 | `app.secrets.BTG_WEBHOOK_HMAC_SECRET` | HMAC-SHA256 secret of the provider webhook subscription. Required wherever the API is served (`SERVICE_TYPE` `both`, the default, or `api`) and on every pod when `ENV_NAME=production` (the default), in every tenancy mode; at least 32 characters whenever set. Generate with `openssl rand -hex 32`. |
 | `app.secrets.CONSULT_AUDIT_HMAC_KEY` | HMAC key of the bill consult audit's line fingerprint (`line_fp`). Required when `SERVICE_TYPE` serves the API (`both`, the default, or `api`); the app refuses to boot without it. At least 32 characters, no leading or trailing whitespace; with `ENV_NAME=production` the app also refuses the published example placeholders. Generate with `openssl rand -hex 32` and, outside local, source it from the platform secret manager. Rotating it is a restart, but older `line_fp` values stop correlating (there is no `_PREVIOUS` key). Not checked at render when `app.useExistingSecret=true`. |
+| `valkey.auth.existingSecret` / `valkey.auth.password` | Valkey password (the app logs in as the `default` user). Required when `ENV_NAME=production` (the default). Bundled Valkey: `existingSecret` or `password`. External Valkey with a `REDIS_HOST`: `existingSecret`, `app.secrets.REDIS_PASSWORD` or `app.useExistingSecret`; `valkey.auth.password` does not count there. Prefer `existingSecret`, holding the password under `valkey.auth.existingSecretPasswordKey` (default `valkey-password`). See [Valkey](#valkey). |
 
 Secret keys are not checked at render with `app.useExistingSecret=true`; the Secret named by `app.existingSecretName` must carry them.
 
@@ -83,6 +117,30 @@ When `app.configmap.MULTI_TENANT_ENABLED=true`, the `PROVIDER_CLIENT_*` and `PLU
 | `app.configmap.WEBHOOK_PUBLIC_BASE_URL` | Public base URL the connect flow composes each tenant's webhook URL from. Required where the API is served. |
 
 > **Database password:** with the bundled PostgreSQL subchart (default), the password is auto-generated into the subchart's own Secret and read by the app via `secretKeyRef` — leave `app.secrets.POSTGRES_PASSWORD` empty. Only set it for an external Postgres that has no `postgresql.auth.existingSecret`.
+
+## Upgrading to the Valkey rate limiter (breaking change)
+
+This release adds a bundled Valkey (`valkey.enabled=true` by default) for the rate
+limiter, and in production the render **fails** while no Valkey password is defined. An
+existing production overlay therefore stops rendering on `helm upgrade`, whatever app
+image it pins. The default also adds a Valkey Deployment, Service, Secret, NetworkPolicy
+and PodDisruptionBudget to every existing release, in every environment, even where the
+pinned app image does not use Valkey yet: decide per environment before the version bump.
+Before upgrading, in your overlay, do one of these:
+
+1. **Provide the password:** create a Secret holding it under `valkey-password` (or the key
+   you set in `valkey.auth.existingSecretPasswordKey`) and set `valkey.auth.existingSecret`
+   to its name. Deliver it the way you already deliver the PostgreSQL password; do not put
+   it in plain text in the overlay.
+2. **Defer Valkey:** while the app image you pin does not use Valkey yet, set
+   `valkey.enabled=false` and leave `REDIS_HOST` and every Valkey password unset.
+   Before moving to an image that counts its limits in Valkey, leave the deferral: set
+   `valkey.enabled=true` again and provide the password as in step 1 (or point
+   `REDIS_HOST` at an external Valkey, see [Valkey](#valkey)). In production that image
+   refuses to boot without `REDIS_HOST`, so the render fails while a Valkey password is set
+   with Valkey disabled and no `REDIS_HOST`.
+
+For an external Valkey, see [Valkey](#valkey).
 
 ## Upgrading to the template-owned configuration
 
@@ -194,6 +252,32 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `CNAB_RETURN_DOWNLOAD_RATE_LIMIT_WINDOW_SEC` | read only by app versions from 1.7.0; unset (app default `60`; zero or negative stops the boot) |
 
 `CONSULT_RATE_LIMIT_*` is the bill consult route's own in-process limit per (tenantId, sub). It is not the `AGGRESSIVE_*` tier, and `RATE_LIMIT_ENABLED` does not turn it off.
+
+</details>
+
+<details><summary><b>VALKEY</b></summary>
+
+Read by the app versions that rate limit through Valkey; earlier versions ignore them.
+
+| Key | Default |
+|-----|---------|
+| `REDIS_HOST` | `global.datastores.redis.host` when set, else the bundled Valkey's Service (`<release>-valkey-primary.<namespace>.svc.cluster.local:6379`); unset with `valkey.enabled=false` and no mask |
+| `REDIS_USER` | unset: the app logs in as the `default` user; set it only for an external Valkey with a user of its own |
+| `REDIS_PASSWORD` | `secretKeyRef` on `valkey.auth.existingSecret` (key `valkey.auth.existingSecretPasswordKey`) when set, else on the bundled subchart's `<release>-valkey` (key `valkey-password`); with an external Valkey and no existingSecret, the `app.secrets` key |
+| `REDIS_TLS` | `global.datastores.redis.tls`, else the `global.cloud` preset (`"true"` on `aws` / `azure`), else `"false"` |
+| `REDIS_CA_CERT` | unset (base64 PEM; empty uses the system trust) |
+| `REDIS_MASTER_NAME` | unset (sentinel when set) |
+| `REDIS_DB` | unset (app default `0`) |
+| `REDIS_PROTOCOL` | unset (app default `3`) |
+| `REDIS_POOL_SIZE` | unset (app default `10`) |
+| `REDIS_MIN_IDLE_CONNS` | unset (app default `2`) |
+| `REDIS_POOL_TIMEOUT` | unset (app default `2`, seconds) |
+| `REDIS_READ_TIMEOUT` | unset (app default `3`, seconds) |
+| `REDIS_WRITE_TIMEOUT` | unset (app default `3`, seconds) |
+| `REDIS_DIAL_TIMEOUT` | unset (app default `5`, seconds) |
+| `REDIS_MAX_RETRIES` | unset (app default `3`) |
+| `RATE_LIMIT_REDIS_TIMEOUT_MS` | unset (app default `500`; past it the request is refused with 503) |
+| `ALLOW_INSECURE_REDIS` | unset (plaintext Valkey is already accepted while `ALLOW_INSECURE_TLS` is `"true"`) |
 
 </details>
 

@@ -96,6 +96,8 @@ app:
     PLUGIN_AUTH_CLIENT_ID: ""
     PLUGIN_AUTH_CLIENT_SECRET: ""
     # MULTI_TENANT_SERVICE_API_KEY: ""   # REQUIRED with multi-tenancy
+    # REDIS_PASSWORD: ""   # external Valkey only, when valkey.auth.existingSecret is not used;
+    # refused with the bundled Valkey
   autoscaling:
     enabled: true
     minReplicas: 2
@@ -104,6 +106,24 @@ app:
 # Use a managed Postgres in production.
 postgresql:
   enabled: false
+
+# Valkey holds the rate limiter's counters; the limiter is fail-closed and the app does
+# not boot in production without REDIS_HOST. The app logs in as the default user. In
+# production the render fails without the password: create a Secret holding it and
+# point existingSecret at it (the bundled subchart and the app both read it).
+valkey:
+  auth:
+    existingSecret: "plugin-br-payments-valkey"   # REQUIRED in production (or valkey.auth.password)
+    existingSecretPasswordKey: "valkey-password"
+# Or a managed Valkey (same existingSecret, or app.secrets.REDIS_PASSWORD):
+# valkey:
+#   enabled: false
+#   auth:
+#     existingSecret: "plugin-br-payments-valkey"
+# app:
+#   configmap:
+#     REDIS_HOST: "valkey.example.internal:6379"
+#     REDIS_TLS: "true"
 
 # otel-collector-lerian:
 #   enabled: true

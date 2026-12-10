@@ -1,5 +1,14 @@
 # Plugin-access-manager Changelog
 
+## [11.3.2](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.2)
+
+🧰 Maintenance:
+- Updated the bundled Helm chart components, including `plugin-auth` `3.22.0` and `plugin-identity` `3.22.0`. (#3489, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.3.1...plugin-access-manager-v11.3.2)
+
+---
+
 ## [11.3.1](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.1)
 
 🧰 Maintenance:

@@ -44,7 +44,7 @@ tests:
       - failedTemplate:
           errorPattern: "requires system-facts.enabled"
 
-  - it: is an ArgoCD Sync hook that is recreated and cleaned up
+  - it: is an ArgoCD Sync hook and a helm hook, recreated and cleaned up by both
     set:
       migrations.enabled: true
       global.datastores.postgres.host: pg.example
@@ -57,9 +57,16 @@ tests:
       - equal:
           path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
           value: BeforeHookCreation,HookSucceeded
-      # PreSync would run before the Secret this chart renders exists.
-      - notExists:
+      # A Job's pod template is immutable: without a helm hook a plain
+      # `helm upgrade` patches it in place and fails on every image bump.
+      # post-*, never pre-*: the Secret it reads must be this release's, or a
+      # password rotation fails in the hook and aborts the upgrade.
+      - equal:
           path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
 
   - it: runs the dedicated runner image, never the application image
     set:

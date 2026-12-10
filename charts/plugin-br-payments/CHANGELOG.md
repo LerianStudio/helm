@@ -1,5 +1,21 @@
 # Plugin-br-payments Changelog
 
+## [3.0.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.0.0)
+
+⚠️ Breaking changes / action required:
+- The bundled Valkey is now on by default, and in production the chart will not render on `helm upgrade` until a Valkey password is defined. Before upgrading, set `valkey.auth.existingSecret` (the key defaults to `valkey-password` and is set with `valkey.auth.existingSecretPasswordKey`). Alternatively, set `valkey.enabled=false` while your pinned app image does not use Valkey yet. This applies to every environment rendered by Argo CD, not only production, and the default adds the Valkey workloads to every existing release. The README section "Upgrading to the Valkey rate limiter (breaking change)" explains the pre-upgrade step and how to leave the deferral. (#3447, @Carlao-LERIAN)
+- The plugin-br-payments components are updated to `1.8.0`, which introduces new environment variables that may require configuration. Review your values for the new variables before upgrading. (#3433, @lerian-studio-midaz-push-bot)
+
+✨ Features:
+- The rate limiter now counts its limits in a Valkey instance, so the limit holds across replicas instead of multiplying by the pod count. The app logs in as the `default` user with a password and no custom ACL, and `REDIS_USER` is not rendered by default, so only the password is sent. (#3447, @Carlao-LERIAN)
+
+🧰 Maintenance:
+- Added Helm upgrade guides to the documentation for plugin-br-payments `v2.8.0` and `v2.9.0`. (#3362, #3367, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v2.9.0...plugin-br-payments-v3.0.0)
+
+---
+
 ## [2.9.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v2.9.0)
 
 ⚠️ Breaking changes / action required:

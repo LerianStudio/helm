@@ -1,0 +1,53 @@
+name: Helm Install Test
+
+# Installs each changed chart into a throwaway kind cluster and exercises the
+# upgrade path, through the shared helm-install-test workflow: the real API server
+# validates every manifest, hook Jobs run, and --wait holds until every pod is
+# Ready, then the chart is upgraded from main's version. Mode variants
+# (helm-install-values/<chart>.<mode>.yaml) install too, and known pre-existing
+# failures are listed in .github/configs/helm-install-test-allow-failure.txt.
+#
+# NO `paths:` FILTER, DELIBERATELY: this is a required status check. It runs on
+# every pull request and resolves the scope itself; the cluster is skipped when no
+# chart changed. Dispatch it with `charts` to rerun charts without a commit.
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      charts:
+        description: Space-separated chart names to test
+        type: string
+        default: ""
+
+concurrency:
+  group: helm-install-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  install-test:
+    permissions:
+      contents: read
+      packages: read # private GHCR images pulled into the kind cluster
+      pull-requests: read # the pull request's file list
+    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-install-test.yml@tier-1
+    with:
+      charts: ${{ inputs.charts }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_IMAGE_PULL_TOKEN }}
+      CARADHRAS_LICENSE_KEY: ${{ secrets.HELM_CI_LICENSE_KEY_CARADHRAS }}
+      # One CI license per license-gated chart, as {"<chart dir>": "<license>"}.
+      CHART_LICENSE_KEYS: >-
+        ${{ format('{{"br-ccs":{0},"br-sisbajud":{1},"br-sta":{2},"plugin-access-manager":{3},"plugin-bc-correios":{4},"plugin-br-bank-transfer":{5},"plugin-br-pix-jd":{6},"plugin-fees":{7}}}',
+          toJSON(secrets.HELM_CI_LICENSE_KEY_BR_CCS),
+          toJSON(secrets.HELM_CI_LICENSE_KEY_BR_SISBAJUD),
+          toJSON(secrets.HELM_CI_LICENSE_KEY_BR_STA),
+          toJSON(secrets.HELM_CI_LICENSE_KEY_PLUGIN_ACCESS_MANAGER),
+          toJSON(secrets.HELM_CI_LICENSE_KEY_PLUGIN_BC_CORREIOS),
+          toJSON(secrets.HELM_CI_LICENSE_KEY_PLUGIN_BR_BANK_TRANSFER),
+          toJSON(secrets.HELM_CI_LICENSE_KEY_PLUGIN_BR_PIX_JD),
+          toJSON(secrets.HELM_CI_LICENSE_KEY_PLUGIN_FEES)) }}

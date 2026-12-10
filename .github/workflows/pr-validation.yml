@@ -1,0 +1,119 @@
+name: PR Validation
+
+# The organisation's shared pull request validation: title (Conventional Commits),
+# description, commit signatures and the breaking-change guard as Blocking Checks;
+# size label, auto-labels and metadata as Advisory Checks. See docs/pr-validation.md
+# in LerianStudio/shared-workflows-public.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number }}
+  # Not for the push bot's pull requests: chart-bump-merge counts a cancelled check as
+  # failed, so an edit or reopen at the same head would turn a routine bump into a ticket.
+  cancel-in-progress: ${{ github.event.pull_request.user.login != 'lerian-studio-midaz-push-bot[bot]' }}
+
+jobs:
+  validate:
+    name: Validate PR
+    # The push bot's chart bumps and upgrade guides (`docs: add Helm upgrade guide ...`)
+    # carry no scope and are merged by chart-bump-merge, which treats any failed check
+    # as blocking. They were never title-checked; this keeps it that way. Matched on the
+    # pull request's author, not the event's actor, so a maintainer editing or reopening
+    # a bot pull request does not run the full validation against it either.
+    if: github.event.pull_request.user.login != 'lerian-studio-midaz-push-bot[bot]'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: LerianStudio/shared-workflows-public/.github/workflows/pr-validation.yml@tier-1
+    with:
+      # Every chart directory plus the shared meta scopes.
+      pr_title_scopes: |
+        agent
+        alloy-lerian
+        br-ccs
+        br-jd-courier
+        br-sisbajud
+        br-slc
+        br-sta
+        charts
+        common
+        dependencies
+        doc
+        fetcher
+        flowker
+        lender
+        lerian-cluster-defaults
+        lerian-common
+        lerian-consul
+        lerian-notification
+        matcher
+        midaz
+        new
+        notifications
+        otel-collector
+        otel-collector-lerian
+        pipe
+        plugin-access-manager
+        plugin-bc-correios
+        plugin-br-bank-transfer
+        plugin-br-bank-transfer-jd
+        plugin-br-payments
+        plugin-br-pix-indirect-btg
+        plugin-br-pix-jd
+        plugin-br-pix-lerian
+        plugin-br-sisbajud
+        plugin-br-ted-lerian
+        plugin-crm
+        plugin-fees
+        plugins
+        product-console
+        reporter
+        streaming-hub
+        system-facts
+        templates
+        tracer
+      require_scope: true
+      labeler_config_path: .github/configs/labeler.yaml
+      # Trunk-based: every pull request targets main from a work branch, so the
+      # default source-branch rule (only hotfix/* and release-candidate into main)
+      # would refuse all of them.
+      enforce_source_branches: false
+      # The approval gate's default scope rules hold develop PRs and hotfix/* into
+      # main, neither of which this repository has. The breaking-change guard
+      # itself still runs on every pull request.
+      enable_breaking_change_approval: false
+      enable_slack_notification: true
+    secrets:
+      MANAGE_TOKEN: ${{ secrets.MANAGE_TOKEN }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # Bot pull requests skip the job above, Advisory Checks included, so their chart
+  # labels come from here: the same shared labeler and config the job above uses.
+  bot-labels:
+    name: Label bot PR
+    if: github.event.pull_request.user.login == 'lerian-studio-midaz-push-bot[bot]'
+    runs-on: ${{ (github.event.repository.visibility == 'public' && vars.PUBLIC_RUNNERS) || vars.GENERAL_RUNNERS || vars.FALLBACK_RUNNERS }}
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # Labels are advisory: chart-bump-merge treats a failed check as blocking, and a
+      # labeling hiccup must not hold a routine bump.
+      - name: Auto-label PR
+        id: labels
+        continue-on-error: true
+        uses: LerianStudio/shared-workflows-public/src/validate/pr-labels@tier-1
+        with:
+          github-token: ${{ secrets.MANAGE_TOKEN || github.token }}
+          config-path: .github/configs/labeler.yaml
+
+      - name: Report labeling failure
+        if: steps.labels.outcome == 'failure'
+        run: echo "::warning::Auto-labeling failed; see the step above"

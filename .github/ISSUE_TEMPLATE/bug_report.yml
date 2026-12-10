@@ -1,0 +1,111 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in a Helm chart
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: input
+    id: chart
+    attributes:
+      label: Chart
+      description: Which chart has the problem?
+      placeholder: "e.g. midaz"
+    validations:
+      required: true
+
+  - type: input
+    id: chart-version
+    attributes:
+      label: Chart Version
+      description: The chart version in use.
+      placeholder: "e.g. 1.2.3"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Where it happened (cluster, namespace, Kubernetes and Helm versions).
+      placeholder: "e.g. dev cluster, namespace midaz, Kubernetes 1.30, Helm 3.15"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened
+      description: What happened, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: Steps to Reproduce
+      description: The commands and values that reproduce it. Remove passwords, tokens and other secrets first.
+      placeholder: |
+        1. helm upgrade --install ... -f values.yaml
+        2. ...
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs / Error Output
+      description: Helm output, events or pod logs. This will be automatically formatted as code. Rendered manifests and values can carry credentials, so remove them first.
+      render: shell
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: How urgent this is for the DevOps team
+      multiple: false
+      options:
+        - low
+        - medium
+        - high
+        - urgent
+    validations:
+      required: true
+
+  - type: dropdown
+    id: classification
+    attributes:
+      label: Classification
+      description: |
+        The pillar this work belongs to:
+
+        - `operational-excellence`: operations, automation, deploy, observability
+        - `security`: access, secrets, hardening, vulnerabilities
+        - `reliability`: availability, resilience, backup, incidents
+        - `performance-efficiency`: latency, throughput, tuning
+        - `cost-optimization`: waste, sizing, cost
+        - `sustainability`: compute, storage and traffic waste
+      multiple: false
+      options:
+        - operational-excellence
+        - security
+        - reliability
+        - performance-efficiency
+        - cost-optimization
+        - sustainability
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I have included the chart version and relevant logs above.
+          required: false
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional Context
+      description: Anything else that might help.

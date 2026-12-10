@@ -1,12 +1,9 @@
-# Midaz Pull Request Checklist
+# Helm Chart Pull Request Checklist
 
-## Pull Request Type
-[//]: # (Check the appropriate box for the type of pull request.)
+## Chart
+[//]: # (Name the one chart this PR changes, as its directory under charts/. A shared change names pipe or doc.)
 
-- [ ] Midaz
-- [ ] Pipeline
-- [ ] Documentation
-- [ ] Common
+Chart:
 
 ## Checklist
 Please check each item after it's completed.

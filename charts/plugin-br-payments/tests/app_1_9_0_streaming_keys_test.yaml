@@ -1,0 +1,121 @@
+suite: keys read from app 1.9.0 (Streaming Hub, lib-streaming)
+templates:
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+set:
+  postgresql.enabled: true
+  app.configmap.BTG_API_BASE_URL: https://btg.example.test
+  app.configmap.BTG_AUTH_URL: https://btg.example.test/token
+  app.configmap.MIDAZ_LEDGER_URL: http://midaz:3000
+  app.configmap.ORGANIZATION_IDS: 00000000-0000-0000-0000-000000000001
+  app.secrets.PROVIDER_CLIENT_ID: x
+  app.secrets.PROVIDER_CLIENT_SECRET: x
+  app.secrets.PLUGIN_AUTH_CLIENT_ID: x
+  app.secrets.PLUGIN_AUTH_CLIENT_SECRET: x
+  app.secrets.LICENSE_KEY: x
+  app.secrets.CONSULT_AUDIT_HMAC_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.BTG_WEBHOOK_HMAC_SECRET: "0123456789abcdef0123456789abcdef"
+  app.secrets.INTERNAL_API_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.CREDENTIAL_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+tests:
+  - it: leaves every streaming key to the app default when unset
+    template: templates/configmap.yaml
+    asserts:
+      - notExists: {path: data.STREAMING_ENABLED}
+      - notExists: {path: data.STREAMING_HEALTH_CHECK_TIMEOUT}
+      - notExists: {path: data.STREAMING_DATASCHEMA_BASE_URL}
+      - notExists: {path: data.STREAMING_BROKERS}
+      - notExists: {path: data.STREAMING_CLOUDEVENTS_SOURCE}
+      - notExists: {path: data.STREAMING_CLIENT_ID}
+      - notExists: {path: data.STREAMING_TOPIC_AUTO_PROVISION}
+      - notExists: {path: data.STREAMING_TOPIC_PARTITIONS}
+      - notExists: {path: data.STREAMING_TOPIC_REPLICATION_FACTOR}
+      - notExists: {path: data.STREAMING_TLS_ENABLED}
+      - notExists: {path: data.STREAMING_SASL_MECHANISM}
+      - notExists: {path: data.STREAMING_SASL_ALLOW_PLAINTEXT}
+      - notExists: {path: data.STREAMING_RECORD_DELIVERY_TIMEOUT_S}
+      - notExists: {path: data.STREAMING_CLOSE_TIMEOUT_S}
+      - notExists: {path: data.STREAMING_BATCH_LINGER_MS}
+      - notExists: {path: data.STREAMING_BATCH_MAX_BYTES}
+      - notExists: {path: data.STREAMING_MAX_BUFFERED_RECORDS}
+      - notExists: {path: data.STREAMING_RECORD_RETRIES}
+      - notExists: {path: data.STREAMING_COMPRESSION}
+      - notExists: {path: data.STREAMING_REQUIRED_ACKS}
+      - notExists: {path: data.STREAMING_CB_FAILURE_RATIO}
+      - notExists: {path: data.STREAMING_CB_MIN_REQUESTS}
+      - notExists: {path: data.STREAMING_CB_TIMEOUT_S}
+      - notExists: {path: data.STREAMING_EVENT_POLICIES}
+  - it: renders every streaming key the overlay sets
+    template: templates/configmap.yaml
+    set:
+      app.configmap.STREAMING_ENABLED: v-0
+      app.configmap.STREAMING_HEALTH_CHECK_TIMEOUT: v-1
+      app.configmap.STREAMING_DATASCHEMA_BASE_URL: v-2
+      app.configmap.STREAMING_BROKERS: v-3
+      app.configmap.STREAMING_CLOUDEVENTS_SOURCE: v-4
+      app.configmap.STREAMING_CLIENT_ID: v-5
+      app.configmap.STREAMING_TOPIC_AUTO_PROVISION: v-6
+      app.configmap.STREAMING_TOPIC_PARTITIONS: v-7
+      app.configmap.STREAMING_TOPIC_REPLICATION_FACTOR: v-8
+      app.configmap.STREAMING_TLS_ENABLED: v-9
+      app.configmap.STREAMING_SASL_MECHANISM: v-10
+      app.configmap.STREAMING_SASL_ALLOW_PLAINTEXT: v-11
+      app.configmap.STREAMING_RECORD_DELIVERY_TIMEOUT_S: v-12
+      app.configmap.STREAMING_CLOSE_TIMEOUT_S: v-13
+      app.configmap.STREAMING_BATCH_LINGER_MS: v-14
+      app.configmap.STREAMING_BATCH_MAX_BYTES: v-15
+      app.configmap.STREAMING_MAX_BUFFERED_RECORDS: v-16
+      app.configmap.STREAMING_RECORD_RETRIES: v-17
+      app.configmap.STREAMING_COMPRESSION: v-18
+      app.configmap.STREAMING_REQUIRED_ACKS: v-19
+      app.configmap.STREAMING_CB_FAILURE_RATIO: v-20
+      app.configmap.STREAMING_CB_MIN_REQUESTS: v-21
+      app.configmap.STREAMING_CB_TIMEOUT_S: v-22
+      app.configmap.STREAMING_EVENT_POLICIES: v-23
+    asserts:
+      - equal: {path: data.STREAMING_ENABLED, value: v-0}
+      - equal: {path: data.STREAMING_HEALTH_CHECK_TIMEOUT, value: v-1}
+      - equal: {path: data.STREAMING_DATASCHEMA_BASE_URL, value: v-2}
+      - equal: {path: data.STREAMING_BROKERS, value: v-3}
+      - equal: {path: data.STREAMING_CLOUDEVENTS_SOURCE, value: v-4}
+      - equal: {path: data.STREAMING_CLIENT_ID, value: v-5}
+      - equal: {path: data.STREAMING_TOPIC_AUTO_PROVISION, value: v-6}
+      - equal: {path: data.STREAMING_TOPIC_PARTITIONS, value: v-7}
+      - equal: {path: data.STREAMING_TOPIC_REPLICATION_FACTOR, value: v-8}
+      - equal: {path: data.STREAMING_TLS_ENABLED, value: v-9}
+      - equal: {path: data.STREAMING_SASL_MECHANISM, value: v-10}
+      - equal: {path: data.STREAMING_SASL_ALLOW_PLAINTEXT, value: v-11}
+      - equal: {path: data.STREAMING_RECORD_DELIVERY_TIMEOUT_S, value: v-12}
+      - equal: {path: data.STREAMING_CLOSE_TIMEOUT_S, value: v-13}
+      - equal: {path: data.STREAMING_BATCH_LINGER_MS, value: v-14}
+      - equal: {path: data.STREAMING_BATCH_MAX_BYTES, value: v-15}
+      - equal: {path: data.STREAMING_MAX_BUFFERED_RECORDS, value: v-16}
+      - equal: {path: data.STREAMING_RECORD_RETRIES, value: v-17}
+      - equal: {path: data.STREAMING_COMPRESSION, value: v-18}
+      - equal: {path: data.STREAMING_REQUIRED_ACKS, value: v-19}
+      - equal: {path: data.STREAMING_CB_FAILURE_RATIO, value: v-20}
+      - equal: {path: data.STREAMING_CB_MIN_REQUESTS, value: v-21}
+      - equal: {path: data.STREAMING_CB_TIMEOUT_S, value: v-22}
+      - equal: {path: data.STREAMING_EVENT_POLICIES, value: v-23}
+  - it: leaves the streaming secret keys out of the Secret when unset
+    template: templates/secrets.yaml
+    asserts:
+      - notExists: {path: stringData.STREAMING_SASL_USERNAME}
+      - notExists: {path: stringData.STREAMING_SASL_PASSWORD}
+      - notExists: {path: stringData.STREAMING_TLS_CA_CERT}
+  - it: renders the streaming secret keys in the Secret, not the ConfigMap
+    template: templates/secrets.yaml
+    set:
+      app.secrets.STREAMING_SASL_USERNAME: s-0
+      app.secrets.STREAMING_SASL_PASSWORD: s-1
+      app.secrets.STREAMING_TLS_CA_CERT: s-2
+    asserts:
+      - equal: {path: stringData.STREAMING_SASL_USERNAME, value: s-0}
+      - equal: {path: stringData.STREAMING_SASL_PASSWORD, value: s-1}
+      - equal: {path: stringData.STREAMING_TLS_CA_CERT, value: s-2}
+  - it: refuses a streaming secret key under app.configmap
+    template: templates/configmap.yaml
+    set:
+      app.configmap.STREAMING_SASL_PASSWORD: x
+    asserts:
+      - failedTemplate: {}

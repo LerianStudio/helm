@@ -59,10 +59,11 @@ tests:
           value: BeforeHookCreation,HookSucceeded
       # A Job's pod template is immutable: without a helm hook a plain
       # `helm upgrade` patches it in place and fails on every image bump.
-      # post-install, never pre-install: the Secret it reads must exist.
+      # post-*, never pre-*: the Secret it reads must be this release's, or a
+      # password rotation fails in the hook and aborts the upgrade.
       - equal:
           path: metadata.annotations["helm.sh/hook"]
-          value: post-install,pre-upgrade
+          value: post-install,post-upgrade
       - equal:
           path: metadata.annotations["helm.sh/hook-delete-policy"]
           value: before-hook-creation,hook-succeeded

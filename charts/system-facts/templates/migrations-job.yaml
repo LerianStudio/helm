@@ -37,10 +37,13 @@ PLAIN HELM. argocd.argoproj.io/hook is read only by ArgoCD, so without a helm
 hook a plain `helm upgrade` patches this Job in place, and any change to its pod
 template (a new runner tag on every app bump, the helm.sh/chart label on every
 chart bump) is refused: a Job's spec.template is immutable. helm.sh/hook makes
-plain helm recreate it, as charts/midaz does. post-install, not pre-install, for
-the ordering reason above: the Secret exists by then. pre-upgrade reads the
-Secret the previous release left. ArgoCD ignores helm.sh/hook when its own hook
-annotation is present, so the Sync behaviour is unchanged.
+plain helm recreate it. post-install and post-upgrade, the helm counterpart of
+the Sync phase, for the ordering reason above: the hook runs once this release's
+Secret is applied. A pre-* hook would read the previous release's
+POSTGRES_PASSWORD, so the README's password rotation (ALTER ROLE, then a new
+system-facts.secrets.POSTGRES_PASSWORD and helm upgrade) would fail in the hook
+and abort the upgrade before the new Secret lands. ArgoCD ignores helm.sh/hook
+when its own hook annotation is present, so the Sync behaviour is unchanged.
 
 JOB NAME carries no tag: the ArgoCD hook delete policy (BeforeHookCreation)
 recreates the Job on every sync, so a fixed name cannot leave a stale Job behind.
@@ -93,7 +96,7 @@ metadata:
        tracks progress in schema_migrations. */}}
     argocd.argoproj.io/hook: Sync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
-    helm.sh/hook: post-install,pre-upgrade
+    helm.sh/hook: post-install,post-upgrade
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
     {{- with $m.annotations }}
     {{- toYaml . | nindent 4 }}

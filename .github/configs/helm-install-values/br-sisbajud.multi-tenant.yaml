@@ -1,0 +1,26 @@
+# Multi-tenant mode of charts/br-sisbajud, layered on helm-render-values/br-sisbajud.yaml
+# (the dev bundle, the throwaway JWT key and the license placeholder).
+# Everything here is fictitious: the boot of this mode never dials the Tenant
+# Manager or the Access Manager, so the pod reaches Ready without either. The
+# bundled Valkey carries the tenant Redis, with auth off so no password has to be
+# shared between the subchart Secret and MULTI_TENANT_REDIS_PASSWORD. The Valkey
+# host follows the release the gate gives this mode (br-sisbajud-multi-tenant),
+# in the release's own namespace.
+global:
+  auth:
+    enabled: true
+    host: "http://access-manager.invalid:4000"
+  multiTenant:
+    enabled: true
+    url: "http://tenant-manager.invalid:4026"
+    redisHost: "br-sisbajud-multi-tenant-valkey-primary"
+
+brSisbajud:
+  configmap:
+    MULTI_TENANT_ALLOW_INSECURE_HTTP: "true"
+  secrets:
+    MULTI_TENANT_SERVICE_API_KEY: "it-not-a-real-key"
+
+valkey:
+  auth:
+    enabled: false

@@ -1,0 +1,35 @@
+name: Chart Image Refs
+
+# Blocks a pull request whose chart points at an image that does not exist,
+# through the shared helm-image-refs workflow: the scope comes from the pull
+# request's files, every chart in it is checked (subchart images included), and
+# the result is commented on the pull request as the push bot.
+#
+# NO `paths:` FILTER, DELIBERATELY: this is a required status check, and a required
+# check that does not run on every pull request leaves the merge box waiting. When
+# no chart changed, the verify job is skipped and the gate reports success.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chart-image-refs-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  image-refs:
+    permissions:
+      contents: read
+      pull-requests: write # the report comment
+      packages: read # private GHCR images
+    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-image-refs.yml@tier-1
+    with:
+      self_path: .github/workflows/chart-image-refs.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_IMAGE_PULL_TOKEN }}
+      APP_ID: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_PRIVATE_KEY }}

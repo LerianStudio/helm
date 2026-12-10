@@ -1,17 +1,44 @@
 name: Helm Release
 
+# Caller of shared-workflows-public's helm-chart-release.yml, which detects the
+# changed charts (only the line's chart on a maintenance/hotfix branch, after
+# checking the committed .releaserc declares the line), runs the gates (lint, render,
+# image refs, prerelease refusal), catches up with the branch and runs
+# semantic-release with the committed .github/configs/.releaserc.json, whose prepare
+# step pushes the package to GHCR and Docker Hub before the tag exists.
+#
+# What stays here runs only for what that call published, and only from main: the
+# README version matrix, the Slack notification and the GitOps pins. A dispatch
+# either dry-runs the release (no release_run_id) or re-runs the GitOps pins of an
+# earlier run (release_run_id).
+
 on:
+  workflow_dispatch:
+    inputs:
+      release_run_id:
+        description: 'Recovery: a push-to-main Helm Release run whose published charts get their GitOps pins again. Leave empty for a dry run'
+        required: false
+        type: string
+        default: ''
+      # A dispatch without release_run_id is always a dry run: a real release only
+      # ever comes from a push.
+      charts:
+        description: Comma-separated chart directories to dry-run, e.g. midaz (empty takes the last commit's charts)
+        type: string
+        default: ''
   push:
     branches:
       - main
-      - develop
       # Chart line branches for legacy patches, e.g. maintenance/midaz-5.7.x.
       # maintenance/* is the convention; hotfix/* stays accepted so lines created
       # under the old prefix keep releasing until they are renamed.
       - 'maintenance/*.x'
       - 'hotfix/*.x'
     paths-ignore:
-      - 'README.md'
+      # A README edit publishes no chart version: charts.lerian.studio serves main,
+      # and the packaged README catches up at the chart's next release.
+      - '**/README.md'
+      - '**/README.params.md'
       - '**/CHANGELOG.md'
       - '.github/workflows/**'
       - '.github/configs/**'
@@ -19,198 +46,97 @@ on:
       - '**/docs/**'
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 jobs:
-  get-changed-paths:
-    if: github.actor != 'lerian-studio-midaz-push-bot[bot]'
-    name: Get Changed Paths
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    outputs:
-      matrix: ${{ steps.restrict.outputs.matrix }}
-      chart_line_chart: ${{ steps.restrict.outputs.chart_line_chart }}
-      chart_line_range: ${{ steps.restrict.outputs.chart_line_range }}
+  release:
+    # The push bot's own pushes are this workflow's release commits and are skipped, except the
+    # merge chart-bump-merge.yml makes with the same bot, which it marks in the commit body.
+    # Change this marker together with that workflow's merge_marker (shared default).
+    if: >-
+      (github.event_name == 'push'
+       && (github.actor != 'lerian-studio-midaz-push-bot[bot]'
+           || contains(github.event.head_commit.message, 'Auto-merged-by: chart-bump-automerge')))
+      || (github.event_name == 'workflow_dispatch' && inputs.release_run_id == '')
+    permissions:
+      contents: read
+      packages: write # helm push to GHCR with the job token
+    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-chart-release.yml@tier-1
+    with:
+      # The whole config, used as is; a chart line's own copy must declare the line.
+      releaserc_source: committed
+      enable_image_refs: true
+      enable_prerelease_refusal: true
+      dry_run: ${{ github.event_name == 'workflow_dispatch' }}
+      charts: ${{ github.event_name == 'workflow_dispatch' && inputs.charts || '' }}
+    secrets:
+      APP_ID: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_PRIVATE_KEY }}
+      GPG_KEY: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY }}
+      GPG_KEY_PASSWORD: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY_PASSWORD }}
+      GIT_USER_NAME: ${{ secrets.LERIAN_CI_CD_USER_NAME }}
+      GIT_USER_EMAIL: ${{ secrets.LERIAN_CI_CD_USER_EMAIL }}
+      # The .releaserc pushes every package to Docker Hub as well as GHCR.
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_IMAGE_PUSH_TOKEN }}
+
+  # The root README version matrix, from the repo root and not by
+  # @semantic-release/git: semantic-release runs with cwd = the chart dir, and that
+  # plugin only stages files inside it, so a `../../README.md` asset was silently
+  # dropped. Only on main: a maintenance line must not rewrite the "latest" row. The
+  # commit touches README.md alone, which the trigger's paths-ignore skips.
+  sync-readme:
+    name: Sync README version matrix
+    needs: release
+    if: >-
+      !cancelled()
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+      && needs.release.outputs.has_published == 'true'
+    # The reusable's release group (helm-chart-release.yml's release job): the README
+    # push never lands while a release leg of the same branch is between its catch-up
+    # and semantic-release's push. Queued, so a waiting sync is never cancelled.
+    # Change it together with the reusable's group name.
+    concurrency:
+      group: helm-chart-release-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+      queue: max
+    # Holds the GPG key and the App token that bypasses the main ruleset.
+    runs-on: ${{ vars.RELEASE_RUNNERS || vars.FALLBACK_RUNNERS }}
+    permissions:
+      contents: read
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
-
-      - name: Get changed paths
-        id: changed-paths
-        uses: LerianStudio/github-actions-shared-workflows/src/config/changed-paths@tier-2
-        with:
-          # No trailing slash. This composite matches "<filter>" or "<filter>/*",
-          # where the archived action did a plain prefix match, so "charts/"
-          # would match nothing here and empty the matrix without saying so.
-          filter-paths: charts
-          get-app-name: true
-          path-level: 2
-
-      - name: Restrict matrix on chart line branches
-        id: restrict
-        env:
-          MATRIX: ${{ steps.changed-paths.outputs.matrix }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-
-          CHART=""
-          RANGE=""
-
-          case "${REF_NAME}" in
-            maintenance/*.x|hotfix/*.x)
-              STEM="${REF_NAME#*/}"
-              # Leading zeros are rejected: semver reads 01.02.x as an invalid range
-              CHART=$(printf '%s' "${STEM}" | sed -nE 's/^(.+)-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.x$/\1/p')
-              RANGE=$(printf '%s' "${STEM}" | sed -nE 's/^.+-((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.x)$/\1/p')
-
-              # The trigger glob is looser than this parser, so a branch such as
-              # maintenance/foo.x or maintenance/midaz-5.x reaches here unparsed.
-              # Falling through would release every changed chart without a range.
-              if [ -z "${CHART}" ] || [ -z "${RANGE}" ]; then
-                echo "::error::'${REF_NAME}' looks like a chart line branch but does not match <chart>-<major>.<minor>.x — refusing to release"
-                exit 1
-              fi
-              ;;
-          esac
-
-          if [ -z "${CHART}" ]; then
-            {
-              echo "matrix=${MATRIX}"
-              echo "chart_line_chart="
-              echo "chart_line_range="
-            } >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "::notice::Chart line branch — restricting the release matrix to '${CHART}' in range ${RANGE}"
-
-          # A chart line branch releases only its own chart. Anything else that
-          # changed on the branch would be released with the wrong version range.
-          RESTRICTED=$(printf '%s' "${MATRIX}" | jq -c --arg chart "${CHART}" '[.[] | select(.name == $chart)]')
-
-          if [ "${RESTRICTED}" = "[]" ]; then
-            echo "::notice::No change to charts/${CHART} in this push — nothing to release"
-          fi
-
-          {
-            echo "matrix=${RESTRICTED}"
-            echo "chart_line_chart=${CHART}"
-            echo "chart_line_range=${RANGE}"
-          } >> "$GITHUB_OUTPUT"
-
-  release-helm-chart:
-    needs: get-changed-paths
-    name: Release Helm Chart
-    if: needs.get-changed-paths.outputs.matrix != '[]'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    strategy:
-      max-parallel: 1
-      fail-fast: false
-      matrix:
-        chart: ${{ fromJson(needs.get-changed-paths.outputs.matrix) }}
-    steps:
+      # Scoped to this repository and to contents.
       - name: Generate GitHub App Token
         id: app-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_APP_ID }}
           private-key: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
 
-      - name: Checkout code
-        uses: actions/checkout@v4
+      # The branch tip, not the pushed commit: the release legs committed and pushed
+      # after it. Public repository: the clone needs no credential.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ github.ref_name }}
+          persist-credentials: false
+          fetch-depth: 0 # the chart tags: each row is read from its release tag
 
-      - name: Update Last Changes
-        run: git pull origin ${{ github.ref_name }}
-
-      - name: Set up Helm
-        id: setup-helm
-        continue-on-error: true
-        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
-
-      - name: Set up Homebrew
-        id: setup-homebrew
-        if: ${{ steps.setup-helm.outcome == 'failure' }}
-        uses: Homebrew/actions/setup-homebrew@f119db709c0cd61731df77f0dd22c87511ee9b6a
-
-      - name: Install Helm
-        id: install-helm
-        if: ${{ steps.setup-helm.outcome == 'failure' }}
-        shell: bash
-        run: |
-          brew install helm
-
-      - name: Setup Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.21'
-          cache-dependency-path: .github/scripts/go.sum
+          go-version-file: .github/scripts/go.mod
+          cache: false
 
-      - name: Helm Dependency Update
-        env:
-          CHART_WORKING_DIR: ${{ matrix.chart.working_dir }}
-        run: helm dependency update "$CHART_WORKING_DIR"
-
-      - name: Helm Lint
-        env:
-          CHART_WORKING_DIR: ${{ matrix.chart.working_dir }}
-        run: helm lint "$CHART_WORKING_DIR"
-
-      - name: Render Helm Chart
+      - name: Build the matrix updater
         working-directory: .github/scripts
-        env:
-          CHART_WORKING_DIR: ${{ matrix.chart.working_dir }}
-        run: |
-          chart_name="$(basename "$CHART_WORKING_DIR")"
-          go run ./validate-helm-charts --root ../.. --render-gate --charts "$chart_name"
-
-      #- name: Run helm unittest
-      #  id: unittest
-      #  run: |
-      #    helm plugin install https://github.com/helm-unittest/helm-unittest.git --verify=false
-      #    helm unittest ${{ matrix.chart.working_dir }}
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Login to GitHub Container Registry
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u lerianstudio --password-stdin
-
-      # `helm registry login` writes to Helm's own registry config, which the Docker
-      # CLI never reads. The image gate below inspects manifests through the Docker
-      # CLI, so GHCR needs a login there as well.
-      - name: Log in to GitHub Container Registry (Docker CLI)
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
-        with:
-          registry: ghcr.io
-          username: lerianstudio
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Last gate before the release runs. `helm lint` and the render gate above prove
-      # the chart is well-formed; neither one looks at whether the images it points to
-      # were ever published. A migration image whose tag is inherited from the app tag
-      # is the recurring case: the chart renders perfectly and the install fails on
-      # ImagePullBackOff. Failing here leaves the chart unpublished, because the tag,
-      # the changelog and the `helm push` all happen inside the semantic-release step
-      # further down.
-      - name: Verify referenced images exist
-        uses: LerianStudio/github-actions-shared-workflows/src/validate/helm-image-refs@develop
-        with:
-          chart-path: ${{ matrix.chart.working_dir }}
-          values-file: .github/configs/helm-render-values/${{ matrix.chart.name }}.yaml
+        run: go build -o "${RUNNER_TEMP}/update-chart-version-readme" ./update-chart-version-readme
 
       - name: Import GPG key
-        uses: crazy-max/ghaction-import-gpg@v6
-        id: import_gpg
+        uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
         with:
           gpg_private_key: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY }}
           passphrase: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY_PASSWORD }}
@@ -220,196 +146,150 @@ jobs:
           git_user_signingkey: true
           git_commit_gpgsign: true
 
-      - name: Build scripts
-        run: |
-          cd .github/scripts
-          go build -o update-chart-version-readme-bin ./update-chart-version-readme
-
-      - name: Generate .releaserc file
-        env:
-          CHART_LINE_RANGE: ${{ needs.get-changed-paths.outputs.chart_line_range }}
-          BRANCH_NAME: ${{ github.ref_name }}
-        run: |
-          CHART_NAME="${{ matrix.chart.name }}"
-          CHART_PATH="${{ matrix.chart.working_dir }}"
-
-          # cwd for Semantic Release is the chart dir (working_directory below),
-          # so exec/helm3/git plugin paths must be relative to it, not repo root.
-          #
-          # semantic-release-monorepo rewrites ${nextRelease.version} to the full
-          # git tag (not the plain semver) for the exec plugin's "success"/"fail"
-          # steps specifically — it still resolves to plain semver in "prepare"
-          # and "publish".
-          # Keep the README update in prepareCmd so @semantic-release/git can
-          # commit it. Package and push in publishCmd, after the release commit/tag
-          # succeeds and before the success notification. A fresh temporary
-          # directory lets Helm determine the exact package filename from
-          # Chart.yaml, so publishCmd does not depend on nextRelease.version.
-          jq \
-            --arg tagFormat "$CHART_NAME-v\${version}" \
-            --arg publishCmd "PACKAGE_DIR=\$(mktemp -d) && helm package . --destination \"\$PACKAGE_DIR\" && set -- \"\$PACKAGE_DIR\"/*.tgz && [ \"\$#\" -eq 1 ] && helm push \"\$1\" oci://ghcr.io/lerianstudio" \
-            --arg prepareCmd "cd ../.. && ./.github/scripts/update-chart-version-readme-bin --chart $CHART_NAME --version \${nextRelease.version}" \
-            '.plugins[2][1].chartPath = "." |
-              .plugins[4][1].assets = ["Chart.yaml", "../../README.md"] |
-              .tagFormat = $tagFormat |
-              del(.plugins[3][1].successCmd) |
-              .plugins[3][1].publishCmd = $publishCmd |
-              .plugins[3][1].prepareCmd = $prepareCmd' \
-            .github/configs/.releaserc.json > "$CHART_PATH/.releaserc"
-
-          # On a chart line branch, register it as a semantic-release maintenance
-          # branch so the next version stays inside its range (e.g. 5.7.x -> 5.7.1)
-          if [ -n "${CHART_LINE_RANGE}" ]; then
-            jq \
-              --arg name "${BRANCH_NAME}" \
-              --arg range "${CHART_LINE_RANGE}" \
-              '.branches += [{name: $name, range: $range, channel: $range}]' \
-              "$CHART_PATH/.releaserc" > "$CHART_PATH/.releaserc.tmp" && mv "$CHART_PATH/.releaserc.tmp" "$CHART_PATH/.releaserc"
-          fi
-
-          jq . "$CHART_PATH/.releaserc"
-
-      - name: Init ephemeral package.json
-        working-directory: ${{ matrix.chart.working_dir }}
-        run: '[ -f package.json ] || npm init -y >/dev/null'
-
-      - name: Semantic Release
-        uses: cycjimmy/semantic-release-action@16ca923e6ccbb50770c415a0ccd43709a8c5f7a4 # v4.2.2
-        id: semantic_changelog
-        with:
-          working_directory: ${{ matrix.chart.working_dir }}
-          ci: false
-          semantic_version: 23.0.8
-          extra_plugins: |
-            conventional-changelog-conventionalcommits@v7.0.2
-            semantic-release-monorepo@8.0.2
-            semantic-release-helm3
-            @semantic-release/exec@6.0.3
-            @semantic-release/git
+      - name: Sync and push
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          BRANCH: ${{ github.ref_name }}
+          PUBLISHED: ${{ needs.release.outputs.published_charts }}
           GIT_AUTHOR_NAME: ${{ secrets.LERIAN_CI_CD_USER_NAME }}
           GIT_AUTHOR_EMAIL: ${{ secrets.LERIAN_CI_CD_USER_EMAIL }}
           GIT_COMMITTER_NAME: ${{ secrets.LERIAN_CI_CD_USER_NAME }}
           GIT_COMMITTER_EMAIL: ${{ secrets.LERIAN_CI_CD_USER_EMAIL }}
-
-      # What this leg published, recorded by the leg itself. A matrix cannot
-      # report a value per leg — every leg writes the same job output and the
-      # last one wins — so each leg leaves its result as an artifact instead.
-      - name: Record what this leg published
-        if: steps.semantic_changelog.outputs.new_release_published == 'true'
-        env:
-          CHART: ${{ matrix.chart.name }}
-          WORKING_DIR: ${{ matrix.chart.working_dir }}
-          VERSION: ${{ steps.semantic_changelog.outputs.new_release_version }}
         run: |
           set -euo pipefail
+          synced=()
+          while IFS=$'\t' read -r name version; do
+            tag="${name}-v${version}"
+            # Two runs can publish the same chart and finish out of order; only the
+            # chart's newest stable tag may move its row, so an older run never writes
+            # its version over a newer one.
+            latest=$(git tag -l "${name}-v*" --sort=-v:refname | grep -vE -- '-(alpha|beta|rc)' | head -1 || true)
+            if [ "${tag}" != "${latest}" ]; then
+              echo "::notice::${tag} is not ${name}'s newest release (${latest:-none}); row left as is"
+              continue
+            fi
+            # The updater reads the app versions from charts/<chart>; give it the tree
+            # that was published, not the branch tip, then put the tip back.
+            git checkout -q "${tag}" -- "charts/${name}"
+            # A chart without a section in the README has no row to move (the updater
+            # exits 3); the release already shipped, so that is a warning. Any other
+            # failure (README unreadable or unwritable, or a section whose matrix no
+            # longer parses) fails the job.
+            rc=0
+            "${RUNNER_TEMP}/update-chart-version-readme" --chart "${name}" --version "${version}" || rc=$?
+            # Back to the branch tip exactly: drop what the tag added or the tip
+            # deleted, and the whole directory if the tip no longer has the chart.
+            git rm -rq --cached --ignore-unmatch -- "charts/${name}"
+            rm -rf -- "charts/${name}"
+            if git cat-file -e "HEAD:charts/${name}" 2>/dev/null; then
+              git checkout -q HEAD -- "charts/${name}"
+            fi
+            if [ "${rc}" -eq 3 ]; then
+              echo "::warning::README.md has no section for ${name}; not synced"
+              continue
+            elif [ "${rc}" -ne 0 ]; then
+              echo "::error::README version matrix updater failed for ${name} (exit ${rc})"
+              exit "${rc}"
+            fi
+            synced+=("${name} ${version}")
+          done < <(jq -r '.[] | [.name, .version] | @tsv' <<< "${PUBLISHED}")
 
-          # The published artifact is the Chart.yaml `name`, which carries a
-          # -helm suffix the directory does not: charts/midaz publishes as
-          # midaz-helm. The deployment matrix in the GitOps repository, on the
-          # other hand, is keyed by the directory.
-          artifact=$(awk '
-            /^name:/ {
-              sub(/^name:[ \t]*/, ""); sub(/[ \t]*#.*$/, "")
-              gsub(/^["'"'"']|["'"'"']$/, ""); sub(/[ \t]+$/, "")
-              print; exit
-            }' "${WORKING_DIR}/Chart.yaml")
-
-          if [ -z "$artifact" ]; then
-            echo "::error::Could not read the chart name from ${WORKING_DIR}/Chart.yaml"
-            exit 1
+          if git diff --quiet -- README.md; then
+            echo "README version matrix already current"
+            exit 0
           fi
 
-          mkdir -p published
-          jq -n --arg name "$CHART" --arg artifact "$artifact" --arg version "$VERSION" \
-            '{name: $name, artifact: $artifact, version: $version}' \
-            | tee "published/${CHART}.json"
+          git add README.md
+          git commit -S -q -m "chore(readme): sync version matrix to $(IFS=,; echo "${synced[*]}") [skip ci]" -- README.md
 
-      - name: Upload what this leg published
-        if: steps.semantic_changelog.outputs.new_release_published == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: published-${{ matrix.chart.name }}
-          path: published/${{ matrix.chart.name }}.json
-          retention-days: 1
+          # The token reaches git through an env-scoped credential helper, never the
+          # remote URL, which would sit in every git process's argv.
+          # shellcheck disable=SC2016 # $GITHUB_TOKEN expands when git runs the helper
+          export GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0='credential.https://github.com.helper' \
+            GIT_CONFIG_VALUE_0='!f() { if [ "$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$GITHUB_TOKEN"; fi; }; f'
+          url="https://github.com/${GITHUB_REPOSITORY}.git"
 
-
-
-      # Only deployable Lerian PRODUCTS/PLUGINS belong in the Plugin Lifecycle
-      # Management. Two chart kinds are exempt and must NOT be registered there:
-      #   1. Library charts (type: library) — consumed by other charts, not deployable.
-      #   2. Dependency wrappers (annotation lerian.studio/chart-type: dependency-wrapper,
-      #      e.g. lerian-consul) — they deploy third-party infra we curate, not a Lerian
-      #      product to register/announce as a release.
-      - name: Detect lifecycle-exempt chart
-        id: chart-kind
-        env:
-          CHART_WORKING_DIR: ${{ matrix.chart.working_dir }}
-        run: |
-          # YAML-aware: read the parsed .type and .annotations["lerian.studio/chart-type"]
-          # so quoted scalars, inline comments and flow mappings are handled and the match is
-          # scoped to the real keys (a grep could match the same text in a comment/other scalar).
-          SKIP=$(python3 -c 'import yaml,sys; c=yaml.safe_load(open(sys.argv[1])) or {}; print("true" if (str(c.get("type","")).lower()=="library" or (c.get("annotations") or {}).get("lerian.studio/chart-type")=="dependency-wrapper") else "false")' "$CHART_WORKING_DIR/Chart.yaml")
-          echo "skip_lifecycle=$SKIP" >> "$GITHUB_OUTPUT"
-          if [ "$SKIP" = "true" ]; then
-            echo "::notice::$CHART_WORKING_DIR is lifecycle-exempt (library or dependency-wrapper) — skipping Plugin Lifecycle Management."
-          fi
-
-      - name: Publish Release in Plugin Lifecycle Management
-        if: github.ref == 'refs/heads/main' && steps.chart-kind.outputs.skip_lifecycle != 'true'
-        uses: LerianStudio/github-actions-shared-workflows/src/deploy/lifecycle-management-publish@v1.57.0
-        with:
-          chart-name: "${{ matrix.chart.name }}"
-          application-ids: ${{ vars.APPLICATION_IDS }}
-          lifecycle-api-token: ${{ secrets.LIFECYCLE_API_TOKEN }}
-          working-directory: ${{ matrix.chart.working_dir }}
+          # A merge can land between the checkout and this push; rebase onto it and
+          # retry rather than drop the rows.
+          for attempt in 1 2 3 4 5; do
+            if git pull --quiet --rebase --autostash "${url}" "${BRANCH}" && git push --quiet "${url}" "HEAD:${BRANCH}"; then
+              echo "README version matrix synced (attempt ${attempt})"
+              exit 0
+            fi
+            echo "push attempt ${attempt} failed, retrying"
+            sleep $(( attempt * 3 ))
+          done
+          echo "::error::could not push the README version matrix sync"
+          exit 1
 
   notify-release:
-    needs:
-      - get-changed-paths
-      - release-helm-chart
+    needs: [release, sync-readme]
     name: 📢 Release Notification
-    if: needs.get-changed-paths.outputs.matrix != '[]' && github.ref == 'refs/heads/main'
+    # Only for what was published (it used to post for every chart in scope).
+    if: >-
+      !cancelled()
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+      && needs.release.outputs.has_published == 'true'
     strategy:
       max-parallel: 1
       fail-fast: false
       matrix:
-        chart: ${{ fromJson(needs.get-changed-paths.outputs.matrix) }}
+        chart: ${{ fromJson(needs.release.outputs.published_charts) }}
     uses: ./.github/workflows/release-notification.yml
     with:
       chart_name: ${{ matrix.chart.name }}
-      chart_path: ${{ matrix.chart.working_dir }}
+      chart_path: charts/${{ matrix.chart.name }}
     secrets:
       SLACK_BOT_TOKEN_HELM: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
       SLACK_CHANNEL_OPS: ${{ secrets.SLACK_CHANNEL_OPS }}
       SLACK_GROUP_TECH_SUPPORT: ${{ secrets.SLACK_GROUP_TECH_SUPPORT }}
 
-  # ---------------------------------------------------------------------------
-  # Pin the freshly published charts into the GitOps repository.
-  #
-  # Only from the default branch. develop and the maintenance/*.x lines also
-  # release, but their versions are not what the internal tier should track: a
-  # maintenance release of an older line would pin the environments *backwards*.
-  # ---------------------------------------------------------------------------
-  collect-published-charts:
-    name: Collect Published Charts
-    needs: [get-changed-paths, release-helm-chart]
+  # Recovery: re-run only the GitOps pins of an earlier push-to-main release run,
+  # from the records its release legs left. A dispatch with release_run_id does
+  # nothing else.
+  recover:
+    name: Collect Published Charts (recovery)
     if: >-
-      needs.get-changed-paths.outputs.matrix != '[]' &&
-      github.ref_name == github.event.repository.default_branch
-    runs-on: ${{ vars.GENERAL_RUNNERS || 'blacksmith-4vcpu-ubuntu-2404' }}
+      github.event_name == 'workflow_dispatch' &&
+      inputs.release_run_id != '' &&
+      github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ${{ (github.event.repository.visibility == 'public' && vars.PUBLIC_RUNNERS) || vars.GENERAL_RUNNERS || vars.FALLBACK_RUNNERS }}
     outputs:
       matrix: ${{ steps.collect.outputs.matrix }}
     steps:
-      # No checkout: every version comes from the leg that published it, so
-      # there is no working tree to read and no token to persist.
+      - name: Validate recovery source
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+        with:
+          script: |
+            const id = process.env.RELEASE_RUN_ID;
+            if (!/^[1-9][0-9]*$/.test(id)) throw new Error('Release run ID must be a positive integer');
+            const repo = `${context.repo.owner}/${context.repo.repo}`;
+            const {data: run} = await github.rest.actions.getWorkflowRun({...context.repo, run_id: id});
+            if (run.repository?.full_name !== repo || run.head_repository?.full_name !== repo ||
+                run.event !== 'push' || run.head_branch !== 'main' ||
+                run.path !== '.github/workflows/release.yml') {
+              throw new Error('Recovery source is not a push to main by this release workflow');
+            }
+
+      # No checkout: every version comes from the leg that published it. The legs of
+      # helm-chart-release name their records helm-chart-release-published-<call>-<chart>;
+      # runs from before the adoption named them published-<chart>. The source run
+      # holds one release call, so the wildcard picks only its records.
       - name: Download what each leg published
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          pattern: published-*
+          pattern: '*published-*'
           path: published
           merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.release_run_id }}
 
       - name: Collect them into one matrix
         id: collect
@@ -420,43 +300,146 @@ jobs:
           # matches nothing, which is a legitimate outcome rather than an error.
           mkdir -p published
 
-          # Empty when no chart in this run produced a release — semantic-release
-          # finds nothing releasable on a docs-only or chore-only change.
-          MATRIX=$(find published -name '*.json' -type f -print0 2>/dev/null \
+          MATRIX=$(find published -name '*.json' -type f -print0 \
             | sort -z \
-            | xargs -0 --no-run-if-empty jq -s -c '.' \
-            || echo '[]')
+            | xargs -0 --no-run-if-empty jq -s -c '.')
           MATRIX=${MATRIX:-[]}
+          if [[ "$MATRIX" == '[]' ]]; then
+            echo '::error::The source run has no published chart artifacts (none published, or the 1-day retention expired)'
+            exit 1
+          fi
 
           echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
           printf '%s' "$MATRIX" | jq .
 
+  # ---------------------------------------------------------------------------
+  # Pin the freshly published charts into the GitOps repository.
+  #
+  # Only from the default branch. The maintenance/*.x lines also release, but
+  # their versions are not what the internal tier should track: a maintenance
+  # release of an older line would pin the environments *backwards*.
+  # ---------------------------------------------------------------------------
   update-gitops:
     name: Update GitOps
-    needs: collect-published-charts
-    if: needs.collect-published-charts.outputs.matrix != '[]'
+    needs: [release, recover]
+    # A failed sibling leg must not cost the charts that did publish their GitOps pins:
+    # the reusable's collect job reports every chart that published, whatever the
+    # other legs did.
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.release.outputs.has_published == 'true') ||
+       (github.event_name == 'workflow_dispatch' && needs.recover.result == 'success'
+        && needs.recover.outputs.matrix != '[]'))
     strategy:
       # Serial: every leg commits to the same GitOps repository, and racing
       # pushes would spend the composite's single rebase retry on each other.
       max-parallel: 1
       fail-fast: false
       matrix:
-        chart: ${{ fromJson(needs.collect-published-charts.outputs.matrix) }}
-    uses: LerianStudio/github-actions-shared-workflows/.github/workflows/gitops-chart-update.yml@tier-2
-    with:
-      chart_name: ${{ matrix.chart.name }}
-      chart_version: ${{ matrix.chart.version }}
-      # Environments pinned to a different OCI repository — the alpha/ and
-      # alpha-internal/ channels — are left alone: the composite only edits
-      # releases whose chart matches this reference exactly.
-      chart_ref: oci://ghcr.io/lerianstudio/${{ matrix.chart.artifact }}
-    # Named rather than inherited: this job hands credentials to another
-    # repository's workflow, and `inherit` would pass everything this release
-    # holds — the Slack tokens, the App key — not the six it needs.
-    secrets:
-      MANAGE_TOKEN: ${{ secrets.MANAGE_TOKEN }}
-      ARGOCD_TOKEN: ${{ secrets.ARGOCD_TOKEN }}
-      LERIAN_CI_CD_USER_GPG_KEY: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY }}
-      LERIAN_CI_CD_USER_GPG_KEY_PASSWORD: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY_PASSWORD }}
-      LERIAN_CI_CD_USER_NAME: ${{ secrets.LERIAN_CI_CD_USER_NAME }}
-      LERIAN_CI_CD_USER_EMAIL: ${{ secrets.LERIAN_CI_CD_USER_EMAIL }}
+        chart: ${{ fromJson(github.event_name == 'push' && needs.release.outputs.published_charts || needs.recover.outputs.matrix) }}
+    permissions:
+      contents: read
+    concurrency:
+      group: helm-gitops-main
+      cancel-in-progress: false
+      queue: max
+    runs-on: ${{ vars.GITOPS_RUNNERS || vars.FALLBACK_RUNNERS }}
+    steps:
+      - name: Refuse to sync without the GitOps runner
+        if: vars.GITOPS_RUNNERS == ''
+        shell: bash
+        run: |
+          echo '::error::GITOPS_RUNNERS is unset; the hosted fallback cannot reach ArgoCD'
+          exit 1
+
+      - name: Require GitOps and signing secrets
+        shell: bash
+        env:
+          MANAGE_TOKEN: ${{ secrets.MANAGE_TOKEN }}
+          LERIAN_CI_CD_USER_GPG_KEY: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY }}
+          LERIAN_CI_CD_USER_GPG_KEY_PASSWORD: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY_PASSWORD }}
+          LERIAN_CI_CD_USER_NAME: ${{ secrets.LERIAN_CI_CD_USER_NAME }}
+          LERIAN_CI_CD_USER_EMAIL: ${{ secrets.LERIAN_CI_CD_USER_EMAIL }}
+        run: |
+          set -euo pipefail
+          required=(MANAGE_TOKEN LERIAN_CI_CD_USER_GPG_KEY LERIAN_CI_CD_USER_GPG_KEY_PASSWORD LERIAN_CI_CD_USER_NAME LERIAN_CI_CD_USER_EMAIL)
+          missing=()
+          for name in "${required[@]}"; do
+            [[ -n "${!name:-}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Empty secret(s): ${missing[*]}. Set them on the calling repository or grant it access to the organization secret."
+            exit 1
+          fi
+
+      - name: Require ArgoCD settings
+        shell: bash
+        env:
+          ARGOCD_TOKEN: ${{ secrets.ARGOCD_TOKEN }}
+          ARGOCD_URL: ${{ vars.ARGOCD_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ARGOCD_URL:-}" || -z "${ARGOCD_TOKEN:-}" ]]; then
+            echo '::error::ARGOCD_URL or ARGOCD_TOKEN is empty'
+            exit 1
+          fi
+
+      # The GitOps pool is self-hosted and keeps its home directory between jobs.
+      # A registry login left there (gitops-chart-update logs in to ghcr.io and
+      # never logs out) outlives its token, and helm then sends the expired
+      # credential even to public charts and gets denied. RUNNER_TEMP is emptied
+      # at the start of every job, so registry state kept there cannot leak.
+      - name: Isolate registry credentials to this job
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/registry/docker"
+          {
+            echo "HELM_REGISTRY_CONFIG=${RUNNER_TEMP}/registry/helm-config.json"
+            echo "DOCKER_CONFIG=${RUNNER_TEMP}/registry/docker"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up Helm
+        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+
+      - name: Require the current published chart version
+        shell: bash
+        env:
+          CHART_ARTIFACT: ${{ matrix.chart.artifact }}
+          CHART_VERSION: ${{ matrix.chart.version }}
+        run: |
+          set -euo pipefail
+          # Outside a pipe, so a helm failure reports its own error instead of
+          # dying silently on pipefail.
+          if ! chart=$(helm show chart "oci://ghcr.io/lerianstudio/${CHART_ARTIFACT}" 2>&1); then
+            printf '%s\n' "$chart"
+            echo "::error::Could not read oci://ghcr.io/lerianstudio/${CHART_ARTIFACT} from the registry"
+            exit 1
+          fi
+          latest=$(awk '/^version: / {print $2}' <<<"$chart")
+          if [[ -z "$latest" || "$latest" != "$CHART_VERSION" ]]; then
+            echo "::error::Chart version ${CHART_VERSION} is not the current published stable version (${latest:-none})"
+            exit 1
+          fi
+
+      - name: Update the pinned chart version
+        uses: LerianStudio/shared-workflows-public/src/deploy/gitops-chart-update@v1
+        with:
+          chart-name: ${{ matrix.chart.name }}
+          chart-version: ${{ matrix.chart.version }}
+          chart-ref: oci://ghcr.io/lerianstudio/${{ matrix.chart.artifact }}
+          gitops-repository: ${{ vars.GITOPS_REPOSITORY }}
+          gitops-token: ${{ secrets.MANAGE_TOKEN }}
+          gpg-private-key: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY }}
+          gpg-passphrase: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY_PASSWORD }}
+          git-user-name: ${{ secrets.LERIAN_CI_CD_USER_NAME }}
+          git-user-email: ${{ secrets.LERIAN_CI_CD_USER_EMAIL }}
+          deployment-matrix-ref: main
+          target-envs: ''
+          fail-on-orphan: false
+          dry-run: false
+          enable-argocd-sync: true
+          argocd-url: ${{ vars.ARGOCD_URL }}
+          argocd-token: ${{ secrets.ARGOCD_TOKEN }}
+          argocd-sync-timeout: 600

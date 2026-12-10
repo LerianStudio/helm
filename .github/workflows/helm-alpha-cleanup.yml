@@ -1,8 +1,11 @@
 name: Helm Alpha Cleanup
 
 # Thin caller. The logic lives in the reusable helm-alpha-cleanup.yml of
-# github-actions-shared-workflows. Enforces the TTL (~3 days) of alpha releases:
-# deletes GHCR packages under alpha/* with tag *-alpha* older than 3 days.
+# shared-workflows-public. Enforces the TTL (~3 days) of alpha releases:
+# deletes alpha chart packages with tag *-alpha* older than 3 days.
+# Scope: only the alpha/ packages GHCR links to THIS repository (the charts it
+# publishes). alpha/* alone also matches container images of other repos
+# (alpha/br-sfn, alpha/product-console, ...), whose retention is their own.
 # Real releases (lerianstudio/*-helm) are out of scope via the alpha/ guard.
 #
 # This workflow had never once run. It died at startup on every schedule, which
@@ -33,12 +36,30 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ${{ (github.event.repository.visibility == 'public' && vars.PUBLIC_RUNNERS) || vars.GENERAL_RUNNERS || vars.FALLBACK_RUNNERS }}
+    outputs:
+      image_names: ${{ steps.names.outputs.image_names }}
+    steps:
+      - id: names
+        env:
+          GH_TOKEN: ${{ secrets.MANAGE_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          names=$(gh api 'orgs/${{ github.repository_owner }}/packages?package_type=container&per_page=100' --paginate \
+            --jq '.[] | select(.repository.full_name == env.REPO and (.name | startswith("alpha/"))) | .name' | paste -sd' ')
+          [ -n "$names" ] || { echo "::error::no alpha/ package is linked to $REPO"; exit 1; }
+          echo "image_names=$names" >> "$GITHUB_OUTPUT"
+
   cleanup:
+    needs: scope
     permissions:
       contents: read # the reusable workflow asks for it; job-level replaces, so it must be repeated
       packages: write # delete alpha version packages from GHCR
-    uses: LerianStudio/github-actions-shared-workflows/.github/workflows/helm-alpha-cleanup.yml@tier-2
+    uses: LerianStudio/shared-workflows-public/.github/workflows/helm-alpha-cleanup.yml@tier-1
     with:
+      image_names: ${{ needs.scope.outputs.image_names }}
       # schedule deletes for real; manual dispatch previews unless you turn dry_run off
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
     secrets:

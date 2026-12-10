@@ -1,5 +1,17 @@
 # System-facts Changelog
 
+## [1.4.0](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.4.0)
+
+✨ Features:
+- Added support for AWS IAM Roles Anywhere, so the deployment can authenticate to AWS through IAM Roles Anywhere. (#3458, @lerian-studio-midaz-push-bot)
+
+🧰 Maintenance:
+- Automated Helm chart update that moves the system-facts component to version `1.2.0`.
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/system-facts-v1.3.3...system-facts-v1.4.0)
+
+---
+
 ## [1.3.3](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.3.3)
 
 🛠️ Fixes:

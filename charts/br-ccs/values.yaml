@@ -57,38 +57,38 @@ global:
   #             > global.datastores.<type>.<field> > chart default.
   # Leave empty ({}) to keep the bundled-subchart / native-key defaults.
   datastores: {}
-    # postgres:
-    #   host: ""          # POSTGRES_HOST (host only; required when the subchart is off)
-    #   port: "5432"      # POSTGRES_PORT
-    #   user: "br-ccs"    # POSTGRES_USER
-    #   name: "br-ccs"    # POSTGRES_NAME (database name)
-    #   ssl: "require"    # POSTGRES_SSLMODE
-    #   replicaHost: ""   # POSTGRES_REPLICA_HOST (enables the replica block when set)
-    # redis:
-    #   host: ""          # REDIS_HOST (host:port; required when the subchart is off)
+  # postgres:
+  #   host: ""          # POSTGRES_HOST (host only; required when the subchart is off)
+  #   port: "5432"      # POSTGRES_PORT
+  #   user: "br-ccs"    # POSTGRES_USER
+  #   name: "br-ccs"    # POSTGRES_NAME (database name)
+  #   ssl: "require"    # POSTGRES_SSLMODE
+  #   replicaHost: ""   # POSTGRES_REPLICA_HOST (enables the replica block when set)
+  # redis:
+  #   host: ""          # REDIS_HOST (host:port; required when the subchart is off)
   # -- Env-wide multi-tenant infra (tenant-manager URL + its Redis), consumed by
   # lerian-common.multiTenant.env. Declare once; a component brCcs.configmap.<KEY>
   # still overrides. Only consulted when multi-tenancy is enabled (see
   # brCcs.multiTenant.enabled). Leave empty ({}) for the native-key / chart defaults.
   multiTenant: {}
-    # url: ""             # MULTI_TENANT_URL (required when MT enabled)
-    # redisHost: ""       # MULTI_TENANT_REDIS_HOST (required when MT enabled)
-    # redisPort: "6379"   # MULTI_TENANT_REDIS_PORT
-    # redisTls: "false"   # MULTI_TENANT_REDIS_TLS
+  # url: ""             # MULTI_TENANT_URL (required when MT enabled)
+  # redisHost: ""       # MULTI_TENANT_REDIS_HOST (required when MT enabled)
+  # redisPort: "6379"   # MULTI_TENANT_REDIS_PORT
+  # redisTls: "false"   # MULTI_TENANT_REDIS_TLS
   # -- Env-wide streaming (lib-streaming → Kafka), consumed by lerian-common.streaming.env.
   # Single-tenant only (each multi-tenant client brings its own brokers). SASL/broker
   # contract; STREAMING_SASL_PASSWORD is a secret. brokers is required in single-tenant.
   streaming: {}
-    # brokers: ""                 # STREAMING_BROKERS (required in single-tenant)
-    # tlsEnabled: "false"         # STREAMING_TLS_ENABLED
-    # saslMechanism: ""           # STREAMING_SASL_MECHANISM (PLAIN|SCRAM-SHA-256|SCRAM-SHA-512)
-    # saslUsername: ""            # STREAMING_SASL_USERNAME
+  # brokers: ""                 # STREAMING_BROKERS (required in single-tenant)
+  # tlsEnabled: "false"         # STREAMING_TLS_ENABLED
+  # saslMechanism: ""           # STREAMING_SASL_MECHANISM (PLAIN|SCRAM-SHA-256|SCRAM-SHA-512)
+  # saslUsername: ""            # STREAMING_SASL_USERNAME
   # -- Env-wide inbound auth (plugin-access-manager), consumed by lerian-common.globalValue
   # (block "auth"). A component brCcs.configmap.PLUGIN_AUTH_* still overrides.
   # Leave empty ({}) for the chart defaults (PLUGIN_AUTH_ENABLED=true, HOST unset; the chart then requires brCcs.configmap.PLUGIN_AUTH_HOST).
   auth: {}
-    # enabled: "true"             # PLUGIN_AUTH_ENABLED
-    # host: "http://plugin-access-manager:4000"  # PLUGIN_AUTH_HOST
+  # enabled: "true"             # PLUGIN_AUTH_ENABLED
+  # host: "http://plugin-access-manager:4000"  # PLUGIN_AUTH_HOST
 brCcs:
   # -- Multi-tenancy toggle (grouped API for MULTI_TENANT_ENABLED). The tenant-manager
   # URL + Redis infra come from global.multiTenant (or brCcs.configmap.MULTI_TENANT_*).
@@ -123,7 +123,7 @@ brCcs:
     # -- Image pull policy
     pullPolicy: IfNotPresent
     # -- Image tag used for deployment
-    tag: "1.2.0"
+    tag: "1.3.1"
   # -- PostgreSQL migrations job (Helm hook; ArgoCD PreSync for external PG,
   # PostSync for the bundled subchart). Runs the dedicated br-ccs-migrations
   # image (golang-migrate runner; the app image never migrates). The
@@ -288,7 +288,6 @@ brCcs:
 
     # Redis / Valkey password
     REDIS_PASSWORD: ""
-
     # Multi-tenant (tenant-manager) secrets
     # MULTI_TENANT_SERVICE_API_KEY: ""
     # MULTI_TENANT_REDIS_PASSWORD: ""
@@ -297,7 +296,6 @@ brCcs:
     # Crypto key (REQUIRED)
     # CCS_CRYPTO_MASTER_KEY — AES-256-GCM master key, 64 hex chars (openssl rand -hex 32).
     CCS_CRYPTO_MASTER_KEY: ""
-
     # License (lib-license-go) — validated at boot against the Lerian license
     # gateway (fail-closed). Held as a Secret; wire via a secrets manager or
     # existing Secret.
@@ -308,7 +306,6 @@ brCcs:
     OBJECT_STORAGE_STA_SECRET_KEY: ""
     OBJECT_STORAGE_CCS_ACCESS_KEY: ""
     OBJECT_STORAGE_CCS_SECRET_KEY: ""
-
     # Per-upstream M2M OAuth2 client credentials (single-tenant) — the client_id/client_secret
     # pair that authenticates br-ccs to each upstream (Reporter / STA / CRM) via
     # the plugin-auth token endpoint. Multi-tenant (SaaS) resolves per-tenant credentials
@@ -323,7 +320,6 @@ brCcs:
     # IdP M2M client (read by lib-auth when IDP_DECLARATION_ENABLED=true)
     # IDP_M2M_CLIENT_ID: ""
     # IDP_M2M_CLIENT_SECRET: ""
-
   # -- Existing secrets name
   useExistingSecret: false
   existingSecretName: ""

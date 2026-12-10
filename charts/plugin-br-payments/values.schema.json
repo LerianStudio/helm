@@ -99,6 +99,7 @@
               "ACCOUNT_VALIDATION_DISABLED",
               "AGGRESSIVE_RATE_LIMIT_MAX",
               "AGGRESSIVE_RATE_LIMIT_WINDOW_SEC",
+              "ALLOW_INSECURE_REDIS",
               "ALLOW_INSECURE_TLS",
               "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS",
               "ANTIFRAUD_PARTNER_HOSTS",
@@ -265,6 +266,7 @@
               "RATE_LIMIT_ENABLED",
               "RATE_LIMIT_MAX",
               "RATE_LIMIT_READ",
+              "RATE_LIMIT_REDIS_TIMEOUT_MS",
               "RATE_LIMIT_WINDOW_SEC",
               "RATE_LIMIT_WRITE",
               "RECONCILIATION_BATCH_RECOVERY_ALERT_AGE",
@@ -288,6 +290,20 @@
               "RECONCILIATION_PAYMENT_GRACE_PERIOD",
               "RECONCILIATION_WEBHOOK_CLAIM_LEASE",
               "RECONCILIATION_WEBHOOK_SILENCE_WINDOW",
+              "REDIS_CA_CERT",
+              "REDIS_DB",
+              "REDIS_DIAL_TIMEOUT",
+              "REDIS_HOST",
+              "REDIS_MASTER_NAME",
+              "REDIS_MAX_RETRIES",
+              "REDIS_MIN_IDLE_CONNS",
+              "REDIS_POOL_SIZE",
+              "REDIS_POOL_TIMEOUT",
+              "REDIS_PROTOCOL",
+              "REDIS_READ_TIMEOUT",
+              "REDIS_TLS",
+              "REDIS_USER",
+              "REDIS_WRITE_TIMEOUT",
               "RELAXED_RATE_LIMIT_MAX",
               "RELAXED_RATE_LIMIT_WINDOW_SEC",
               "REQUEST_TIMEOUT_SEC",
@@ -346,6 +362,7 @@
               "POSTGRES_REPLICA_PASSWORD",
               "PROVIDER_CLIENT_ID",
               "PROVIDER_CLIENT_SECRET",
+              "REDIS_PASSWORD",
               "SANDBOX_FAKEBTG_ADMIN_KEY"
             ]
           }
@@ -355,6 +372,22 @@
     },
     "postgresql": {
       "type": "object",
+      "additionalProperties": true
+    },
+    "valkey": {
+      "type": "object",
+      "properties": {
+        "auth": {
+          "type": "object",
+          "description": "Valkey password of the default user, which the app logs in as. Required in production: existingSecret (preferred) or password.",
+          "properties": {
+            "existingSecret": { "type": "string" },
+            "existingSecretPasswordKey": { "type": "string" },
+            "password": { "type": "string" }
+          },
+          "additionalProperties": true
+        }
+      },
       "additionalProperties": true
     },
     "otel-collector-lerian": {
@@ -384,6 +417,15 @@
             "name": {},
             "ssl": {},
             "replicaHost": {}
+          }
+        },
+        "redis": {
+          "type": "object",
+          "description": "Valkey mask, read only for an external Valkey (valkey.enabled=false). host fails the render while Valkey is bundled.",
+          "additionalProperties": false,
+          "properties": {
+            "host": { "type": ["string", "null"] },
+            "tls": { "type": ["boolean", "string", "null"] }
           }
         }
       }

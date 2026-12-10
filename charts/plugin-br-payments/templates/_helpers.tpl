@@ -354,6 +354,35 @@ plugin-br-payments README.
 {{- end }}
 {{- end }}
 
+{{/* Valkey password (rate limiter). The app logs in as the default user with
+     REDIS_PASSWORD. In production the password must be defined, never left for
+     the subchart to generate: a renderer without cluster access (Argo CD) would
+     generate a new one on every sync. Accepted: valkey.auth.existingSecret
+     (preferred), valkey.auth.password, and for an external Valkey also
+     app.secrets.REDIS_PASSWORD or the app.useExistingSecret Secret. */}}
+{{- $vkAuth := (.Values.valkey | default dict).auth | default dict }}
+{{- $vkBundled := eq (include "plugin-br-payments.valkeyBundled" .) "true" }}
+{{- if and $vkBundled (ne (include "global.namespace" .) (include "plugin-br-payments.valkeyNamespace" .)) }}
+{{- fail (printf "\n\nERROR: namespaceOverride %q differs from the namespace of the bundled Valkey (%q).\n   The app would read REDIS_PASSWORD from a Secret in another namespace and never start.\n   Drop namespaceOverride, or set valkey.enabled=false and point the app at an external Valkey.\n" (include "global.namespace" .) (include "plugin-br-payments.valkeyNamespace" .)) }}
+{{- end }}
+{{- with (and $vkBundled (include "plugin-br-payments.redisExplicitHost" .)) }}
+{{- fail (printf "\n\nERROR: an external Valkey host (%q, from app.configmap.REDIS_HOST or datastores.redis.host) is set while Valkey is bundled (valkey.enabled=true).\n   The app would dial that host with the bundled Valkey's password. Set valkey.enabled=false to use the\n   external Valkey, or drop the host to use the bundled one. global.datastores.redis is ignored while bundled.\n" .) }}
+{{- end }}
+{{- if and $vkBundled .Values.app.secrets.REDIS_PASSWORD }}
+{{- fail "\n\nERROR: app.secrets.REDIS_PASSWORD is not read with the bundled Valkey: the app reads the password from the Valkey Secret.\n   Set valkey.auth.existingSecret (preferred) or valkey.auth.password instead.\n" }}
+{{- end }}
+{{- if and $production (not $vkBundled) (not (include "plugin-br-payments.redisHost" .)) (or $vkAuth.existingSecret $vkAuth.password .Values.app.secrets.REDIS_PASSWORD) }}
+{{- fail "\n\nERROR: a Valkey password is set but no REDIS_HOST resolves (valkey.enabled=false, production).\n   A password marks the move to an app image that counts its limits in Valkey, and in production\n   that image refuses to boot without REDIS_HOST. Set valkey.enabled=true for the bundled Valkey,\n   or set app.configmap.REDIS_HOST (or datastores.redis.host) for an external one.\n   While you defer Valkey, leave valkey.auth.existingSecret, valkey.auth.password\n   and app.secrets.REDIS_PASSWORD unset.\n" }}
+{{- end }}
+{{- if and $production (not $vkAuth.existingSecret) }}
+{{- if and $vkBundled (not $vkAuth.password) }}
+{{- fail "\n\nERROR: the Valkey password is REQUIRED in production (ENV_NAME / global.env.name \"production\", the default).\n   Set valkey.auth.existingSecret to a Secret holding it under valkey.auth.existingSecretPasswordKey\n   (default valkey-password), or valkey.auth.password. Left empty, the subchart would generate one\n   that a renderer without cluster access (Argo CD) regenerates on every sync.\n" }}
+{{- end }}
+{{- if and (not $vkBundled) (include "plugin-br-payments.redisHost" .) $ownSecret (not .Values.app.secrets.REDIS_PASSWORD) }}
+{{- fail "\n\nERROR: the Valkey password is REQUIRED in production (ENV_NAME / global.env.name \"production\", the default).\n   With an external Valkey, set valkey.auth.existingSecret (key valkey.auth.existingSecretPasswordKey,\n   default valkey-password), app.secrets.REDIS_PASSWORD, or app.useExistingSecret with a Secret carrying REDIS_PASSWORD.\n" }}
+{{- end }}
+{{- end }}
+
 {{/* Split-deployment API mode requires INTERNAL_WORKER_URL */}}
 {{- if eq $svcType "api" }}
 {{- if not .Values.app.configmap.INTERNAL_WORKER_URL }}

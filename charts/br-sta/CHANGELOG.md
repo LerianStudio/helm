@@ -1,5 +1,23 @@
 # Br-sta Changelog
 
+## [1.2.2](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.2.2)
+
+🧰 Maintenance:
+- Automated update of the four Helm chart components of br-sta to `1.6.1`. (#3464, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.2.1...br-sta-v1.2.2)
+
+---
+
+## [1.2.1](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.2.1)
+
+🧰 Maintenance:
+- Updated the br-sta Helm chart components `br-sta-manager`, `mock-sta-server`, `br-sta-worker` and `br-sta-migrations` to version `1.6.0`, as an automated update. (#3454, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.2.0...br-sta-v1.2.1)
+
+---
+
 ## [1.2.0](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.2.0)
 
 ✨ Features:

@@ -1,0 +1,19 @@
+# Not derived from a failing run: the default install cannot pass in kind by
+# design, and would harm the run if it did.
+#
+# kind ships its own default class ("standard", provisioner rancher.io/local-path).
+# The chart's defaults would then be refused by guards.refuseSecondDefault (a
+# second default) and guards.requireKnownProvisioner (no class on
+# ebs.csi.aws.com). Forcing them through would be worse: an EBS class marked
+# default is the newest default, so a PVC from any other chart the gate installs
+# into the same cluster would bind to a driver kind does not run and hang.
+#
+# So the gate installs a non-default class on kind's own provisioner. The real
+# API server still validates the StorageClass, and both guards run their lookup
+# against a live cluster (local-path matches; no second default is created).
+storageClass:
+  name: it-local-path
+  default: false
+  provisioner: rancher.io/local-path
+  volumeBindingMode: WaitForFirstConsumer
+  allowVolumeExpansion: false

@@ -36,6 +36,15 @@ spec:
         {{- if not .Values.app.useExistingSecret }}
         checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
         {{- end }}
+        {{- /* REDIS_PASSWORD is read once, at start, from the bundled subchart's
+               Secret: a changed chart-managed password restarts Valkey with it, so
+               the app pods must roll too. The subchart takes global.valkey.password
+               first, then valkey.auth.password. An existingSecret is rotated outside
+               the chart (see the README). */}}
+        {{- $vkAuth := (.Values.valkey | default dict).auth | default dict }}
+        {{- if and (eq (include "plugin-br-payments.valkeyBundled" .) "true") (ne (toString $vkAuth.enabled) "false") (not $vkAuth.existingSecret) }}
+        checksum/valkey-password: {{ list (((.Values.global | default dict).valkey | default dict).password | default "") ($vkAuth.password | default "") | toJson | sha256sum }}
+        {{- end }}
         {{- range $key, $value := (.Values.app.podAnnotations | default dict) }}
         {{ $key }}: {{ $value | quote }}
         {{- end }}
@@ -122,6 +131,17 @@ spec:
                 secretKeyRef:
                   name: {{ if .Values.app.useExistingSecret }}{{ .Values.app.existingSecretName }}{{ else }}{{ include "plugin-br-payments.fullname" . }}{{ end }}
                   key: POSTGRES_PASSWORD
+            {{- end }}
+            {{- /* Valkey: REDIS_PASSWORD from the subchart's Secret (or
+                 valkey.auth.existingSecret), else app.secrets, as POSTGRES_PASSWORD. */}}
+            {{- if eq (include "plugin-br-payments.valkeyPasswordFromInfra" .) "true" }}
+            {{- include "plugin-br-payments.infraSecretRef" (dict "context" $ "subchart" "valkey" "key" (include "plugin-br-payments.valkeyPasswordKey" .) "envName" "REDIS_PASSWORD") | nindent 12 }}
+            {{- else if .Values.app.secrets.REDIS_PASSWORD }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ if .Values.app.useExistingSecret }}{{ .Values.app.existingSecretName }}{{ else }}{{ include "plugin-br-payments.fullname" . }}{{ end }}
+                  key: REDIS_PASSWORD
             {{- end }}
           {{- if (index .Values "otel-collector-lerian").enabled }}
             - name: HOST_IP

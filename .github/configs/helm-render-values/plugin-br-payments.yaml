@@ -19,3 +19,8 @@ app:
     # Required where the API is served (SERVICE_TYPE both, the default). CI-only dummy.
     CONSULT_AUDIT_HMAC_KEY: "ci-only-consult-audit-hmac-key-0123456789"
     LICENSE_KEY: "ci-only-not-a-real-license"
+# ENV_NAME defaults to production, where the chart requires the Valkey password to be
+# defined (existingSecret or password). CI-only dummy; the bundled subchart stores it.
+valkey:
+  auth:
+    password: "ci-only-valkey-password"

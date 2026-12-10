@@ -1,5 +1,14 @@
 # System-facts Changelog
 
+## [1.3.3](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.3.3)
+
+🛠️ Fixes:
+- The database migrations job of system-facts is now run as a Helm hook, so migrations are handled as part of the Helm release lifecycle. (#3485, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/system-facts-v1.3.2...system-facts-v1.3.3)
+
+---
+
 ## [1.3.2](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.3.2)
 
 Fixes:

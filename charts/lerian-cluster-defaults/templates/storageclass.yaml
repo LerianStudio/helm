@@ -1,0 +1,39 @@
+{{- include "lerian-cluster-defaults.guards" . -}}
+{{- $sc := .Values.storageClass -}}
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ include "lerian-cluster-defaults.storageClassName" . }}
+  labels:
+    {{- include "lerian-cluster-defaults.labels" . | nindent 4 }}
+    {{- with $sc.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    storageclass.kubernetes.io/is-default-class: {{ ternary "true" "false" (eq (toString $sc.default) "true") | quote }}
+    {{- with $sc.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+provisioner: {{ required "\n\nERROR: storageClass.provisioner is required: the CSI driver that creates the volumes, e.g. ebs.csi.aws.com." $sc.provisioner }}
+{{- /* The provisioner's preset, then storageClass.parameters over it; a null there drops a preset key. */ -}}
+{{- $params := deepCopy (default dict (get (default dict .Values.provisionerParameters) (toString $sc.provisioner))) -}}
+{{- range $k, $v := (default dict $sc.parameters) -}}
+{{-   if kindIs "invalid" $v }}{{ $_ := unset $params $k }}{{ else }}{{ $_ := set $params $k $v }}{{ end -}}
+{{- end -}}
+{{- with $params }}
+parameters:
+  {{- range $k, $v := . }}
+  {{ $k }}: {{ toString $v | quote }}
+  {{- end }}
+{{- end }}
+reclaimPolicy: {{ $sc.reclaimPolicy }}
+volumeBindingMode: {{ $sc.volumeBindingMode }}
+allowVolumeExpansion: {{ $sc.allowVolumeExpansion }}
+{{- with $sc.mountOptions }}
+mountOptions:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with $sc.allowedTopologies }}
+allowedTopologies:
+  {{- toYaml . | nindent 2 }}
+{{- end }}

@@ -1,0 +1,3 @@
+storageClass:
+  name: lerian-pd-balanced
+  provisioner: pd.csi.storage.gke.io

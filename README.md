@@ -94,7 +94,7 @@ component that changed, so their tags may legitimately differ.
 
 | Chart Version | API Version | Worker Version |
 | :---: | :---: | :---: |
-| `0.9.2` | 1.8.0 | 1.8.0 |
+| `0.9.4` | 1.8.2 | 1.8.2 |
 -----------------
 
 ### BR JD Courier
@@ -145,7 +145,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.9.0` | 1.7.0 |
+| `3.0.0` | 1.8.0 |
 -----------------
 
 ### Fetcher
@@ -213,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.13` | 3.12.0 |
+| `4.5.14` | 3.13.0 |
 -----------------
 
 ### Plugin BC Correios
@@ -287,7 +287,20 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version | Migrations Version |
 | :---: | :---: | :---: | :---: |
-| `1.2.0` | 1.5.0 | 1.5.0 | 1.5.0 |
+| `1.2.2` | 1.6.1 | 1.6.1 | 1.6.1 |
+-----------------
+
+### BR CCS
+
+BACEN CCS (Cadastro de Clientes do Sistema Financeiro Nacional) regulatory integration service. The migrations image follows the app tag.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/br-ccs).
+
+#### Application Version Mapping
+
+| Chart Version | Br-Ccs Version |
+| :---: | :---: |
+| `1.1.2` | 1.3.1 |
 -----------------
 
 ### Agent
@@ -313,7 +326,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.2.3` | 3.5.1 |
+| `2.2.4` | 3.6.0 |
 -----------------
 
 ### Matcher
@@ -363,7 +376,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | System-Facts Version |
 | :---: | :---: |
-| `1.3.2` | 1.2.0 |
+| `1.3.3` | 1.2.0 |
 -----------------
 
 ### Lerian Consul
@@ -377,6 +390,19 @@ For implementation and configuration details, see the [README](https://charts.le
 | Chart Version | App Version |
 | :---: | :---: |
 | `1.1.0` | 2.1.0 |
+-----------------
+
+### Lerian Cluster Defaults
+
+Marks one default StorageClass for the volume provisioner the cluster runs (gp3 on the EBS CSI driver by default). The infra component the Lerian control plane offers when the agent's preflight finds no default StorageClass.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/lerian-cluster-defaults).
+
+#### Application Version Mapping
+
+| Chart Version | Kubernetes |
+| :---: | :---: |
+| `1.0.0` | >=1.26 |
 -----------------
 
 ## License

@@ -194,8 +194,12 @@ migrations:
   is per tenant.
 - **Hook.** `argocd.argoproj.io/hook: Sync` with `BeforeHookCreation,HookSucceeded`.
   Sync, not PreSync: the Job reads `POSTGRES_PASSWORD` from a Secret this chart
-  renders, which PreSync would run before. There is no `helm.sh/hook`, so a plain
-  `helm install` does not run the Job; run the runner image by hand there.
+  renders, which PreSync would run before. For plain helm it is also a
+  `helm.sh/hook: post-install,post-upgrade` with
+  `before-hook-creation,hook-succeeded`, so `helm install` and `helm upgrade` run
+  it once this release's Secret is applied (a rotated password included) and
+  recreate it instead of patching an immutable Job template. ArgoCD reads only its
+  own annotation.
 - **Password.** It follows the workload: the bundled `postgresql` subchart Secret
   when bundled, this chart's Secret (or `useExistingSecret`) when external.
   `migrations.postgres.passwordSecret` overrides both.

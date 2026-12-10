@@ -1,0 +1,16 @@
+# Template values for lerian-cluster-defaults.
+# Copy this file and set what differs from the chart defaults (EKS, gp3).
+# The chart takes no secret.
+
+storageClass:
+  name: gp3
+  default: true
+  # ebs.csi.aws.com (EKS), pd.csi.storage.gke.io (GKE), disk.csi.azure.com (AKS);
+  # each gets its parameters from provisionerParameters in values.yaml.
+  provisioner: ebs.csi.aws.com
+  # Laid over the provisioner's preset; a key here wins, null drops one.
+  parameters: {}
+  # Production: Retain.
+  reclaimPolicy: Delete
+  volumeBindingMode: WaitForFirstConsumer
+  allowVolumeExpansion: true

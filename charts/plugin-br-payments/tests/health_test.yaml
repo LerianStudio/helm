@@ -20,6 +20,8 @@ set:
   app.secrets.BTG_WEBHOOK_HMAC_SECRET: "0123456789abcdef0123456789abcdef"
   app.secrets.INTERNAL_API_KEY: "0123456789abcdef0123456789abcdef"
   app.secrets.CREDENTIAL_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+  # ENV_NAME defaults to production, where the Valkey password must be defined.
+  valkey.auth.password: ci-only-valkey-password
 tests:
   - it: serves the probes on the internal health port and derives the grace period
     template: templates/deployment.yaml

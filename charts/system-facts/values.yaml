@@ -121,7 +121,7 @@ system-facts:
     # -- Image pull policy
     pullPolicy: IfNotPresent
     # -- Image tag used for deployment
-    tag: "1.2.0-beta.4" # defaults to appVersion when empty; the chart refuses tags below 1.2.0-beta.4
+    tag: "1.2.0" # defaults to appVersion when empty; the chart refuses tags below 1.2.0-beta.4
   # -- Secrets for pulling images from a private registry
   imagePullSecrets: []
   # ----- Workload · pod security ---------------------------------------------
@@ -347,7 +347,7 @@ migrations:
     # -- Runner image repository. Never the application image: it has no `migrate` binary. The Job refuses to render if this is empty.
     repository: ghcr.io/lerianstudio/system-facts-migrations
     # -- Empty tracks the chart appVersion; the app release writes it to .migrations.image.tag
-    tag: "1.2.0-beta.4"
+    tag: "1.2.0"
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   # -- Extra annotations merged onto the Job (the ArgoCD Sync-hook pair is always emitted)
@@ -497,7 +497,7 @@ worker:
   image:
     repository: ghcr.io/lerianstudio/system-facts-worker
     # -- Empty tracks the chart appVersion; the app release writes .worker.image.tag. The chart refuses tags below 1.2.0-beta.4
-    tag: "1.2.0-beta.4"
+    tag: "1.2.0"
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   # -- Replicas. Effective parallelism = min(replicas, partitions of the subscribed
@@ -614,3 +614,45 @@ worker:
     # -- Secret holding a signed licence file under the key `license`, mounted as a directory at
     # /etc/lerian/license. LICENSE_KEY is then optional. File mode needs an image on lib-license-go v5.
     existingSecret: ""
+  # --- AWS credentials (IAM Roles Anywhere) for the worker only ---
+  # Separate from the API's top-level `aws` block on purpose: the worker gets its own
+  # IAM role and certificate (least privilege: only the worker reads the per-tenant M2M
+  # credentials from Secrets Manager in multi-tenant mode), and enabling it never adds a
+  # sidecar to the API.
+  aws:
+    rolesAnywhere:
+      # -- Add the aws-signing-helper sidecar, the IMDS env, the cert volume and pod
+      # fsGroup 65532 to the worker pod, and render AWS_REGION (= region) in the worker
+      # ConfigMap; worker.configmap / worker.extraEnvVars AWS_REGION still win.
+      # For workloads outside EKS.
+      enabled: false
+      # -- IAM Roles Anywhere trust anchor ARN (required when enabled)
+      trustAnchorArn: ""
+      # -- IAM Roles Anywhere profile ARN (required when enabled)
+      profileArn: ""
+      # -- The worker's IAM role ARN to assume (required when enabled)
+      roleArn: ""
+      # -- AWS region for the credential exchange; also the worker's AWS_REGION
+      region: "us-east-2"
+      # -- Session duration (seconds) for issued credentials
+      sessionDuration: 3600
+      # -- Name of the Secret holding the worker's X.509 client cert (tls.crt/tls.key).
+      # Its CN must be the one the worker's IAM role trusts (internal-facts-worker).
+      certificateSecretName: "system-facts-worker-iam-tls"
+      sidecar:
+        image:
+          # -- Credential-helper image repository
+          repository: public.ecr.aws/rolesanywhere/credential-helper
+          # -- Credential-helper image tag
+          tag: "latest-amd64"
+          # -- Image pull policy
+          pullPolicy: IfNotPresent
+        # -- Local IMDS port the sidecar listens on
+        port: 9911
+        resources:
+          limits:
+            cpu: 100m
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 64Mi

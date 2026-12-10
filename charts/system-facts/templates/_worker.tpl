@@ -62,6 +62,20 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
 {{/*
+system-facts.worker.rolesAnywhere — the worker's own IAM Roles Anywhere block
+(worker.aws.rolesAnywhere) as a dict (JSON), empty when absent. Separate from the
+API's top-level aws.rolesAnywhere: the worker has its own role and certificate.
+*/}}
+{{- define "system-facts.worker.rolesAnywhere" -}}
+{{- toJson (((.Values.worker).aws | default dict).rolesAnywhere | default dict) -}}
+{{- end -}}
+
+{{/* "true" when worker.aws.rolesAnywhere.enabled, else empty (falsy in an `if`). */}}
+{{- define "system-facts.worker.rolesAnywhereEnabled" -}}
+{{- if (include "system-facts.worker.rolesAnywhere" . | fromJson).enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
 system-facts.worker.configData — the worker ConfigMap as a dict (JSON), so the
 ConfigMap and the checksum annotation render from one source.
 
@@ -69,9 +83,13 @@ Precedence, lowest to highest: productized params, raw `worker.configmap.<KEY>`,
 `worker.extraEnvVars`. Keys with an empty value are not emitted, so an unset
 optional key falls through to the binary's own default instead of overriding it
 with a blank. SYSTEM_FACTS_ALLOW_INSECURE_HTTP is always emitted, like REQUIRE_BROKER_SECURITY.
+AWS_REGION is emitted only with worker.aws.rolesAnywhere.enabled: the Go SDK's
+LoadDefaultConfig does not read the region from the sidecar IMDS, so the Secrets
+Manager client needs it set.
 */}}
 {{- define "system-facts.worker.configData" -}}
 {{- $w := .Values.worker -}}
+{{- $ra := include "system-facts.worker.rolesAnywhere" . | fromJson -}}
 {{- $sf := $w.systemFacts | default dict -}}
 {{- $mt := $w.multiTenant | default dict -}}
 {{- $st := $w.streaming | default dict -}}
@@ -103,6 +121,7 @@ with a blank. SYSTEM_FACTS_ALLOW_INSECURE_HTTP is always emitted, like REQUIRE_B
       "WORKER_LAG_POLL_INTERVAL" ($tm.lagPollInterval | default "")
       "TENANT_CREDENTIAL_CACHE_TTL" ($tm.credentialCacheTtl | default "")
       "TENANT_CREDENTIAL_NEGATIVE_TTL" ($tm.credentialNegativeTtl | default "")
+      "AWS_REGION" (ternary ($ra.region | default "us-east-2") "" (eq (include "system-facts.worker.rolesAnywhereEnabled" .) "true"))
 -}}
 {{- $data := dict -}}
 {{- range $k, $v := $cand -}}
@@ -225,6 +244,15 @@ leaving an operator to read a CrashLoopBackOff.
 {{- $masked := regexReplaceAll "^([A-Za-z][A-Za-z0-9+.-]*://).*@" (trim $v) "${1}<redacted>@" -}}
 {{- $shown := regexReplaceAll "^([A-Za-z][A-Za-z0-9+.-]*://[^/?#]*).*$" $masked "${1}" -}}
 {{- fail (printf "system-facts: worker %s is %q: plain http is not allowed (this chart has no loopback exception: a pod never reaches the API on its own loopback). Use https, or set worker.systemFacts.allowInsecureHttp=true only inside a namespace whose pod-to-pod traffic is already encrypted (e.g. istio.io/dataplane-mode: ambient)." $k $shown) -}}
+{{- end -}}
+{{- end -}}
+{{- /* 9. IAM Roles Anywhere. The sidecar cannot exchange the certificate without the three ARNs. */ -}}
+{{- $ra := include "system-facts.worker.rolesAnywhere" . | fromJson -}}
+{{- if $ra.enabled -}}
+{{- range $k := list "trustAnchorArn" "profileArn" "roleArn" -}}
+{{- if eq (trim (toString (get $ra $k | default ""))) "" -}}
+{{- fail (printf "system-facts: worker.aws.rolesAnywhere.enabled=true needs worker.aws.rolesAnywhere.%s: the aws-signing-helper sidecar exchanges the worker certificate for the worker's IAM role through it. Set the worker's own ARNs (not the API's aws.rolesAnywhere)." $k) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

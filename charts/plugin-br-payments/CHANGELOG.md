@@ -1,5 +1,14 @@
 # Plugin-br-payments Changelog
 
+## [3.1.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.1.0)
+
+✨ Features:
+- The plugin now accepts the Streaming Hub keys, so they can be used with plugin-br-payments. (#3488, @arthurkz)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v3.0.0...plugin-br-payments-v3.1.0)
+
+---
+
 ## [3.0.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.0.0)
 
 ⚠️ Breaking changes / action required:

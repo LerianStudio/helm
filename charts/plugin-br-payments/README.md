@@ -390,6 +390,39 @@ Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_
 
 </details>
 
+<details><summary><b>STREAMING HUB (lib-streaming)</b></summary>
+
+Read only by app versions from 1.9.0. The app publishes its business events to the Streaming Hub through the outbox. `STREAMING_ENABLED` is off by default, and while it is off the app reads none of the other keys. With it on, the app refuses to boot when `STREAMING_CLOUDEVENTS_SOURCE` is not `plugin-br-payments`, when `STREAMING_DATASCHEMA_BASE_URL` is not a bare http(s) origin, when `STREAMING_BROKERS` is empty, or when `OUTBOX_PUBLISH_MAX_ATTEMPTS` x `STREAMING_RECORD_DELIVERY_TIMEOUT_S` plus the publish backoff does not fit under `OUTBOX_PROCESSING_TIMEOUT_SEC`. With `PLUGIN_AUTH_ENABLED` on, it also needs `AUTH_M2M_INVERSION_ENABLED` and `AUTH_M2M_PRODUCT_FORWARD_ENABLED` set to `"true"`. `STREAMING_SASL_USERNAME`, `STREAMING_SASL_PASSWORD` and `STREAMING_TLS_CA_CERT` are `app.secrets` keys.
+
+| Key | Default |
+|-----|---------|
+| `STREAMING_ENABLED` | unset (app default `"false"`) |
+| `STREAMING_HEALTH_CHECK_TIMEOUT` | unset (app default `2s`); bound of one broker probe of the readiness check |
+| `STREAMING_DATASCHEMA_BASE_URL` | unset; required when enabled. The origin this deployment serves its event schemas under; `https` under `DEPLOYMENT_MODE=saas` |
+| `STREAMING_BROKERS` | unset; required when enabled. The broker bootstrap list |
+| `STREAMING_CLOUDEVENTS_SOURCE` | unset; must be `plugin-br-payments` when enabled |
+| `STREAMING_CLIENT_ID` | unset (lib-streaming default) |
+| `STREAMING_TOPIC_AUTO_PROVISION` | unset (lib-streaming default `true`); `"false"` when topics come from IaC |
+| `STREAMING_TOPIC_PARTITIONS` | unset (lib-streaming default `-1`, the broker's `num.partitions`) |
+| `STREAMING_TOPIC_REPLICATION_FACTOR` | unset (lib-streaming default `-1`, the broker's `default.replication.factor`) |
+| `STREAMING_TLS_ENABLED` | unset (lib-streaming default `false`); required `"true"` under `DEPLOYMENT_MODE=saas` |
+| `STREAMING_SASL_MECHANISM` | unset (no SASL); `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512` |
+| `STREAMING_SASL_ALLOW_PLAINTEXT` | unset (lib-streaming default `false`); SASL without TLS, local brokers only |
+| `STREAMING_RECORD_DELIVERY_TIMEOUT_S` | unset (lib-streaming default `30`); the app's docs recommend `"5"` |
+| `STREAMING_CLOSE_TIMEOUT_S` | unset (lib-streaming default `30`); the app's docs recommend `"5"` |
+| `STREAMING_BATCH_LINGER_MS` | unset (lib-streaming default `5`) |
+| `STREAMING_BATCH_MAX_BYTES` | unset (lib-streaming default `1048576`) |
+| `STREAMING_MAX_BUFFERED_RECORDS` | unset (lib-streaming default `10000`) |
+| `STREAMING_RECORD_RETRIES` | unset (lib-streaming default `10`) |
+| `STREAMING_COMPRESSION` | unset (lib-streaming default `lz4`) |
+| `STREAMING_REQUIRED_ACKS` | unset (lib-streaming default `all`) |
+| `STREAMING_CB_FAILURE_RATIO` | unset (lib-streaming default `0.5`) |
+| `STREAMING_CB_MIN_REQUESTS` | unset (lib-streaming default `10`) |
+| `STREAMING_CB_TIMEOUT_S` | unset (lib-streaming default `30`) |
+| `STREAMING_EVENT_POLICIES` | unset (no per-event delivery policy override) |
+
+</details>
+
 <details><summary><b>AUTHENTICATION (plugin-access-manager)</b></summary>
 
 | Key | Default |
@@ -582,7 +615,7 @@ The chart injects `ALLOW_INSECURE_OTEL` only together with the node-local collec
 
 </details>
 
-**Secret keys** (`app.secrets`, each rendered only when set): `POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `BTG_WEBHOOK_HMAC_SECRET`, `INTERNAL_API_KEY`, `INTERNAL_API_KEY_PREVIOUS`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`, `LICENSE_KEY`, `PLUGIN_AUTH_CLIENT_ID`, `PLUGIN_AUTH_CLIENT_SECRET`, `MULTI_TENANT_SERVICE_API_KEY`, `CONSULT_AUDIT_HMAC_KEY`, `IDP_M2M_CLIENT_ID`, `IDP_M2M_CLIENT_SECRET`, `SANDBOX_FAKEBTG_ADMIN_KEY`, `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_CURSOR_HMAC_KEY`, `COLLECTIONS_SILOC_CLIENT_ID`, `COLLECTIONS_SILOC_CLIENT_SECRET`, `CNAB_FILE_ENCRYPTION_KEYS`, `PAYMENT_PII_ENCRYPTION_KEY`, `PAYMENT_PII_ENCRYPTION_KEY_PREVIOUS`.
+**Secret keys** (`app.secrets`, each rendered only when set): `POSTGRES_PASSWORD`, `POSTGRES_REPLICA_PASSWORD`, `PROVIDER_CLIENT_ID`, `PROVIDER_CLIENT_SECRET`, `BTG_WEBHOOK_HMAC_SECRET`, `INTERNAL_API_KEY`, `INTERNAL_API_KEY_PREVIOUS`, `CREDENTIAL_ENCRYPTION_KEY`, `CREDENTIAL_ENCRYPTION_KEY_PREVIOUS`, `LICENSE_KEY`, `PLUGIN_AUTH_CLIENT_ID`, `PLUGIN_AUTH_CLIENT_SECRET`, `MULTI_TENANT_SERVICE_API_KEY`, `CONSULT_AUDIT_HMAC_KEY`, `IDP_M2M_CLIENT_ID`, `IDP_M2M_CLIENT_SECRET`, `SANDBOX_FAKEBTG_ADMIN_KEY`, `COLLECTIONS_POSTGRES_PASSWORD`, `COLLECTIONS_PCR_CLIENT_ID`, `COLLECTIONS_PCR_CLIENT_SECRET`, `COLLECTIONS_CURSOR_HMAC_KEY`, `COLLECTIONS_SILOC_CLIENT_ID`, `COLLECTIONS_SILOC_CLIENT_SECRET`, `CNAB_FILE_ENCRYPTION_KEYS`, `PAYMENT_PII_ENCRYPTION_KEY`, `PAYMENT_PII_ENCRYPTION_KEY_PREVIOUS`, `STREAMING_SASL_USERNAME`, `STREAMING_SASL_PASSWORD`, `STREAMING_TLS_CA_CERT`.
 
 **Refused at render**, with the replacement named: `MULTI_TENANCY_ENABLED`, `MULTI_TENANT_MANAGER_URL`, `MULTI_TENANT_CLIENT_TIMEOUT_SEC`, `MULTI_TENANT_CACHE_TTL_MINUTES`, `MULTI_TENANT_CB_THRESHOLD`, `MULTI_TENANT_CB_TIMEOUT_SEC`, `MIDAZ_ONBOARDING_URL`, `MIDAZ_TRANSACTION_URL`, `OUTBOX_ENABLED`, `OUTBOX_TABLE_NAME`, `CIRCUIT_BREAKER_ENABLED`, `RATE_LIMIT_READ`, `RATE_LIMIT_WRITE`, `RECONCILIATION_LOOKBACK_HOURS`, `EXAMPLE_STATUS_PROVIDER_MODE`, `RECONCILIATION_MAX_PROVIDER_PAGES` (`app.configmap`); `BTG_CLIENT_ID`, `BTG_CLIENT_SECRET`, `BTG_WEBHOOK_SECRET` (`app.secrets`). The retired ones are no longer read by the application.
 

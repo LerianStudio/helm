@@ -292,6 +292,85 @@ data:
   {{- if hasKey $cm "OUTBOX_PROCESSING_TIMEOUT_SEC" }}
   OUTBOX_PROCESSING_TIMEOUT_SEC: {{ index $cm "OUTBOX_PROCESSING_TIMEOUT_SEC" | quote }}
   {{- end }}
+  {{- /* STREAMING HUB (lib-streaming). A template comment, not a "#" header, so the
+       default render is unchanged (no checksum/config roll).
+       Read only by app versions from 1.9.0. STREAMING_ENABLED is off by default, and
+       while off the app reads none of the other keys. STREAMING_ENABLED,
+       STREAMING_HEALTH_CHECK_TIMEOUT and STREAMING_DATASCHEMA_BASE_URL are the app's own;
+       the rest are read by lib-streaming's LoadConfig. STREAMING_SASL_USERNAME,
+       STREAMING_SASL_PASSWORD and STREAMING_TLS_CA_CERT live in the Secret. */}}
+  {{- if hasKey $cm "STREAMING_ENABLED" }}
+  STREAMING_ENABLED: {{ index $cm "STREAMING_ENABLED" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_HEALTH_CHECK_TIMEOUT" }}
+  STREAMING_HEALTH_CHECK_TIMEOUT: {{ index $cm "STREAMING_HEALTH_CHECK_TIMEOUT" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_DATASCHEMA_BASE_URL" }}
+  STREAMING_DATASCHEMA_BASE_URL: {{ index $cm "STREAMING_DATASCHEMA_BASE_URL" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_BROKERS" }}
+  STREAMING_BROKERS: {{ index $cm "STREAMING_BROKERS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_CLOUDEVENTS_SOURCE" }}
+  STREAMING_CLOUDEVENTS_SOURCE: {{ index $cm "STREAMING_CLOUDEVENTS_SOURCE" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_CLIENT_ID" }}
+  STREAMING_CLIENT_ID: {{ index $cm "STREAMING_CLIENT_ID" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_TOPIC_AUTO_PROVISION" }}
+  STREAMING_TOPIC_AUTO_PROVISION: {{ index $cm "STREAMING_TOPIC_AUTO_PROVISION" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_TOPIC_PARTITIONS" }}
+  STREAMING_TOPIC_PARTITIONS: {{ index $cm "STREAMING_TOPIC_PARTITIONS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_TOPIC_REPLICATION_FACTOR" }}
+  STREAMING_TOPIC_REPLICATION_FACTOR: {{ index $cm "STREAMING_TOPIC_REPLICATION_FACTOR" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_TLS_ENABLED" }}
+  STREAMING_TLS_ENABLED: {{ index $cm "STREAMING_TLS_ENABLED" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_SASL_MECHANISM" }}
+  STREAMING_SASL_MECHANISM: {{ index $cm "STREAMING_SASL_MECHANISM" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_SASL_ALLOW_PLAINTEXT" }}
+  STREAMING_SASL_ALLOW_PLAINTEXT: {{ index $cm "STREAMING_SASL_ALLOW_PLAINTEXT" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_RECORD_DELIVERY_TIMEOUT_S" }}
+  STREAMING_RECORD_DELIVERY_TIMEOUT_S: {{ index $cm "STREAMING_RECORD_DELIVERY_TIMEOUT_S" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_CLOSE_TIMEOUT_S" }}
+  STREAMING_CLOSE_TIMEOUT_S: {{ index $cm "STREAMING_CLOSE_TIMEOUT_S" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_BATCH_LINGER_MS" }}
+  STREAMING_BATCH_LINGER_MS: {{ index $cm "STREAMING_BATCH_LINGER_MS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_BATCH_MAX_BYTES" }}
+  STREAMING_BATCH_MAX_BYTES: {{ index $cm "STREAMING_BATCH_MAX_BYTES" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_MAX_BUFFERED_RECORDS" }}
+  STREAMING_MAX_BUFFERED_RECORDS: {{ index $cm "STREAMING_MAX_BUFFERED_RECORDS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_RECORD_RETRIES" }}
+  STREAMING_RECORD_RETRIES: {{ index $cm "STREAMING_RECORD_RETRIES" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_COMPRESSION" }}
+  STREAMING_COMPRESSION: {{ index $cm "STREAMING_COMPRESSION" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_REQUIRED_ACKS" }}
+  STREAMING_REQUIRED_ACKS: {{ index $cm "STREAMING_REQUIRED_ACKS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_CB_FAILURE_RATIO" }}
+  STREAMING_CB_FAILURE_RATIO: {{ index $cm "STREAMING_CB_FAILURE_RATIO" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_CB_MIN_REQUESTS" }}
+  STREAMING_CB_MIN_REQUESTS: {{ index $cm "STREAMING_CB_MIN_REQUESTS" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_CB_TIMEOUT_S" }}
+  STREAMING_CB_TIMEOUT_S: {{ index $cm "STREAMING_CB_TIMEOUT_S" | quote }}
+  {{- end }}
+  {{- if hasKey $cm "STREAMING_EVENT_POLICIES" }}
+  STREAMING_EVENT_POLICIES: {{ index $cm "STREAMING_EVENT_POLICIES" | quote }}
+  {{- end }}
   # ====================================================================
   # AUTHENTICATION (plugin-access-manager)
   # ====================================================================

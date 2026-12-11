@@ -213,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.14` | 3.13.0 |
+| `4.5.15` | 3.14.0 |
 -----------------
 
 ### Plugin BC Correios

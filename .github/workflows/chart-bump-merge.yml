@@ -56,6 +56,9 @@ jobs:
     permissions:
       contents: read
       checks: read
+      # statuses: read lets `gh pr checks` read a pull request's commit statuses. In a private
+      # repository it fails without it, and every merge run reads the checks as pending.
+      statuses: read
       issues: write
       pull-requests: write
     uses: LerianStudio/shared-workflows-public/.github/workflows/chart-bump-merge.yml@tier-1
@@ -98,6 +101,9 @@ jobs:
     permissions:
       contents: read
       checks: read
+      # The reusable workflow's merge job asks for statuses: read, and GitHub checks every job's
+      # permissions against this grant at start, so the sweep needs it too.
+      statuses: read
       issues: write
       pull-requests: write
     uses: LerianStudio/shared-workflows-public/.github/workflows/chart-bump-merge.yml@tier-1

@@ -56,8 +56,10 @@ jobs:
     permissions:
       contents: read
       checks: read
-      # statuses: read lets `gh pr checks` read a pull request's commit statuses. In a private
-      # repository it fails without it, and every merge run reads the checks as pending.
+      # `gh pr checks` reads the commit statuses (statuses: read) and each check run's workflow
+      # run (actions: read). In a private or internal repository it fails without both, and every
+      # merge run reads the checks as pending.
+      actions: read
       statuses: read
       issues: write
       pull-requests: write
@@ -101,8 +103,9 @@ jobs:
     permissions:
       contents: read
       checks: read
-      # The reusable workflow's merge job asks for statuses: read, and GitHub checks every job's
-      # permissions against this grant at start, so the sweep needs it too.
+      # The reusable workflow's merge job asks for actions: read and statuses: read, and GitHub
+      # checks every job's permissions against this grant at start, so the sweep needs them too.
+      actions: read
       statuses: read
       issues: write
       pull-requests: write

@@ -1,5 +1,14 @@
 # Plugin-br-pix-lerian Changelog
 
+## [2.5.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.5.1)
+
+🧰 Maintenance:
+- Updated the plugin's Helm chart components to `1.9.0` and corrected the 2.5 upgrade guide to say that chart `2.5.0` adds an Exact `/pixauto/version` route to the pixauto defaults. (#3510, @lerian-studio-midaz-push-bot; #3423, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-lerian-v2.5.0...plugin-br-pix-lerian-v2.5.1)
+
+---
+
 ## [2.5.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.5.0)
 
 🔒 Security:

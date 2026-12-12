@@ -178,7 +178,7 @@ spi:
     # Override only when pinning to a different registry or fork.
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-spi-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -301,7 +301,7 @@ spiSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-spi-systemplane-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -398,7 +398,7 @@ adapterProviderMock:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-provider-mock-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -491,7 +491,7 @@ dictHub:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-hub-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -611,7 +611,7 @@ dictHubVsync:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-hub-vsync"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -714,7 +714,7 @@ dictProxy:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-proxy-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -803,7 +803,7 @@ dictSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-dict-systemplane-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -898,7 +898,7 @@ cobHub:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-hub-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1015,7 +1015,7 @@ cobProxy:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-proxy-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1104,7 +1104,7 @@ cobSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-cob-systemplane-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1367,7 +1367,7 @@ adapterLerian:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-lerian-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1475,7 +1475,7 @@ adapterLerianSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-adapter-lerian-systemplane-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1581,7 +1581,7 @@ pixauto:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-pixauto-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.
@@ -1716,7 +1716,7 @@ pixautoSystemplane:
   image:
     repository: "ghcr.io/lerianstudio/plugin-br-pix-lerian-pixauto-systemplane-api"
     pullPolicy: ""
-    tag: "1.7.0"
+    tag: "1.9.0"
   imagePullSecrets: []
   # -- Override container entrypoint (e.g., to dispatch to a specific binary
   # inside a multi-binary image). When empty, the image's ENTRYPOINT is used.

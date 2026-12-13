@@ -8,7 +8,7 @@ name: Severino Ticket Delete
 #
 # pull_request, not pull_request_target: since 2026-12-02 GitHub blocks pull_request_target by default
 # in public repositories, and every run here ended in startup_failure, so no card was deleted. The
-# close job runs only for pull requests from this repository (the `if:` below), which get the secrets
+# delete job runs only for pull requests from this repository (the `if:` below), which get the secrets
 # on pull_request as well. No code from the pull request is checked out; the workflow file itself is
 # read from the pull request's merge commit, as on any pull_request run, so a branch that edits it
 # runs its own version with these secrets (no new exposure: anyone who can push a branch here can
@@ -18,16 +18,16 @@ name: Severino Ticket Delete
 # - a pull request closed while it conflicts with its base starts no run on pull_request, with no
 #   failure shown (pull_request_target did run);
 # - a pull request closed with GITHUB_TOKEN (chart-bump-merge's close-obsolete) starts no run;
-# - a maintenance line runs the copy of this file on its own branch, so it keeps the old
-#   pull_request_target caller until the chart-line CI sync brings this file over.
+# - a maintenance branch runs its own copy of this file on pull_request, which has no pull_request
+#   trigger until its CI is synced with main;
 # The sweep runs from the default branch, lists the pull requests closed without a merge with the
 # label in the last SWEEP_HOURS hours and calls the shared workflow for each, whatever the base branch.
 # The shared workflow skips tickets already deleted or closed, so the sweep posts nothing for a card
-# the close event already deleted; a delete Severino refused is posted again by at most the next two
+# the close event already deleted; a delete Severino refused is posted again by at most the next three
 # sweeps and then left to a person (workflow_dispatch reruns it).
 #
 # workflow_dispatch reruns it for one closed pull request whose close event was missed (for example
-# one closed while every run failed at startup, or one older than the 9-hour sweep window). It is a dry run by
+# one closed while every run failed at startup, or one older than the sweep window (SWEEP_HOURS)). It is a dry run by
 # default: it finds the tickets and prints what would be deleted, and posts nothing. Set dry_run to
 # false to post the delete.
 
@@ -35,7 +35,9 @@ on:
   pull_request:
     types: [closed]
   schedule:
-    - cron: '23 */6 * * *'
+    # Runs after chart-bump-merge's sweep (cron '23 */2 * * *'), whose close-obsolete closes bumps with
+    # GITHUB_TOKEN, so those closes are listed the same hour.
+    - cron: '53 */6 * * *'
   workflow_dispatch:
     inputs:
       pr_number:
@@ -87,12 +89,11 @@ jobs:
     runs-on: ${{ vars.PUBLIC_RUNNERS || vars.GENERAL_RUNNERS || vars.FALLBACK_RUNNERS }}
     timeout-minutes: 5
     permissions:
-      contents: read
       pull-requests: read
     outputs:
       prs: ${{ steps.list.outputs.prs }}
     env:
-      SWEEP_HOURS: '9'
+      SWEEP_HOURS: '13'
     steps:
       - id: list
         env:

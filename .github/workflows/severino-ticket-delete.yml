@@ -19,17 +19,17 @@ name: Severino Ticket Delete
 #   failure shown (pull_request_target did run);
 # - a pull request closed with GITHUB_TOKEN (chart-bump-merge's close-obsolete) starts no run;
 # - a maintenance branch runs its own copy of this file on pull_request, which has no pull_request
-#   trigger until its CI is synced with main;
+#   trigger until its CI is synced with main.
 # The sweep runs from the default branch, lists the pull requests closed without a merge with the
 # label in the last SWEEP_HOURS hours and calls the shared workflow for each, whatever the base branch.
 # The shared workflow skips tickets already deleted or closed, so the sweep posts nothing for a card
 # the close event already deleted; a delete Severino refused is posted again by at most the next three
 # sweeps and then left to a person (workflow_dispatch reruns it).
 #
-# workflow_dispatch reruns it for one closed pull request whose close event was missed (for example
-# one closed while every run failed at startup, or one older than the sweep window (SWEEP_HOURS)). It is a dry run by
-# default: it finds the tickets and prints what would be deleted, and posts nothing. Set dry_run to
-# false to post the delete.
+# workflow_dispatch reruns it for one closed pull request whose close event was missed, for example
+# one closed while every run failed at startup, or one older than the sweep window (SWEEP_HOURS). It
+# is a dry run by default: it finds the tickets and prints what would be deleted, and posts nothing.
+# Set dry_run to false to post the delete.
 
 on:
   pull_request:

@@ -21,11 +21,13 @@ name: Severino Ticket Delete
 # - a maintenance line runs the copy of this file on its own branch, so it keeps the old
 #   pull_request_target caller until the chart-line CI sync brings this file over.
 # The sweep runs from the default branch, lists the pull requests closed without a merge with the
-# label in the last SWEEP_DAYS days and calls the shared workflow for each, whatever the base branch.
-# The shared workflow is idempotent: it skips tickets already deleted or closed.
+# label in the last SWEEP_HOURS hours and calls the shared workflow for each, whatever the base branch.
+# The shared workflow skips tickets already deleted or closed, so the sweep posts nothing for a card
+# the close event already deleted; a delete Severino refused is posted again by at most the next two
+# sweeps and then left to a person (workflow_dispatch reruns it).
 #
 # workflow_dispatch reruns it for one closed pull request whose close event was missed (for example
-# one closed while every run failed at startup, or older than the sweep window). It is a dry run by
+# one closed while every run failed at startup, or older than the sweep window (9 hours)). It is a dry run by
 # default: it finds the tickets and prints what would be deleted, and posts nothing. Set dry_run to
 # false to post the delete.
 
@@ -63,15 +65,18 @@ jobs:
       pull-requests: read
     uses: LerianStudio/shared-workflows-public/.github/workflows/severino-ticket-delete.yml@tier-1
     with:
-      pr_number: ${{ github.event_name == 'workflow_dispatch' && inputs.pr_number || github.event.pull_request.number }}
+      # A dispatch number input reaches the reusable call as a string ("Unexpected value"), so fromJSON turns it into a number.
+      pr_number: ${{ inputs.pr_number && fromJSON(inputs.pr_number) || github.event.pull_request.number }}
       slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
-      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      # A dispatch is a dry run unless dry_run is explicitly false, whether the input arrives as a boolean or a string
+      # (a string compared with `== true` would turn a requested dry run into a real post). On pull_request it stays false.
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) != 'false' }}
     secrets:
       # The shared input takes any bot token other than Severino's; Helmilton posts here.
       HOB_BOT_SLACK_TOKEN: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
       SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}
 
-  # Scheduled sweep: pull requests closed without a merge in the last SWEEP_DAYS days that carry the
+  # Scheduled sweep: pull requests closed without a merge in the last SWEEP_HOURS hours that carry the
   # label. Covers closes that started no run (conflicting pull request, GITHUB_TOKEN close, a
   # maintenance line still on the old caller).
   list:
@@ -84,14 +89,14 @@ jobs:
     outputs:
       prs: ${{ steps.list.outputs.prs }}
     env:
-      SWEEP_DAYS: '3'
+      SWEEP_HOURS: '9'
     steps:
       - id: list
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          since=$(date -u -d "${SWEEP_DAYS} days ago" +%F)
+          since=$(date -u -d "${SWEEP_HOURS} hours ago" +%Y-%m-%dT%H:%M:%S+00:00)
           prs=$(gh pr list --repo "$REPO" --state closed --label severino-ticket-sent \
             --search "closed:>=${since}" --limit 100 --json number,mergedAt \
             --jq '[.[] | select(.mergedAt == null) | .number]')

@@ -1,5 +1,14 @@
 # Streaming-hub Changelog
 
+## [2.2.9](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.2.9)
+
+🧰 Maintenance:
+- Automated update of the streaming-hub Helm chart components to `3.9.0`. (#3517, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.2.8...streaming-hub-v2.2.9)
+
+---
+
 ## [2.2.8](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.2.8)
 
 🧰 Maintenance:

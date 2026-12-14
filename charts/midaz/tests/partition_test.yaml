@@ -396,12 +396,13 @@ tests:
       - hasDocuments:
           count: 0
         template: templates/ledger/partition-convert-cronjob.yaml
-  - it: renders no convert CronJob on the default image tag
+  - it: renders the five convert CronJobs on 4.7.0, which ships the command
     set:
+      ledger.image.tag: 4.7.0
       ledger.partition.convert.enabled: true
     asserts:
       - hasDocuments:
-          count: 0
+          count: 5
         template: templates/ledger/partition-convert-cronjob.yaml
   - it: renders no convert CronJob below the first tag with the command, even with the runner forced on
     set:

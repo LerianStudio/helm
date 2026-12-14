@@ -389,8 +389,8 @@ ledger:
       # -- Render four suspended CronJobs, `<fullname>-partition-convert-intention-<step>` for
       # check, run, status and abort; each runs its `partition convert-intention` step, which
       # moves a populated transaction_intention to the partitioned layout, when started with
-      # `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.7.0-beta.97 except
-      # 4.7.0-rc.1 to 4.7.0-rc.3, which have no convert-intention command); turn it on only
+      # `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.8.0-0; 4.7.0 and its
+      # release candidates have no convert-intention command); turn it on only
       # while a conversion is open
       enabled: false
       # -- Tenant whose database each step runs on (every step); required in multi-tenant mode, refused in single-tenant mode
@@ -438,8 +438,8 @@ ledger:
     archiveFloor:
       # -- Render two suspended CronJobs, `<fullname>-partition-archive-floor-<step>` for plan
       # and status, that record and show the floor plan of a converted database; start a step with
-      # `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.7.0-beta.140 except 4.7.0-rc.1
-      # to 4.7.0-rc.3, which have no archive-floor command). It also sets ARCHIVE_FLOOR_SLICES_ENABLED=true
+      # `kubectl create job --from=cronjob/<name>` (ledger tags >= 4.8.0-0; 4.7.0 and its release
+      # candidates have no archive-floor command). It also sets ARCHIVE_FLOOR_SLICES_ENABLED=true
       # in the chart's archive CronJob; an archive CronJob of your own must carry that key itself
       enabled: false
       # -- Tenant whose database each step runs on (both steps); required in multi-tenant mode, refused in single-tenant mode

@@ -19,8 +19,37 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
-  - it: renders no convert-intention CronJob on the default image tag
+  - it: renders no convert-intention CronJob on 4.7.0, cut before the command
     set:
+      ledger.image.tag: 4.7.0
+      ledger.partition.convertIntention.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no convert-intention CronJob on v4.7.0
+    set:
+      ledger.image.tag: v4.7.0
+      ledger.partition.convertIntention.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no convert-intention CronJob on a 4.7.x patch
+    set:
+      ledger.image.tag: 4.7.1
+      ledger.partition.convertIntention.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no convert-intention CronJob on 4.7.0-rc.4, cut before the command
+    set:
+      ledger.image.tag: 4.7.0-rc.4
+      ledger.partition.convertIntention.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no convert-intention CronJob on a 4.7.0 beta, outside the 4.8.0 line
+    set:
+      ledger.image.tag: 4.7.0-beta.157
       ledger.partition.convertIntention.enabled: true
     asserts:
       - hasDocuments:
@@ -71,7 +100,7 @@ tests:
           count: 0
   - it: renders the four convert-intention CronJobs from the first tag with the command
     set:
-      ledger.image.tag: 4.7.0-beta.97
+      ledger.image.tag: 4.8.0-beta.1
       ledger.partition.convertIntention.enabled: true
     asserts:
       - hasDocuments:

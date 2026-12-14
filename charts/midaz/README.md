@@ -78,6 +78,8 @@ SAME masks as the ledger ConfigMap, so an operator who repoints the database
 via `global.datastores`/`ledger.datastores` migrates the exact host/db the app
 then connects to.
 
+`ledger.migrations.activeDeadlineSeconds` and `tracer.migrations.activeDeadlineSeconds` (default `600`) are the hard timeout for each migration Job: every pending migration of its databases together, and the wait for PostgreSQL. An index build on a large table (`operation` in the ledger, `transaction_validations` in the tracer) can outlast it, and plain Helm stops waiting at `--timeout` (5 minutes by default). A build cut short leaves an invalid index and a dirty version. On a large database, pre-build the pending concurrent indexes before the upgrade (Midaz migrations guide, "Upgrading a large database"), or raise the value together with `--timeout`.
+
 Copy `values-template.yaml` as your starting point — it documents every
 `global.*` mask with a working example. `values.yaml` is the full power-user
 reference; `values.schema.json` validates it.
@@ -695,9 +697,11 @@ This chart includes the following dependencies for the default installation. All
 
 When using an external PostgreSQL (i.e., `postgresql.enabled: false`), this chart provides a one-shot bootstrap Job that:
 
-- Creates the `onboarding` and `transaction` databases if they do not exist.
+- Creates the `onboarding` and `transaction` databases (and `tracer` when `tracer.enabled`) if they do not exist.
 - Creates the `midaz` role/user if it does not exist and sets its password.
 - Grants database privileges and `public` schema permissions so `midaz` can create tables.
+- With `global.externalPostgresDefinitions.midazMigratesTransaction: false` (another role owns the transaction tables), `midaz` gets `USAGE` only on `public` in the transaction database and loses its `CREATE` on every run, including the skip run. The render fails while the chart's ledger migration Job still migrates that database as `midaz`.
+- On a transaction database it creates, and only while the chart's Job migrates it as `midaz`, it also revokes `CREATE` on `public` from `pg_database_owner`, so a non-superuser admin that owns the database does not hold it.
 - Waits for connectivity with a 300s timeout.
 - Is idempotent: if everything already exists, it prints and exits.
 

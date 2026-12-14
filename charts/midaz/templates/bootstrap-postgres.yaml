@@ -6,6 +6,14 @@
 {{- $onbName := include $dvb (dict "context" $ "dedicated" .Values.ledger.datastores "configmap" (.Values.ledger.configmap | default dict) "type" "postgresOnboarding" "field" "name" "nativeKey" "DB_ONBOARDING_NAME" "default" "onboarding") }}
 {{- $txName := include $dvb (dict "context" $ "dedicated" .Values.ledger.datastores "configmap" (.Values.ledger.configmap | default dict) "type" "postgresTransaction" "field" "name" "nativeKey" "DB_TRANSACTION_NAME" "default" "transaction") }}
 {{- $tracerName := include $dvb (dict "context" $ "dedicated" .Values.tracer.datastores "configmap" (.Values.tracer.configmap | default dict) "type" "postgres" "field" "name" "nativeKey" "DB_NAME" "default" "tracer") }}
+{{- /* The ledger's SECURITY DEFINER functions in the transaction database (floor archive, conversion)
+   refuse while a role that is neither a superuser nor the tables' owner can CREATE in its schema. */ -}}
+{{- $midazMigratesTx := ne (toString (dig "midazMigratesTransaction" true .Values.global.externalPostgresDefinitions)) "false" }}
+{{- $txUser := include $dvb (dict "context" $ "dedicated" .Values.ledger.datastores "configmap" (.Values.ledger.configmap | default dict) "type" "postgresTransaction" "field" "user" "nativeKey" "DB_TRANSACTION_USER" "default" "midaz") }}
+{{- $jobMigratesTxAsMidaz := and .Values.ledger.enabled (include "midaz.ledgerMigrationsEnabled" .) (eq $txUser "midaz") }}
+{{- if and (not $midazMigratesTx) $jobMigratesTxAsMidaz }}
+{{- fail "global.externalPostgresDefinitions.midazMigratesTransaction=false: the ledger migration Job still migrates the transaction database as midaz; set ledger.migrations.enabled=false and run the migrations as the tables' owner" }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -133,6 +141,10 @@ spec:
           {{- end }}
 
           if [ "$ONB_EXISTS" = "1" ] && [ "$TRX_EXISTS" = "1" ] && [ "$ROLE_EXISTS" = "1" ]{{ if .Values.tracer.enabled }} && [ "$TRACER_EXISTS" = "1" ]{{ end }}; then
+            {{- if not $midazMigratesTx }}
+            # Another role owns the transaction tables: keep midaz out of CREATE there on every run.
+            PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_TRANSACTION_NAME" -c "GRANT USAGE ON SCHEMA public TO midaz" -c "REVOKE CREATE ON SCHEMA public FROM midaz"
+            {{- end }}
             echo "Postgres bootstrap config already exists. Skipping."
             exit 0
           fi
@@ -154,6 +166,10 @@ spec:
           else
             echo "Creating transaction database..."
             printf '%s\n' 'CREATE DATABASE :"db_name"' | PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -v db_name="$DB_TRANSACTION_NAME" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_DATABASE"
+            {{- if and $midazMigratesTx $jobMigratesTxAsMidaz }}
+            # midaz migrates and owns the transaction tables; the admin that owns this new database keeps USAGE only.
+            PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_TRANSACTION_NAME" -c "REVOKE CREATE ON SCHEMA public FROM pg_database_owner"
+            {{- end }}
           fi
           {{- if .Values.tracer.enabled }}
 
@@ -181,7 +197,11 @@ spec:
           printf '%s\n' 'GRANT ALL PRIVILEGES ON DATABASE :"db_name" TO midaz' | PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -v db_name="$DB_ONBOARDING_NAME" -d "$DB_DATABASE"
           printf '%s\n' 'GRANT ALL PRIVILEGES ON DATABASE :"db_name" TO midaz' | PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -v db_name="$DB_TRANSACTION_NAME" -d "$DB_DATABASE"
           PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_ONBOARDING_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"
+          {{- if $midazMigratesTx }}
           PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_TRANSACTION_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"
+          {{- else }}
+          PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_TRANSACTION_NAME" -c "GRANT USAGE ON SCHEMA public TO midaz" -c "REVOKE CREATE ON SCHEMA public FROM midaz"
+          {{- end }}
           {{- if .Values.tracer.enabled }}
           printf '%s\n' 'GRANT ALL PRIVILEGES ON DATABASE :"db_name" TO midaz' | PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -v db_name="$DB_TRACER_NAME" -d "$DB_DATABASE"
           PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_TRACER_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"

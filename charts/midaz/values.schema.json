@@ -220,7 +220,7 @@
             },
             "activeDeadlineSeconds": {
               "default": 600,
-              "description": "Hard timeout for the whole Job"
+              "description": "Hard timeout for the whole Job: every pending migration of both databases together, and the wait for PostgreSQL. An index build on a large `operation` table can outlast it, and plain Helm stops waiting at `--timeout` (5 minutes by default). A build cut short leaves an invalid index and a dirty version. On a large database, pre-build the pending concurrent indexes before the upgrade (Midaz migrations guide, \"Upgrading a large database\"), or raise this value together with `--timeout`."
             },
             "ttlSecondsAfterFinished": {
               "default": 259200,
@@ -2007,7 +2007,7 @@
             },
             "activeDeadlineSeconds": {
               "default": 600,
-              "description": "Hard timeout for the whole Job"
+              "description": "Hard timeout for the whole Job: every pending migration of the tracer database, and the wait for PostgreSQL. An index build on a large `transaction_validations` table can outlast it, and plain Helm stops waiting at `--timeout` (5 minutes by default). A build cut short leaves an invalid index and a dirty version. On a large database, pre-build the pending concurrent indexes before the upgrade (Midaz migrations guide, \"Upgrading a large database\"), or raise this value together with `--timeout`."
             },
             "ttlSecondsAfterFinished": {
               "default": 259200,

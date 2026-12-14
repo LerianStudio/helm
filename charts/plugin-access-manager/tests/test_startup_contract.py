@@ -144,6 +144,23 @@ class StartupContract(unittest.TestCase):
         self.succeeds({'caradhras': mig(default_caradhras_tag().split('.', 1)[0] + '.1.1')})
         self.succeeds({'caradhras': {'image': {'tag': 'latest'}, **mig('1.8.6')}})
 
+    def test_image_tags_have_no_template_fallback(self):
+        """The supported tags live in values.yaml only: an empty one fails instead of
+        deploying a version copied into a template."""
+        def image(docs, suffix):
+            d = next(d for d in docs if d['kind'] == 'Deployment'
+                     and d['metadata']['name'].endswith(suffix))
+            return d['spec']['template']['spec']['containers'][0]['image']
+        self.fails({'caradhras': {'image': {'tag': ''}}}, 'caradhras.image.tag is empty')
+        legacy = self.succeeds({'caradhras': {'image': {'tag': ''}},
+                                'auth': {'backend': {'image': {'tag': default_caradhras_tag()}}}})
+        self.assertTrue(image(legacy, '-caradhras').endswith(':' + default_caradhras_tag()))
+        ui = yaml.safe_load((CHART / 'values.yaml').read_text())['caradhras']['ui']['image']
+        docs = self.succeeds({'caradhras': {'ui': {'enabled': True}}})
+        self.assertEqual(image(docs, '-caradhras-ui'), f"{ui['repository']}:{ui['tag']}")
+        self.fails({'caradhras': {'ui': {'enabled': True, 'image': {'tag': ''}}}},
+                   'caradhras.ui.image.tag is empty')
+
     def test_probes_use_the_health_port_and_caradhras_drains(self):
         docs = self.succeeds({'caradhras': {'ui': {'enabled': True}}})
         for d in docs:

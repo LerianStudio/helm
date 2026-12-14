@@ -595,7 +595,7 @@ probe `timeoutSeconds` (see `docs/UPGRADE-8.6-to-9.2.md`).
 | `caradhras.replicaCount` | Number of replicas | `1` |
 | `caradhras.name` | Name of the caradhras component | `<release>-caradhras` |
 | `caradhras.image.repository` | Repository for the caradhras container image | `ghcr.io/lerianstudio/caradhras` |
-| `caradhras.image.tag` | Image tag used for deployment | `2.6.1` |
+| `caradhras.image.tag` | Image tag used for deployment. Empty falls back to the legacy `auth.backend.image.tag`; with neither set, the chart fails to render | `2.6.1` |
 | `caradhras.service.port` | Service port | `8000` |
 | `caradhras.ingress.enabled` | Expose Caradhras itself (API and admin panel, port 8000) through an Ingress; `className`/`annotations`/`hosts`/`tls` take the same shape as `auth.ingress`. The way to reach it over https in production — see below | `false` |
 | `caradhras.autoscaling` | Autoscaling configuration | See `values.yaml` |
@@ -607,7 +607,7 @@ probe `timeoutSeconds` (see `docs/UPGRADE-8.6-to-9.2.md`).
 | `caradhras.migrations.extraEnvVars` | Extra `NAME: value` env vars for the migrate init container only, rendered as name/value pairs. Chart-owned names (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE`, `MIGRATIONS_SKIP_RBAC_CHAIN`) are refused; names must be valid env var names (`[-._a-zA-Z][-._a-zA-Z0-9]*`); not for secrets | `{}` |
 | `caradhras.ui.enabled` | Enable the Caradhras UI (SPA console) sub-resource | `false` |
 | `caradhras.ui.image.repository` | Repository for the caradhras-ui container image | `ghcr.io/lerianstudio/caradhras-ui` |
-| `caradhras.ui.image.tag` | Image tag used for deployment | `1.4.0` |
+| `caradhras.ui.image.tag` | Image tag used for deployment. Own version line, not bumped with Caradhras; required when `caradhras.ui.enabled` | `1.4.0` |
 | `caradhras.ui.service.port` | Service port | `8080` |
 | `caradhras.ui.ingress.enabled` | Enable ingress for the UI | `false` |
 | `caradhras.ui.spread` | Per-component override of `global.scheduling.spread` (fields: enabled, hostname, zone, maxSkew) | unset (`{}`) |

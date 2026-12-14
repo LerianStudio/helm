@@ -676,14 +676,20 @@ caradhras:
   # -- Caradhras UI (SPA console): nginx serving the SPA, reverse-proxying
   # -- same-origin to the caradhras backend Service. Disabled by default.
   # -- Caradhras console (SPA), disabled by default and intentionally not
-  # -- advertised here. All defaults (image, service port, resources, probes,
-  # -- ingress shape) live in templates/caradhras/ui-*.yaml — set
-  # -- caradhras.ui.enabled=true and any of the fields those templates read
+  # -- advertised here. Except for the image, all defaults (service port,
+  # -- resources, probes, ingress shape) live in templates/caradhras/ui-*.yaml —
+  # -- set caradhras.ui.enabled=true and any of the fields those templates read
   # -- (image, service, ingress, resources, autoscaling, ...) to turn it on.
   # -- Pod spreading for the console follows global.scheduling.spread; override
   # -- per component with caradhras.ui.spread / caradhras.ui.topologySpreadConstraints.
   ui:
     enabled: false
+    image:
+      repository: ghcr.io/lerianstudio/caradhras-ui
+      # -- The UI ships on its own version line; the chart bump from a Caradhras
+      # -- release leaves it alone. Required when the UI is enabled.
+      tag: "1.4.0"
+      pullPolicy: Always
 auth-database:
   # Database dependency for identity and access management.
   # For more details, refer to the documentation:

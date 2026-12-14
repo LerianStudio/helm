@@ -25,21 +25,21 @@ true
 {{- end -}}
 {{- end -}}
 
-{{/* The convert-intention verb ships from 4.7.0-beta.97; 4.7.0-rc.1 to rc.3 sort after it but were cut before it.
-     A later 4.7.0 release candidate or the 4.7.0 release carries it only when cut after that beta. */}}
+{{/* The convert-intention verb ships from the 4.8.0 line (4.8.0-beta.1 on). The 4.7.0 release candidates and the
+     4.7.0 release were cut before it; the 4.7.0 betas that had it are not supported. */}}
 {{- define "midaz.partitionConvertIntentionSupported" -}}
 {{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
 {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
-{{- if semverCompare ">=4.7.0-beta.97, != 4.7.0-rc.1, != 4.7.0-rc.2, != 4.7.0-rc.3" $tag -}}true{{- end -}}
+{{- if semverCompare ">=4.8.0-0" $tag -}}true{{- end -}}
 {{- end -}}
 {{- end -}}
 
-{{/* The archive-floor verb ships from 4.7.0-beta.140; 4.7.0-rc.1 to rc.3 sort after it but were cut before it.
-     A later 4.7.0 release candidate or the 4.7.0 release carries it only when cut after that beta. */}}
+{{/* The archive-floor verb ships from the 4.8.0 line (4.8.0-beta.1 on). The 4.7.0 release candidates and the
+     4.7.0 release were cut before it; the 4.7.0 betas that had it are not supported. */}}
 {{- define "midaz.partitionArchiveFloorSupported" -}}
 {{- $tag := .Values.ledger.image.tag | default .Chart.AppVersion | toString | trimPrefix "v" -}}
 {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
-{{- if semverCompare ">=4.7.0-beta.140, != 4.7.0-rc.1, != 4.7.0-rc.2, != 4.7.0-rc.3" $tag -}}true{{- end -}}
+{{- if semverCompare ">=4.8.0-0" $tag -}}true{{- end -}}
 {{- end -}}
 {{- end -}}
 

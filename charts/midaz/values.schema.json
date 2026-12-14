@@ -466,7 +466,7 @@
                 "enabled": {
                   "type": "boolean",
                   "default": false,
-                  "description": "Render four suspended CronJobs, <fullname>-partition-convert-intention-<step> for check, run, status and abort, that move a populated transaction_intention to the partitioned layout (ledger tags >= 4.7.0-beta.97 except 4.7.0-rc.1 to 4.7.0-rc.3, which have no convert-intention command)"
+                  "description": "Render four suspended CronJobs, <fullname>-partition-convert-intention-<step> for check, run, status and abort, that move a populated transaction_intention to the partitioned layout (ledger tags >= 4.8.0-0; 4.7.0 and its release candidates have no convert-intention command)"
                 },
                 "tenant": {
                   "type": "string",
@@ -585,7 +585,7 @@
                 "enabled": {
                   "type": "boolean",
                   "default": false,
-                  "description": "Render two suspended CronJobs, <fullname>-partition-archive-floor-<step> for plan and status (ledger tags >= 4.7.0-beta.140 except 4.7.0-rc.1 to 4.7.0-rc.3, which have no archive-floor command), and set ARCHIVE_FLOOR_SLICES_ENABLED=true in the chart's archive CronJob"
+                  "description": "Render two suspended CronJobs, <fullname>-partition-archive-floor-<step> for plan and status (ledger tags >= 4.8.0-0; 4.7.0 and its release candidates have no archive-floor command), and set ARCHIVE_FLOOR_SLICES_ENABLED=true in the chart's archive CronJob"
                 },
                 "tenant": {
                   "type": "string",

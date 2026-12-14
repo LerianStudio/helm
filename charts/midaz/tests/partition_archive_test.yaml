@@ -607,6 +607,38 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+  - it: renders no archive-floor CronJob on 4.7.0, cut before the verb
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob on a 4.7.x patch
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.1
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob on 4.7.0-rc.4, cut before the verb
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0-rc.4
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no archive-floor CronJob on a 4.7.0 beta, outside the 4.8.0 line
+    template: templates/ledger/partition-archive-floor-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0-beta.157
+      ledger.partition.archiveFloor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
   - it: renders no archive-floor CronJob on a non-SemVer tag
     template: templates/ledger/partition-archive-floor-cronjob.yaml
     set:
@@ -616,10 +648,10 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
-  - it: renders both archive-floor CronJobs from 4.7.0-beta.140
+  - it: renders both archive-floor CronJobs from 4.8.0-beta.1
     template: templates/ledger/partition-archive-floor-cronjob.yaml
     set:
-      ledger.image.tag: 4.7.0-beta.140
+      ledger.image.tag: 4.8.0-beta.1
       ledger.partition.archiveFloor.enabled: true
     asserts:
       - hasDocuments:
@@ -991,6 +1023,27 @@ tests:
     template: templates/ledger/partition-archive-cronjob.yaml
     set:
       ledger.image.tag: 4.7.0-rc.1
+      ledger.partition.archive.enabled: true
+      ledger.partition.archive.tmp.size: 20Gi
+      ledger.partition.archiveFloor.enabled: true
+      ledger.partition.archiveFloor.slicesPerPass: 3
+    asserts:
+      - hasDocuments:
+          count: 1
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_ENABLED
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ARCHIVE_FLOOR_SLICES_PER_PASS
+          any: true
+  - it: keeps the floor key out of the archive CronJob on 4.7.0, which has no archive-floor verb
+    template: templates/ledger/partition-archive-cronjob.yaml
+    set:
+      ledger.image.tag: 4.7.0
       ledger.partition.archive.enabled: true
       ledger.partition.archive.tmp.size: 20Gi
       ledger.partition.archiveFloor.enabled: true

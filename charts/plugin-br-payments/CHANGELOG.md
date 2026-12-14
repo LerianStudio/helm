@@ -1,5 +1,14 @@
 # Plugin-br-payments Changelog
 
+## [3.2.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.2.0)
+
+✨ Features:
+- The plugin now accepts an additional set of webhook ingress route keys in its configuration, so setups that use those keys are no longer rejected. (#3548, @arthurkz)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v3.1.0...plugin-br-payments-v3.2.0)
+
+---
+
 ## [3.1.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.1.0)
 
 ✨ Features:

@@ -27,16 +27,30 @@ This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/p
 
 ---
 
-## Caradhras 2.6.0
+## Caradhras 2.6.1
 
-The chart deploys Caradhras `2.6.0` by default; earlier chart versions deployed
-`2.1.0`. Caradhras `2.1.0` refuses a permission declaration that carries
-`scope.reach`, answering `422`. The product then boots, but its new permissions
-never reach the Access Manager. Products that publish `scope.reach`: PIX JD 1.8.0+,
-Bank Transfer 3.7.0+, Midaz 4.5.0+, Reporter 4.11.0+, Flowker 1.7.0+ and
-Lender 4.1.0+. Caradhras `2.2.0` and later accept it.
+The chart deploys Caradhras `2.6.1` by default. Chart versions 11.3.1 and 11.3.2
+deployed `2.6.0`, and earlier versions deployed `2.1.0`. Caradhras `2.1.0`
+refuses a permission declaration that carries `scope.reach`, answering `422`.
+The product then boots, but its new permissions never reach the Access Manager.
+Products that publish `scope.reach`: PIX JD 1.8.0+, Bank Transfer 3.7.0+,
+Midaz 4.5.0+, Reporter 4.11.0+, Flowker 1.7.0+ and Lender 4.1.0+. Caradhras
+`2.2.0` and later accept it.
 
-Moving from `2.1.0` or older to `2.6.0`:
+Caradhras `2.6.1` answers unknown routes and disallowed methods with `404` and
+`405` as `application/problem+json` (it was `text/plain`), so clients that parsed
+the old body must read the problem+json one. It also adds
+`Strict-Transport-Security` and `Permissions-Policy` response headers.
+
+The templates no longer carry a fallback Caradhras tag. An empty
+`caradhras.image.tag` with no legacy `auth.backend.image.tag` now fails the
+render instead of deploying the version the template held, and so does an empty
+`caradhras.ui.image.tag` with the UI enabled. Leave both tags unset to take the
+defaults in `values.yaml`. A `helm upgrade --reuse-values` from an earlier chart
+with the UI enabled reuses values that predate `caradhras.ui.image`, so pass
+`--set caradhras.ui.image.tag=1.4.0` (or use `--reset-then-reuse-values`).
+
+Moving from `2.1.0` or older to `2.6.1`:
 
 1. Upgrade the Console to `3.8.0` or later first.
 2. Back up the Caradhras database. Its migrations cannot be rolled back.
@@ -581,27 +595,28 @@ auth:
 Caradhras is a top-level component, sibling to `identity`/`auth` (formerly the
 nested `auth.backend`, which ran the legacy Casdoor image). A legacy
 `auth.backend.*` override in your OWN values file is still honored as a
-fallback for `name`, `service.port`, `replicaCount`, `migrations.image.*` and the
-probe `timeoutSeconds` (see `docs/UPGRADE-8.6-to-9.2.md`).
+fallback for `name`, `service.port`, `replicaCount`, `migrations.image.*`, the
+probe `timeoutSeconds` and `image.*` when the matching `caradhras.image.*` field
+is set empty (see `docs/UPGRADE-8.6-to-9.2.md`).
 
 | Parameter | Description | Default |
 | --- | --- | --- |
 | `caradhras.replicaCount` | Number of replicas | `1` |
 | `caradhras.name` | Name of the caradhras component | `<release>-caradhras` |
 | `caradhras.image.repository` | Repository for the caradhras container image | `ghcr.io/lerianstudio/caradhras` |
-| `caradhras.image.tag` | Image tag used for deployment | `2.6.0` |
+| `caradhras.image.tag` | Image tag used for deployment. Empty falls back to the legacy `auth.backend.image.tag`; with neither set, the chart fails to render | `2.6.1` |
 | `caradhras.service.port` | Service port | `8000` |
 | `caradhras.ingress.enabled` | Expose Caradhras itself (API and admin panel, port 8000) through an Ingress; `className`/`annotations`/`hosts`/`tls` take the same shape as `auth.ingress`. The way to reach it over https in production — see below | `false` |
 | `caradhras.autoscaling` | Autoscaling configuration | See `values.yaml` |
 | `caradhras.spread` | Per-component override of `global.scheduling.spread` (fields: enabled, hostname, zone, maxSkew). `nodeSelector` / `affinity` / `tolerations` for caradhras still come from `auth.*` | `{}` |
 | `caradhras.topologySpreadConstraints` | Raw topologySpreadConstraints; non-empty replaces the spread preset | `[]` |
 | `caradhras.migrations.image.repository` | Repository for the caradhras-migrations container image | `ghcr.io/lerianstudio/caradhras-migrations` |
-| `caradhras.migrations.image.tag` | Image tag; defaults to the server tag (`caradhras.image.tag`). `auth.initUser` needs both Caradhras tags >= 2.1.0 | `2.6.0` |
+| `caradhras.migrations.image.tag` | Image tag; defaults to the server tag (`caradhras.image.tag`). `auth.initUser` needs both Caradhras tags >= 2.1.0 | `""` (the server tag) |
 | `caradhras.migrations.skipRBACChain` | Render `MIGRATIONS_SKIP_RBAC_CHAIN=true` on the migrate init container and on the caradhras container: the migrate applies the schema chain and skips the `migrations-rbac` chain (Lerian product permissions/roles/groups under owner `lerian`), and the caradhras boot schema check skips the same chain. For installs whose permissions arrive only via RI manifests. Needs caradhras and caradhras-migrations images that understand the variable; `false` renders nothing | `false` |
 | `caradhras.migrations.extraEnvVars` | Extra `NAME: value` env vars for the migrate init container only, rendered as name/value pairs. Chart-owned names (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE`, `MIGRATIONS_SKIP_RBAC_CHAIN`) are refused; names must be valid env var names (`[-._a-zA-Z][-._a-zA-Z0-9]*`); not for secrets | `{}` |
 | `caradhras.ui.enabled` | Enable the Caradhras UI (SPA console) sub-resource | `false` |
 | `caradhras.ui.image.repository` | Repository for the caradhras-ui container image | `ghcr.io/lerianstudio/caradhras-ui` |
-| `caradhras.ui.image.tag` | Image tag used for deployment | `1.4.0` |
+| `caradhras.ui.image.tag` | Image tag used for deployment. Own version line, not bumped with Caradhras; required when `caradhras.ui.enabled` (a full image string in `caradhras.ui.image` needs no tag) | `1.4.0` |
 | `caradhras.ui.service.port` | Service port | `8080` |
 | `caradhras.ui.ingress.enabled` | Enable ingress for the UI | `false` |
 | `caradhras.ui.spread` | Per-component override of `global.scheduling.spread` (fields: enabled, hostname, zone, maxSkew) | unset (`{}`) |

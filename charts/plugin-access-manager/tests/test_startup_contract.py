@@ -20,6 +20,14 @@ BASE = {
 PRE_LICENSE = {'image': {'tag': '1.8.6'}}
 
 
+def default_caradhras_tag():
+    """caradhras.image.tag as values.yaml ships it, without a digest. A chart bump
+    from the caradhras release rewrites only that value, so tests of the default
+    read it here instead of naming a version."""
+    tag = yaml.safe_load((CHART / 'values.yaml').read_text())['caradhras']['image']['tag']
+    return str(tag).split('@', 1)[0]
+
+
 class UniqueLoader(yaml.SafeLoader):
     """Reject duplicate keys rather than silently accepting ambiguous env."""
 
@@ -110,16 +118,21 @@ class StartupContract(unittest.TestCase):
                         if c['name'] == 'migrate')['image'].rsplit(':', 1)[1]
         digest = '@sha256:' + 'a' * 64
         no_key = {'secrets': {'LICENSE_KEY': ''}}
-        self.assertEqual(migrate_image({}), '2.6.0')
+        default_tag = default_caradhras_tag()
+        major = default_tag.split('.', 1)[0]
+        self.assertEqual(migrate_image({}), default_tag)
         self.assertEqual(migrate_image({**no_key, 'image': {'tag': '1.8.6'}}), '1.8.6')
         self.assertEqual(migrate_image({'image': {'tag': '2.1.0' + digest}}), '2.1.0')
         self.assertEqual(migrate_image({**no_key, **PRE_LICENSE,
                                         'migrations': {'image': {'tag': '1.8.5'}}}), '1.8.5')
-        legacy = {'auth': {'backend': {'migrations': {'image': {'tag': '2.0.1'}}}}}
+        # The legacy override wins over the default server tag; same major, so the
+        # majors check does not refuse it.
+        legacy_tag = f'{major}.0.1'
+        legacy = {'auth': {'backend': {'migrations': {'image': {'tag': legacy_tag}}}}}
         d = next(d for d in self.succeeds({'caradhras': {}, **legacy}) if d['kind'] == 'Deployment'
                  and d['metadata']['name'].endswith('-caradhras'))
         self.assertTrue(next(c for c in d['spec']['template']['spec']['initContainers']
-                             if c['name'] == 'migrate')['image'].endswith(':2.0.1'))
+                             if c['name'] == 'migrate')['image'].endswith(':' + legacy_tag))
 
     def test_caradhras_server_and_migrations_majors_must_match(self):
         mig = lambda t: {'migrations': {'image': {'tag': t}}}
@@ -127,8 +140,26 @@ class StartupContract(unittest.TestCase):
         self.fails({'auth': {'backend': {'migrations': {'image': {'tag': '1.8.6'}}}}}, 'different major versions')
         self.fails({'caradhras': {'image': {'tag': '1.8.6'}, **mig('2.1.0')}}, 'different major versions')
         self.succeeds({'caradhras': {'image': {'tag': '1.8.6'}, **mig('1.8.5')}})
-        self.succeeds({'caradhras': mig('2.1.1')})
+        # The default server tag accepts a migrations tag of its own major.
+        self.succeeds({'caradhras': mig(default_caradhras_tag().split('.', 1)[0] + '.1.1')})
         self.succeeds({'caradhras': {'image': {'tag': 'latest'}, **mig('1.8.6')}})
+
+    def test_image_tags_have_no_template_fallback(self):
+        """The supported tags live in values.yaml only: an empty one fails instead of
+        deploying a version copied into a template."""
+        def image(docs, suffix):
+            d = next(d for d in docs if d['kind'] == 'Deployment'
+                     and d['metadata']['name'].endswith(suffix))
+            return d['spec']['template']['spec']['containers'][0]['image']
+        self.fails({'caradhras': {'image': {'tag': ''}}}, 'caradhras.image.tag is empty')
+        legacy = self.succeeds({'caradhras': {'image': {'tag': ''}},
+                                'auth': {'backend': {'image': {'tag': default_caradhras_tag()}}}})
+        self.assertTrue(image(legacy, '-caradhras').endswith(':' + default_caradhras_tag()))
+        ui = yaml.safe_load((CHART / 'values.yaml').read_text())['caradhras']['ui']['image']
+        docs = self.succeeds({'caradhras': {'ui': {'enabled': True}}})
+        self.assertEqual(image(docs, '-caradhras-ui'), f"{ui['repository']}:{ui['tag']}")
+        self.fails({'caradhras': {'ui': {'enabled': True, 'image': {'tag': ''}}}},
+                   'caradhras.ui.image.tag is empty')
 
     def test_probes_use_the_health_port_and_caradhras_drains(self):
         docs = self.succeeds({'caradhras': {'ui': {'enabled': True}}})

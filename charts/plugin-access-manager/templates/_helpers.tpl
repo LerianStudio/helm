@@ -207,14 +207,23 @@ caradhras.imageRepository / .imageTag / .imagePullPolicy / .servicePort /
 .replicaCount — the five fields with explicit backward-compat fallback to the
 legacy `auth.backend.*` path (see caradhras.value above). Server image values
 are explicit in values.yaml and take precedence; empty fields fall back to
-legacy overrides and then the defaults below.
+legacy overrides and then the defaults below (the tag has none: see imageTag).
 */}}
 {{- define "caradhras.imageRepository" -}}
 {{- include "caradhras.value" (dict "newVal" .Values.caradhras.image.repository "oldVal" (dig "backend" "image" "repository" "" .Values.auth) "default" "ghcr.io/lerianstudio/caradhras") -}}
 {{- end }}
 
+{{- /*
+No tag default here: the supported tag lives in values.yaml, where the chart bump
+from each Caradhras release updates it. A copy in this template would fall behind
+it, so an empty tag with no legacy override fails instead of deploying an old one.
+*/ -}}
 {{- define "caradhras.imageTag" -}}
-{{- include "caradhras.value" (dict "newVal" .Values.caradhras.image.tag "oldVal" (dig "backend" "image" "tag" "" .Values.auth) "default" "2.6.0") -}}
+{{- $tag := include "caradhras.value" (dict "newVal" .Values.caradhras.image.tag "oldVal" (dig "backend" "image" "tag" "" .Values.auth) "default" "") -}}
+{{- if not $tag -}}
+{{- fail "\n\nERROR: caradhras.image.tag is empty and no legacy auth.backend.image.tag is set, so there is no Caradhras image to deploy.\n   Set caradhras.image.tag (values.yaml ships the chart default), or auth.backend.image.tag on an install that still uses the legacy path.\n" -}}
+{{- end -}}
+{{- $tag -}}
 {{- end }}
 
 {{- define "caradhras.imagePullPolicy" -}}

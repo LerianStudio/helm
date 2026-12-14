@@ -42,6 +42,12 @@ Caradhras `2.6.1` answers unknown routes and disallowed methods with `404` and
 the old body must read the problem+json one. It also adds
 `Strict-Transport-Security` and `Permissions-Policy` response headers.
 
+The templates no longer carry a fallback Caradhras tag. An empty
+`caradhras.image.tag` with no legacy `auth.backend.image.tag` now fails the
+render instead of deploying the version the template held, and so does an empty
+`caradhras.ui.image.tag` with the UI enabled. Leave both tags unset to take the
+defaults in `values.yaml`.
+
 Moving from `2.1.0` or older to `2.6.1`:
 
 1. Upgrade the Console to `3.8.0` or later first.

@@ -674,12 +674,11 @@ caradhras:
     # -- USER/PASSWORD/SSLMODE, MIGRATIONS_SKIP_RBAC_CHAIN) are refused. Not for secrets: values land in the pod spec.
     extraEnvVars: {}
   # -- Caradhras UI (SPA console): nginx serving the SPA, reverse-proxying
-  # -- same-origin to the caradhras backend Service. Disabled by default.
-  # -- Caradhras console (SPA), disabled by default and intentionally not
-  # -- advertised here. Except for the image, all defaults (service port,
-  # -- resources, probes, ingress shape) live in templates/caradhras/ui-*.yaml —
+  # -- same-origin to the caradhras backend Service. Disabled by default, and
+  # -- only its image is advertised here: every other default (service port,
+  # -- resources, probes, ingress shape) lives in templates/caradhras/ui-*.yaml —
   # -- set caradhras.ui.enabled=true and any of the fields those templates read
-  # -- (image, service, ingress, resources, autoscaling, ...) to turn it on.
+  # -- (service, ingress, resources, autoscaling, ...) to turn it on.
   # -- Pod spreading for the console follows global.scheduling.spread; override
   # -- per component with caradhras.ui.spread / caradhras.ui.topologySpreadConstraints.
   ui:

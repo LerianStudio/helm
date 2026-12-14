@@ -1,4 +1,4 @@
-suite: caradhras telemetry follows the observability switch
+suite: caradhras telemetry is opt-in
 templates:
   - templates/caradhras/configmap.yaml
 release:
@@ -10,21 +10,23 @@ set:
   auth.secrets.LICENSE_KEY: x
   caradhras.secrets.LICENSE_KEY: x
 tests:
-  - it: 'defaults to the same ENABLE_TELEMETRY as auth and identity ("true")'
-    asserts:
-      - equal: {path: 'data.ENABLE_TELEMETRY', value: "true"}
-      - equal: {path: 'data.OTEL_RESOURCE_SERVICE_NAME', value: "caradhras"}
-      - equal: {path: 'data.OTEL_LIBRARY_NAME', value: "github.com/LerianStudio/caradhras"}
-
-  - it: 'global.observability.enabled=false turns it off'
-    set:
-      global.observability.enabled: false
+  - it: 'defaults to off (4xx problem.detail names users)'
     asserts:
       - equal: {path: 'data.ENABLE_TELEMETRY', value: "false"}
+      - equal: {path: 'data.OTEL_RESOURCE_SERVICE_NAME', value: "caradhras"}
+      - equal: {path: 'data.OTEL_LIBRARY_NAME', value: "github.com/LerianStudio/caradhras"}
+      - notExists: {path: 'data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT'}
+      - equal: {path: 'data.OTEL_EXPORTER_OTLP_ENDPOINT', value: ""}
 
-  - it: 'global.observability.enabled=true turns it on'
+  - it: 'explicit global.observability.enabled=true opts in'
     set:
       global.observability.enabled: true
+    asserts:
+      - equal: {path: 'data.ENABLE_TELEMETRY', value: "true"}
+
+  - it: 'caradhras.configmap.ENABLE_TELEMETRY opts in'
+    set:
+      caradhras.configmap.ENABLE_TELEMETRY: "true"
     asserts:
       - equal: {path: 'data.ENABLE_TELEMETRY', value: "true"}
 
@@ -34,3 +36,48 @@ tests:
       caradhras.configmap.ENABLE_TELEMETRY: "false"
     asserts:
       - equal: {path: 'data.ENABLE_TELEMETRY', value: "false"}
+
+  - it: 'deployment environment derives from global.env.name'
+    set:
+      global.env.name: production
+    asserts:
+      - equal: {path: 'data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT', value: "production"}
+
+  - it: 'production set through extraEnvVars.ENV_NAME is labelled production'
+    set:
+      caradhras.extraEnvVars:
+        ENV_NAME: production
+    asserts:
+      - equal: {path: 'data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT', value: "production"}
+
+  - it: 'extraEnvVars.ENVIRONMENT_NAME wins over global.env.name'
+    set:
+      global.env.name: development
+      caradhras.extraEnvVars:
+        ENVIRONMENT_NAME: production
+    asserts:
+      - equal: {path: 'data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT', value: "production"}
+
+  - it: 'native OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT overrides it'
+    set:
+      global.env.name: production
+      caradhras.configmap.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT: staging
+    asserts:
+      - equal: {path: 'data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT', value: "staging"}
+
+  - it: 'caradhras.configmap.ENV_NAME feeds the deployment environment only'
+    set:
+      caradhras.configmap.ENV_NAME: qa
+    asserts:
+      - equal: {path: 'data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT', value: "qa"}
+      - notExists: {path: 'data.ENV_NAME'}
+
+  - it: 'keys set in extraEnvVars are not rendered twice'
+    set:
+      caradhras.extraEnvVars:
+        ENABLE_TELEMETRY: "true"
+        OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT: dev-st
+    asserts:
+      - equal: {path: 'data.ENABLE_TELEMETRY', value: "true"}
+      - equal: {path: 'data.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT', value: "dev-st"}
+      - equal: {path: 'data.OTEL_RESOURCE_SERVICE_NAME', value: "caradhras"}

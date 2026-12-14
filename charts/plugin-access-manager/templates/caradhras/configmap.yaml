@@ -1,7 +1,14 @@
 {{- include "plugin-caradhras.validateSessionStore" . -}}
 {{- $ccm := .Values.caradhras.configmap | default dict -}}
 {{- $redisEndpoint := $ccm.redisEndpoint | default "" | toString -}}
-{{- $envName := include "lerian-common.globalValue" (dict "context" $ "configmap" $ccm "block" "env" "field" "name" "nativeKey" "ENV_NAME" "default" "development") -}}
+{{- /* Deployment environment for the OTEL resource attribute. Caradhras lets OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT
+   win over its own environment, and production sets that environment through extraEnvVars, so a
+   guessed "development" would mislabel production and skip the strict plaintext-exporter refusal.
+   Resolved from explicit sources only (extraEnvVars ENV_NAME/ENVIRONMENT_NAME, configmap.ENV_NAME,
+   global.env.name); when none is set the key is NOT rendered and the binary uses its own environment. */ -}}
+{{- $xevAll := .Values.caradhras.extraEnvVars | default dict -}}
+{{- $gEnv := ((.Values.global | default dict).env | default dict).name | default "" -}}
+{{- $envName := $xevAll.ENV_NAME | default $xevAll.ENVIRONMENT_NAME | default $ccm.ENV_NAME | default $gEnv | toString -}}
 kind: ConfigMap
 apiVersion: v1
 metadata:
@@ -38,20 +45,32 @@ data:
   # STREAMING_CLOUDEVENTS_SOURCE via caradhras.extraEnvVars below — a second
   # ConfigMap key with the same name is undefined behavior.
   STREAMING_CLOUDEVENTS_SOURCE: "caradhras"
-  # OPEN TELEMETRY (same switch and default as auth/identity: global.observability.enabled,
-  # caradhras.configmap.ENABLE_TELEMETRY overrides). The collector endpoint is injected by
-  # templates/caradhras/deployment.yaml when otel-collector-lerian.enabled.
+  # OPEN TELEMETRY -- OPT-IN for caradhras (default "false", unlike auth/identity).
+  # With telemetry on, lib-observability copies the 4xx problem.detail onto the
+  # server span, and caradhras puts user identifiers in that detail (login names,
+  # SSO username/display name). Enable only via caradhras.configmap.ENABLE_TELEMETRY
+  # or an explicit global.observability.enabled=true. The collector endpoint is
+  # injected by templates/caradhras/deployment.yaml when otel-collector-lerian.enabled
+  # (the container env wins over this ConfigMap). A key already set in
+  # caradhras.extraEnvVars is not rendered here (a duplicate ConfigMap key is undefined).
+  {{- $xev := .Values.caradhras.extraEnvVars | default dict }}
+  {{- $otelKeys := list }}
+  {{- range $k := list "OTEL_RESOURCE_SERVICE_NAME" "OTEL_LIBRARY_NAME" "OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT" "OTEL_EXPORTER_OTLP_ENDPOINT" }}
+  {{- if and (not (hasKey $xev $k)) (or (ne $k "OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT") $envName (hasKey $ccm $k)) }}{{ $otelKeys = append $otelKeys $k }}{{ end }}
+  {{- end }}
+  {{- if $otelKeys }}
   {{- include "lerian-common.otel.envFlat" (dict
         "configmap" $ccm
-        "keys" (list
-          "OTEL_RESOURCE_SERVICE_NAME"
-          "OTEL_LIBRARY_NAME"
-          "OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT")
+        "keys" $otelKeys
         "defaults" (dict
           "OTEL_RESOURCE_SERVICE_NAME" "caradhras"
           "OTEL_LIBRARY_NAME" "github.com/LerianStudio/caradhras"
-          "OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT" $envName)) | nindent 2 }}
-  ENABLE_TELEMETRY: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $ccm "block" "observability" "field" "enabled" "nativeKey" "ENABLE_TELEMETRY" "default" "true") | quote }}
+          "OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT" $envName
+          "OTEL_EXPORTER_OTLP_ENDPOINT" "")) | nindent 2 }}
+  {{- end }}
+  {{- if not (hasKey $xev "ENABLE_TELEMETRY") }}
+  ENABLE_TELEMETRY: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $ccm "block" "observability" "field" "enabled" "nativeKey" "ENABLE_TELEMETRY" "default" "false") | quote }}
+  {{- end }}
   {{- with (include "plugin-access-manager.allowInsecureOtelConfigmap" (dict "context" $ "component" "caradhras") | trim) }}{{ . | nindent 2 }}{{ end }}
   {{- /* The endpoint only rides in the ConfigMap when it carries no password;
      with AUTH it arrives as env `redisEndpoint` from the caradhras Secret

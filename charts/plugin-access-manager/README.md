@@ -212,7 +212,11 @@ power-user reference; `values.schema.json` validates it.
 ---
 ## Telemetry switch (`ENABLE_TELEMETRY`)
 
-Auth, identity and caradhras all read `ENABLE_TELEMETRY` from the same switch, `global.observability.enabled` (default `true`). Each component's native `<component>.configmap.ENABLE_TELEMETRY` overrides it. Caradhras also gets `OTEL_RESOURCE_SERVICE_NAME=caradhras`, `OTEL_LIBRARY_NAME` and `OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT` (from `global.env.name`), so its spans are distinguishable in Tempo.
+Auth and identity read `ENABLE_TELEMETRY` from `global.observability.enabled` (default `true`). **Caradhras is opt-in: its default is `false`.** With telemetry on, lib-observability copies the 4xx `problem.detail` onto the server span, and caradhras puts user identifiers in that detail (login names, and username plus display name on a refused SSO). Those would reach the traces, so telemetry stays off until caradhras stops putting identifiers in 4xx details.
+
+Turn it on with `caradhras.configmap.ENABLE_TELEMETRY: "true"` or an explicit `global.observability.enabled: true` (an explicit `false` or the native key wins in the same way). When on, logs and metrics go out over OTLP as well as traces, and sampling is 100%; set `OTEL_TRACES_SAMPLER` through `caradhras.extraEnvVars` to tune it.
+
+The chart also renders `OTEL_RESOURCE_SERVICE_NAME` (`caradhras`), `OTEL_LIBRARY_NAME`, `OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT` and `OTEL_EXPORTER_OTLP_ENDPOINT` (empty; the container env wins when the collector is on), because the chart standard requires them. A key already present in `caradhras.extraEnvVars` is not rendered a second time. `OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT` is rendered only from an explicit source, in this order: `caradhras.extraEnvVars.ENV_NAME` or `ENVIRONMENT_NAME`, `caradhras.configmap.ENV_NAME`, `global.env.name` (or set the key itself in `caradhras.configmap`). With none of them set it is omitted and caradhras uses its own environment, so production is never mislabelled `development`. `caradhras.configmap.ENV_NAME` only feeds that attribute; it does not become `ENV_NAME` in the pod.
 
 ---
 ## Plaintext OTEL to the node-local collector (`ALLOW_INSECURE_OTEL`)

@@ -46,7 +46,9 @@ The templates no longer carry a fallback Caradhras tag. An empty
 `caradhras.image.tag` with no legacy `auth.backend.image.tag` now fails the
 render instead of deploying the version the template held, and so does an empty
 `caradhras.ui.image.tag` with the UI enabled. Leave both tags unset to take the
-defaults in `values.yaml`.
+defaults in `values.yaml`. A `helm upgrade --reuse-values` from an earlier chart
+with the UI enabled reuses values that predate `caradhras.ui.image`, so pass
+`--set caradhras.ui.image.tag=1.4.0` (or use `--reset-then-reuse-values`).
 
 Moving from `2.1.0` or older to `2.6.1`:
 
@@ -593,8 +595,9 @@ auth:
 Caradhras is a top-level component, sibling to `identity`/`auth` (formerly the
 nested `auth.backend`, which ran the legacy Casdoor image). A legacy
 `auth.backend.*` override in your OWN values file is still honored as a
-fallback for `name`, `service.port`, `replicaCount`, `migrations.image.*` and the
-probe `timeoutSeconds` (see `docs/UPGRADE-8.6-to-9.2.md`).
+fallback for `name`, `service.port`, `replicaCount`, `migrations.image.*`, the
+probe `timeoutSeconds` and `image.*` when the matching `caradhras.image.*` field
+is set empty (see `docs/UPGRADE-8.6-to-9.2.md`).
 
 | Parameter | Description | Default |
 | --- | --- | --- |
@@ -608,12 +611,12 @@ probe `timeoutSeconds` (see `docs/UPGRADE-8.6-to-9.2.md`).
 | `caradhras.spread` | Per-component override of `global.scheduling.spread` (fields: enabled, hostname, zone, maxSkew). `nodeSelector` / `affinity` / `tolerations` for caradhras still come from `auth.*` | `{}` |
 | `caradhras.topologySpreadConstraints` | Raw topologySpreadConstraints; non-empty replaces the spread preset | `[]` |
 | `caradhras.migrations.image.repository` | Repository for the caradhras-migrations container image | `ghcr.io/lerianstudio/caradhras-migrations` |
-| `caradhras.migrations.image.tag` | Image tag; defaults to the server tag (`caradhras.image.tag`). `auth.initUser` needs both Caradhras tags >= 2.1.0 | `2.6.1` |
+| `caradhras.migrations.image.tag` | Image tag; defaults to the server tag (`caradhras.image.tag`). `auth.initUser` needs both Caradhras tags >= 2.1.0 | `""` (the server tag) |
 | `caradhras.migrations.skipRBACChain` | Render `MIGRATIONS_SKIP_RBAC_CHAIN=true` on the migrate init container and on the caradhras container: the migrate applies the schema chain and skips the `migrations-rbac` chain (Lerian product permissions/roles/groups under owner `lerian`), and the caradhras boot schema check skips the same chain. For installs whose permissions arrive only via RI manifests. Needs caradhras and caradhras-migrations images that understand the variable; `false` renders nothing | `false` |
 | `caradhras.migrations.extraEnvVars` | Extra `NAME: value` env vars for the migrate init container only, rendered as name/value pairs. Chart-owned names (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE`, `MIGRATIONS_SKIP_RBAC_CHAIN`) are refused; names must be valid env var names (`[-._a-zA-Z][-._a-zA-Z0-9]*`); not for secrets | `{}` |
 | `caradhras.ui.enabled` | Enable the Caradhras UI (SPA console) sub-resource | `false` |
 | `caradhras.ui.image.repository` | Repository for the caradhras-ui container image | `ghcr.io/lerianstudio/caradhras-ui` |
-| `caradhras.ui.image.tag` | Image tag used for deployment. Own version line, not bumped with Caradhras; required when `caradhras.ui.enabled` | `1.4.0` |
+| `caradhras.ui.image.tag` | Image tag used for deployment. Own version line, not bumped with Caradhras; required when `caradhras.ui.enabled` (a full image string in `caradhras.ui.image` needs no tag) | `1.4.0` |
 | `caradhras.ui.service.port` | Service port | `8080` |
 | `caradhras.ui.ingress.enabled` | Enable ingress for the UI | `false` |
 | `caradhras.ui.spread` | Per-component override of `global.scheduling.spread` (fields: enabled, hostname, zone, maxSkew) | unset (`{}`) |

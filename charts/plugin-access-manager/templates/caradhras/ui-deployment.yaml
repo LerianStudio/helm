@@ -50,7 +50,7 @@ spec:
           image: {{ $img | quote }}
           imagePullPolicy: Always
           {{- else }}
-          image: "{{ $img.repository | default "ghcr.io/lerianstudio/caradhras-ui" }}:{{ required "caradhras.ui.image.tag is empty: set the Caradhras UI image tag to deploy (values.yaml ships the supported one)" $img.tag }}"
+          image: "{{ $img.repository | default "ghcr.io/lerianstudio/caradhras-ui" }}:{{ required "caradhras.ui.image.tag is empty: set the Caradhras UI image tag to deploy (values.yaml ships the chart default)" $img.tag }}"
           imagePullPolicy: {{ $img.pullPolicy | default "Always" }}
           {{- end }}
           ports:

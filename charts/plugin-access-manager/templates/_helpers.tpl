@@ -221,7 +221,7 @@ it, so an empty tag with no legacy override fails instead of deploying an old on
 {{- define "caradhras.imageTag" -}}
 {{- $tag := include "caradhras.value" (dict "newVal" .Values.caradhras.image.tag "oldVal" (dig "backend" "image" "tag" "" .Values.auth) "default" "") -}}
 {{- if not $tag -}}
-{{- fail "\n\nERROR: caradhras.image.tag is empty and no legacy auth.backend.image.tag is set, so there is no Caradhras image to deploy.\n   Set caradhras.image.tag (values.yaml ships the supported tag), or auth.backend.image.tag on an install that still uses the legacy path.\n" -}}
+{{- fail "\n\nERROR: caradhras.image.tag is empty and no legacy auth.backend.image.tag is set, so there is no Caradhras image to deploy.\n   Set caradhras.image.tag (values.yaml ships the chart default), or auth.backend.image.tag on an install that still uses the legacy path.\n" -}}
 {{- end -}}
 {{- $tag -}}
 {{- end }}

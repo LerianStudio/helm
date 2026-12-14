@@ -495,7 +495,8 @@ auth:
 #                               still set it in THEIR OWN values overrides;
 #                               this chart's own values.yaml no longer ships
 #                               a real `auth.backend` block)
-#   3. hardcoded chart default (see the helper in _helpers.tpl)
+#   3. hardcoded chart default (see the helper in _helpers.tpl); image.tag has
+#      none: empty here and in the legacy path fails the render
 caradhras:
   # -- Readiness probe configuration. All fields override chart defaults.
   readinessProbe: {}

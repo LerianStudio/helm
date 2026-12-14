@@ -33,7 +33,7 @@ inherited; pin the migrations image with streamingHub.migrations.image.digest in
 {{- $migrationTag := get $migrationImage "tag" | default "" }}
 {{- $migrationDigest := get $migrationImage "digest" | default "" }}
 {{- if and (empty $migrationTag) (empty $migrationDigest) }}
-{{- $migrationTag = (get ($streamingHub.image | default dict) "tag") | default .Chart.AppVersion | toString | splitList "@" | first }}
+{{- $migrationTag = (get ($streamingHub.image | default dict) "tag") | default .Chart.AppVersion | toString | splitList "@" | first | default .Chart.AppVersion }}
 {{- end }}
 {{- $migrationRepository := get $migrationImage "repository" | default "ghcr.io/lerianstudio/streaming-hub-migrations" }}
 {{- /*

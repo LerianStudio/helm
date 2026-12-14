@@ -399,11 +399,11 @@
                 },
                 "tag": {
                   "default": "",
-                  "description": "Tag for the migrations image. Empty falls back to the app image tag"
+                  "description": "Tag for the migrations image. Empty falls back to the app image tag without any @digest suffix, then the chart appVersion."
                 },
                 "digest": {
                   "default": "",
-                  "description": "Pin by digest (sha256:...) instead of tag. Wins over tag when set."
+                  "description": "Pin the migrations image by digest (sha256:...) instead of tag. Wins over tag when set. An app digest is never inherited."
                 },
                 "pullPolicy": {
                   "default": "IfNotPresent",

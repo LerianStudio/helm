@@ -53,3 +53,14 @@ tests:
   - equal:
       path: spec.template.spec.containers[0].image
       value: ghcr.io/lerianstudio/streaming-hub-migrations@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+
+- it: falls back to appVersion when the app tag is only a digest
+  set:
+    streamingHub.image.tag: "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  documentSelector:
+    path: kind
+    value: Job
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: "streaming-hub-migrations:[0-9]+\\.[0-9]+\\.[0-9]+$"

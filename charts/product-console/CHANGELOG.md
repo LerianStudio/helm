@@ -1,5 +1,14 @@
 # Product-console Changelog
 
+## [4.5.18](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.18)
+
+🧰 Maintenance:
+- Updated product-console to `3.16.0` through an automated Helm chart components update, with no other user-facing changes described. (#3540, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.17...product-console-v4.5.18)
+
+---
+
 ## [4.5.17](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.17)
 
 🧰 Maintenance:

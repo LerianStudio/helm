@@ -700,8 +700,8 @@ When using an external PostgreSQL (i.e., `postgresql.enabled: false`), this char
 - Creates the `onboarding` and `transaction` databases (and `tracer` when `tracer.enabled`) if they do not exist.
 - Creates the `midaz` role/user if it does not exist and sets its password.
 - Grants database privileges and `public` schema permissions so `midaz` can create tables.
-- With `global.externalPostgresDefinitions.midazMigratesTransaction: false` (another role owns the transaction tables), `midaz` gets `USAGE` only on `public` in the transaction database and loses its `CREATE` on every run, including the skip run. The render fails while the chart's ledger migration Job still migrates that database as `midaz`.
-- On a transaction database it creates, and only while the chart's Job migrates it as `midaz`, it also revokes `CREATE` on `public` from `pg_database_owner`, so a non-superuser admin that owns the database does not hold it.
+- With `global.externalPostgresDefinitions.midazMigratesTransaction: false` (another role owns the transaction tables), `midaz` gets `USAGE` only on `public` in the transaction database and loses its `CREATE` on every run, including the skip run. Setting it back to `true` grants `midaz` its `CREATE` again on every run, including the skip run, while the chart's ledger migration Job migrates that database as `midaz`. The render fails while the chart's ledger migration Job still migrates that database as `midaz`.
+- On every run, while the chart's Job migrates the transaction database as `midaz` and the ledger has not migrated it yet (no `public.schema_migrations`), it also revokes `CREATE` on `public` from `pg_database_owner`, so a non-superuser admin that owns the database does not hold it. A database already migrated keeps its ACL.
 - Waits for connectivity with a 300s timeout.
 - Is idempotent: if everything already exists, it prints and exits.
 

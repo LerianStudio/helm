@@ -406,10 +406,12 @@ streamingHub:
       # -- Migrations image (FROM migrate/migrate + COPY migrations/ /migrations/).
       repository: ghcr.io/lerianstudio/streaming-hub-migrations
       # -- Tag for the migrations image. Empty falls back to the app image tag
-      #    (streamingHub.image.tag, or the chart appVersion). An explicit tag
-      #    or digest overrides this.
+      #    (streamingHub.image.tag, or the chart appVersion) with any "@sha256:..."
+      #    suffix stripped. An explicit tag or digest overrides this.
       tag: ""
-      # -- Pin by digest (sha256:...) instead of tag. Wins over tag when set.
+      # -- Pin the migrations image by digest (sha256:...) instead of tag. Wins
+      #    over tag when set. An app digest (streamingHub.image.tag
+      #    "x.y.z@sha256:...") is never inherited; set this to pin by digest.
       digest: ""
       # -- Image pull policy.
       pullPolicy: IfNotPresent

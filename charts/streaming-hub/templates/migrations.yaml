@@ -24,11 +24,16 @@ so the ONLY required env is STREAMING_HUB_POSTGRES_DSN (secretKeyRef).
 {{- $dsnSecretName = printf "%s-migrations" (include "streaming-hub.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 {{- $namespace := include "global.namespace" . }}
-{{- /* Image resolution — explicit digest > explicit tag > app tag (streamingHub.image.tag) > chart appVersion. */}}
+{{- /*
+Image resolution — explicit digest > explicit tag > app tag (streamingHub.image.tag) > chart appVersion.
+The inherited app tag is stripped of any "@<digest>" suffix (e.g. "3.9.0@sha256:...") — that digest
+identifies the APP image and does not exist in the migrations repository. An app digest is never
+inherited; pin the migrations image with streamingHub.migrations.image.digest instead.
+*/}}
 {{- $migrationTag := get $migrationImage "tag" | default "" }}
 {{- $migrationDigest := get $migrationImage "digest" | default "" }}
 {{- if and (empty $migrationTag) (empty $migrationDigest) }}
-{{- $migrationTag = (get ($streamingHub.image | default dict) "tag") | default .Chart.AppVersion }}
+{{- $migrationTag = (get ($streamingHub.image | default dict) "tag") | default .Chart.AppVersion | toString | splitList "@" | first }}
 {{- end }}
 {{- $migrationRepository := get $migrationImage "repository" | default "ghcr.io/lerianstudio/streaming-hub-migrations" }}
 {{- /*

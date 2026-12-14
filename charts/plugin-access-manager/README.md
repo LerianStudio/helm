@@ -30,11 +30,12 @@ This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/p
 ## Caradhras 2.6.1
 
 The chart deploys Caradhras `2.6.1` by default. Chart versions 11.3.1 and 11.3.2
-deployed `2.6.0`, and earlier versions deployed `2.1.0`. Caradhras `2.1.0` refuses a permission declaration that carries
-`scope.reach`, answering `422`. The product then boots, but its new permissions
-never reach the Access Manager. Products that publish `scope.reach`: PIX JD 1.8.0+,
-Bank Transfer 3.7.0+, Midaz 4.5.0+, Reporter 4.11.0+, Flowker 1.7.0+ and
-Lender 4.1.0+. Caradhras `2.2.0` and later accept it.
+deployed `2.6.0`, and earlier versions deployed `2.1.0`. Caradhras `2.1.0`
+refuses a permission declaration that carries `scope.reach`, answering `422`.
+The product then boots, but its new permissions never reach the Access Manager.
+Products that publish `scope.reach`: PIX JD 1.8.0+, Bank Transfer 3.7.0+,
+Midaz 4.5.0+, Reporter 4.11.0+, Flowker 1.7.0+ and Lender 4.1.0+. Caradhras
+`2.2.0` and later accept it.
 
 Caradhras `2.6.1` answers unknown routes and disallowed methods with `404` and
 `405` as `application/problem+json` (it was `text/plain`), so clients that parsed

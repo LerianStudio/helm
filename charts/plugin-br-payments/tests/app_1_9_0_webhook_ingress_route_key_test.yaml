@@ -1,0 +1,53 @@
+suite: keys read from app 1.9.0-beta.16 (webhook ingress route token HMAC keys)
+templates:
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+set:
+  postgresql.enabled: true
+  app.configmap.BTG_API_BASE_URL: https://btg.example.test
+  app.configmap.BTG_AUTH_URL: https://btg.example.test/token
+  app.configmap.MIDAZ_LEDGER_URL: http://midaz:3000
+  app.configmap.ORGANIZATION_IDS: 00000000-0000-0000-0000-000000000001
+  app.secrets.PROVIDER_CLIENT_ID: x
+  app.secrets.PROVIDER_CLIENT_SECRET: x
+tests:
+  - it: leaves the webhook ingress route keys out of the Secret when unset
+    template: templates/secrets.yaml
+    asserts:
+      - notExists: {path: stringData.WEBHOOK_INGRESS_ROUTE_KEY}
+      - notExists: {path: stringData.WEBHOOK_INGRESS_ROUTE_KEY_PREVIOUS}
+  - it: renders the current key alone when only it is set
+    template: templates/secrets.yaml
+    set:
+      app.secrets.WEBHOOK_INGRESS_ROUTE_KEY: s-0
+    asserts:
+      - equal: {path: stringData.WEBHOOK_INGRESS_ROUTE_KEY, value: s-0}
+      - notExists: {path: stringData.WEBHOOK_INGRESS_ROUTE_KEY_PREVIOUS}
+  - it: renders both keys in the Secret, not the ConfigMap
+    template: templates/secrets.yaml
+    set:
+      app.secrets.WEBHOOK_INGRESS_ROUTE_KEY: s-0
+      app.secrets.WEBHOOK_INGRESS_ROUTE_KEY_PREVIOUS: s-1
+    asserts:
+      - equal: {path: stringData.WEBHOOK_INGRESS_ROUTE_KEY, value: s-0}
+      - equal: {path: stringData.WEBHOOK_INGRESS_ROUTE_KEY_PREVIOUS, value: s-1}
+  - it: keeps both keys out of the ConfigMap
+    template: templates/configmap.yaml
+    set:
+      app.secrets.WEBHOOK_INGRESS_ROUTE_KEY: s-0
+      app.secrets.WEBHOOK_INGRESS_ROUTE_KEY_PREVIOUS: s-1
+    asserts:
+      - notExists: {path: data.WEBHOOK_INGRESS_ROUTE_KEY}
+      - notExists: {path: data.WEBHOOK_INGRESS_ROUTE_KEY_PREVIOUS}
+  - it: refuses the current key under app.configmap
+    template: templates/configmap.yaml
+    set:
+      app.configmap.WEBHOOK_INGRESS_ROUTE_KEY: x
+    asserts:
+      - failedTemplate: {}
+  - it: refuses the previous key under app.configmap
+    template: templates/configmap.yaml
+    set:
+      app.configmap.WEBHOOK_INGRESS_ROUTE_KEY_PREVIOUS: x
+    asserts:
+      - failedTemplate: {}

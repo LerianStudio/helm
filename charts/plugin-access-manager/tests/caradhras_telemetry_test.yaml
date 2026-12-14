@@ -1,0 +1,36 @@
+suite: caradhras telemetry follows the observability switch
+templates:
+  - templates/caradhras/configmap.yaml
+release:
+  name: pam
+  namespace: pam
+set:
+  identity.secrets.LICENSE_KEY: x
+  auth.secrets.AUTHORIZER_CLIENT_SECRET: x
+  auth.secrets.LICENSE_KEY: x
+  caradhras.secrets.LICENSE_KEY: x
+tests:
+  - it: 'defaults to the same ENABLE_TELEMETRY as auth and identity ("true")'
+    asserts:
+      - equal: {path: 'data.ENABLE_TELEMETRY', value: "true"}
+      - equal: {path: 'data.OTEL_RESOURCE_SERVICE_NAME', value: "caradhras"}
+      - equal: {path: 'data.OTEL_LIBRARY_NAME', value: "github.com/LerianStudio/caradhras"}
+
+  - it: 'global.observability.enabled=false turns it off'
+    set:
+      global.observability.enabled: false
+    asserts:
+      - equal: {path: 'data.ENABLE_TELEMETRY', value: "false"}
+
+  - it: 'global.observability.enabled=true turns it on'
+    set:
+      global.observability.enabled: true
+    asserts:
+      - equal: {path: 'data.ENABLE_TELEMETRY', value: "true"}
+
+  - it: 'caradhras.configmap.ENABLE_TELEMETRY overrides the global switch'
+    set:
+      global.observability.enabled: true
+      caradhras.configmap.ENABLE_TELEMETRY: "false"
+    asserts:
+      - equal: {path: 'data.ENABLE_TELEMETRY', value: "false"}

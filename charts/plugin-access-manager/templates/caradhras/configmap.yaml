@@ -1,6 +1,7 @@
 {{- include "plugin-caradhras.validateSessionStore" . -}}
 {{- $ccm := .Values.caradhras.configmap | default dict -}}
 {{- $redisEndpoint := $ccm.redisEndpoint | default "" | toString -}}
+{{- $envName := include "lerian-common.globalValue" (dict "context" $ "configmap" $ccm "block" "env" "field" "name" "nativeKey" "ENV_NAME" "default" "development") -}}
 kind: ConfigMap
 apiVersion: v1
 metadata:
@@ -37,6 +38,20 @@ data:
   # STREAMING_CLOUDEVENTS_SOURCE via caradhras.extraEnvVars below — a second
   # ConfigMap key with the same name is undefined behavior.
   STREAMING_CLOUDEVENTS_SOURCE: "caradhras"
+  # OPEN TELEMETRY (same switch and default as auth/identity: global.observability.enabled,
+  # caradhras.configmap.ENABLE_TELEMETRY overrides). The collector endpoint is injected by
+  # templates/caradhras/deployment.yaml when otel-collector-lerian.enabled.
+  {{- include "lerian-common.otel.envFlat" (dict
+        "configmap" $ccm
+        "keys" (list
+          "OTEL_RESOURCE_SERVICE_NAME"
+          "OTEL_LIBRARY_NAME"
+          "OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT")
+        "defaults" (dict
+          "OTEL_RESOURCE_SERVICE_NAME" "caradhras"
+          "OTEL_LIBRARY_NAME" "github.com/LerianStudio/caradhras"
+          "OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT" $envName)) | nindent 2 }}
+  ENABLE_TELEMETRY: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $ccm "block" "observability" "field" "enabled" "nativeKey" "ENABLE_TELEMETRY" "default" "true") | quote }}
   {{- with (include "plugin-access-manager.allowInsecureOtelConfigmap" (dict "context" $ "component" "caradhras") | trim) }}{{ . | nindent 2 }}{{ end }}
   {{- /* The endpoint only rides in the ConfigMap when it carries no password;
      with AUTH it arrives as env `redisEndpoint` from the caradhras Secret

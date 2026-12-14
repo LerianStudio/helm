@@ -210,6 +210,11 @@ Copy `values-template.yaml` as your starting point — it documents every
 power-user reference; `values.schema.json` validates it.
 
 ---
+## Telemetry switch (`ENABLE_TELEMETRY`)
+
+Auth, identity and caradhras all read `ENABLE_TELEMETRY` from the same switch, `global.observability.enabled` (default `true`). Each component's native `<component>.configmap.ENABLE_TELEMETRY` overrides it. Caradhras also gets `OTEL_RESOURCE_SERVICE_NAME=caradhras`, `OTEL_LIBRARY_NAME` and `OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT` (from `global.env.name`), so its spans are distinguishable in Tempo.
+
+---
 ## Plaintext OTEL to the node-local collector (`ALLOW_INSECURE_OTEL`)
 
 With `otel-collector-lerian.enabled` on (the default), the auth, identity and caradhras containers ship telemetry to the collector on their own node at `$(HOST_IP):4317`, in plaintext. lib-observability refuses a plaintext exporter in production unless `ALLOW_INSECURE_OTEL` carries a reason, so the chart sets that variable on each of the three containers. For each component, the value resolves in this order:

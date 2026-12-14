@@ -1,5 +1,14 @@
 # Streaming-hub Changelog
 
+## [2.2.12](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.2.12)
+
+🧰 Maintenance:
+- Updated the streaming-hub Helm chart components to `streaming-hub@3.10.2` through an automated update. (#3544, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.2.11...streaming-hub-v2.2.12)
+
+---
+
 ## [2.2.11](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.2.11)
 
 🧰 Maintenance:

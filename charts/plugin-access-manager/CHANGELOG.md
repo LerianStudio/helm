@@ -1,5 +1,14 @@
 # Plugin-access-manager Changelog
 
+## [11.3.3](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.3)
+
+🧰 Maintenance:
+- Updated `caradhras` to `2.6.1` and changed the tests to read the default `caradhras` tag from `values.yaml`. (#3533, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.3.2...plugin-access-manager-v11.3.3)
+
+---
+
 ## [11.3.2](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.2)
 
 🧰 Maintenance:

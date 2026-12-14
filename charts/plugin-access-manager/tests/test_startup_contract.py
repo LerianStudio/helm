@@ -110,14 +110,15 @@ class StartupContract(unittest.TestCase):
                         if c['name'] == 'migrate')['image'].rsplit(':', 1)[1]
         digest = '@sha256:' + 'a' * 64
         no_key = {'secrets': {'LICENSE_KEY': ''}}
-        self.assertEqual(migrate_image({}), '2.6.0')
+        default_tag = yaml.safe_load((CHART / 'values.yaml').read_text())['caradhras']['image']['tag']
+        self.assertEqual(migrate_image({}), default_tag)
         self.assertEqual(migrate_image({**no_key, 'image': {'tag': '1.8.6'}}), '1.8.6')
         self.assertEqual(migrate_image({'image': {'tag': '2.1.0' + digest}}), '2.1.0')
         self.assertEqual(migrate_image({**no_key, **PRE_LICENSE,
                                         'migrations': {'image': {'tag': '1.8.5'}}}), '1.8.5')
         legacy = {'auth': {'backend': {'migrations': {'image': {'tag': '2.0.1'}}}}}
-        d = next(d for d in self.succeeds({'caradhras': {}, **legacy}) if d['kind'] == 'Deployment'
-                 and d['metadata']['name'].endswith('-caradhras'))
+        d = next(d for d in self.succeeds({'caradhras': {'image': {'tag': '2.6.1'}}, **legacy})
+                 if d['kind'] == 'Deployment' and d['metadata']['name'].endswith('-caradhras'))
         self.assertTrue(next(c for c in d['spec']['template']['spec']['initContainers']
                              if c['name'] == 'migrate')['image'].endswith(':2.0.1'))
 
@@ -127,7 +128,7 @@ class StartupContract(unittest.TestCase):
         self.fails({'auth': {'backend': {'migrations': {'image': {'tag': '1.8.6'}}}}}, 'different major versions')
         self.fails({'caradhras': {'image': {'tag': '1.8.6'}, **mig('2.1.0')}}, 'different major versions')
         self.succeeds({'caradhras': {'image': {'tag': '1.8.6'}, **mig('1.8.5')}})
-        self.succeeds({'caradhras': mig('2.1.1')})
+        self.succeeds({'caradhras': {'image': {'tag': '2.6.1'}, **mig('2.1.1')}})
         self.succeeds({'caradhras': {'image': {'tag': 'latest'}, **mig('1.8.6')}})
 
     def test_probes_use_the_health_port_and_caradhras_drains(self):

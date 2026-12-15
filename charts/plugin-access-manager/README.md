@@ -68,9 +68,11 @@ Before upgrading from `2.6.x`:
    a user, so check your identity provider's provisioning for duplicates too.
 
    The check is a read that runs before the indexes are built, while the
-   `2.6.x` pods still accept writes. Pause the provisioning that writes emails
-   or phones (SCIM, LDAP sync, user imports) until the rollout ends. A
-   duplicate written in that gap, or a lock timeout while the index builds,
+   `2.6.x` pods still accept writes, and on `2.6.x` several paths write emails
+   and phones without a uniqueness check. Until the rollout ends, pause SCIM,
+   LDAP sync and user imports, hold admin user edits and email MFA enrolment,
+   and pick a low-traffic window, since a sign-in through an identity provider
+   can fill an empty email too. A duplicate written in that gap, or a lock timeout while the index builds,
    fails `000046` itself and leaves the schema chain dirty at version 46. Then
    no Caradhras pod boots, old or new, and removing the duplicate does not
    recover it: the chain has to be reset to version 45 by hand, so contact
@@ -80,8 +82,9 @@ Before upgrading from `2.6.x`:
    `GET /api/logout?id_token_hint=...`, with `post_logout_redirect_uri` if
    wanted). That hintless `GET` now answers `400` `CRDH-0003` and ends nothing.
    A hintless `POST /api/logout` ends the session only when it comes from
-   Caradhras's configured `origin` or its own host; from any other origin it
-   answers `200` and ends nothing. With a hint and no redirect, `POST` now
+   Caradhras's configured `origin` or its own host. From another origin it ends
+   nothing: an allow-listed origin gets `200` and any other origin gets `403`.
+   With a hint and no redirect, `POST` now
    answers `revokedAccessTokenHashes` in `data` (it was `null`) and `GET` adds
    the same field to its body. It lists the SHA-256 (hex) of each access token
    the sign-out ended, so a client that parses that answer must accept it.
@@ -96,10 +99,19 @@ Before upgrading from `2.6.x`:
    `organization`, as an administrator of the `built-in` organization.
 5. Review permissions, denies in particular. Group members are read by exact
    group name, a rule applies the fields it stores without re-parsing them as
-   CSV, and a role accepts group ids only as `owner/name`. Check groups and
-   organizations whose names contain a comma, a double quote or a line feed,
-   rules whose stored values contain quotes or commas, and roles that name a
-   group without its owner.
+   CSV, and a role accepts group ids only as `owner/name`. Check organizations,
+   groups and users whose names contain a comma, a double quote or a line feed,
+   groups whose names end with a carriage return, organizations whose names
+   start with white space, rules whose stored values contain quotes or commas,
+   and roles that name a group without its owner. These list the candidate
+   groups and users (wider than the change):
+
+   ```sql
+   select owner, name from "group" where owner ~ E'[,"\n\r]'
+     or owner !~ '^[[:alnum:]]' or name ~ E'[,"\n\r]';
+   select owner, name from "user" where owner ~ E'[,"\n\r]'
+     or owner !~ '^[[:alnum:]]' or name ~ E'[,"\n\r]';
+   ```
 6. Send PEM certificates. `add-cert` and `update-cert` refuse anything that is
    not a PEM certificate, and `add-application` and `update-application` refuse
    an `admin` certificate without a private key.

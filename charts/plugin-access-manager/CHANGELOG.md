@@ -1,5 +1,14 @@
 # Plugin-access-manager Changelog
 
+## [11.4.0](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.4.0)
+
+✨ Features:
+- Telemetry can now be turned on with a new opt-in switch, so it only applies if you choose to enable it. (#3546, @qnen)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.3.4...plugin-access-manager-v11.4.0)
+
+---
+
 ## [11.3.4](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.3.4)
 
 🧰 Maintenance:

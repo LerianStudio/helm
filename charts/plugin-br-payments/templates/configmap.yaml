@@ -26,6 +26,12 @@ data:
   SWAGGER_ENABLED: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "SWAGGER_ENABLED" "default" "false") | quote }}
   VERSION: {{ include "plugin-br-payments.defaultTag" . | quote }}
   ALLOW_INSECURE_TLS: {{ include "plugin-br-payments.cfg" (dict "root" $ "key" "ALLOW_INSECURE_TLS" "default" "true") | quote }}
+  {{- /* Providers this installation mounts, comma-separated (BTG, LERIAN). No chart
+     default: unset, the app mounts BTG. LERIAN is the provider the collections
+     module serves; the app refuses it without that module. */}}
+  {{- if hasKey $cm "ENABLED_PROVIDERS" }}
+  ENABLED_PROVIDERS: {{ index $cm "ENABLED_PROVIDERS" | quote }}
+  {{- end }}
   # ====================================================================
   # HTTP SERVER
   # ====================================================================
@@ -254,6 +260,13 @@ data:
   {{- end }}
   {{- if hasKey $cm "COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC" }}
   COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC: {{ index $cm "COLLECTIONS_MAINTENANCE_CONFERENCE_INTERVAL_SEC" | quote }}
+  {{- end }}
+  {{- /* Multi-tenant with PLUGIN_AUTH_ENABLED only. "true" mints the collections PCR
+     bearer at the Access Manager of the tenant's br-sfn installation, from the
+     Tenant Manager external credential br-sfn. No chart default (app default
+     "false"). */}}
+  {{- if hasKey $cm "COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED" }}
+  COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED: {{ index $cm "COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED" | quote }}
   {{- end }}
   {{- if hasKey $cm "COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC" }}
   COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC" | quote }}

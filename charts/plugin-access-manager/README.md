@@ -27,20 +27,68 @@ This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/p
 
 ---
 
-## Caradhras 2.6.1
+## Caradhras 2.7.0
 
-The chart deploys Caradhras `2.6.1` by default. Chart versions 11.3.1 and 11.3.2
-deployed `2.6.0`, and earlier versions deployed `2.1.0`. Caradhras `2.1.0`
-refuses a permission declaration that carries `scope.reach`, answering `422`.
-The product then boots, but its new permissions never reach the Access Manager.
-Products that publish `scope.reach`: PIX JD 1.8.0+, Bank Transfer 3.7.0+,
-Midaz 4.5.0+, Reporter 4.11.0+, Flowker 1.7.0+ and Lender 4.1.0+. Caradhras
-`2.2.0` and later accept it.
+The chart deploys Caradhras `2.7.0` by default. Chart versions 11.3.3 to 11.4.0
+deployed `2.6.1`, 11.3.1 and 11.3.2 deployed `2.6.0`, and 11.0.0 to 11.3.0
+deployed `2.1.0`. Caradhras `2.1.0` refuses a permission declaration that
+carries `scope.reach`, answering `422`. The product then boots, but its new
+permissions never reach the Access Manager. Products that publish
+`scope.reach`: PIX JD 1.8.0+, Bank Transfer 3.7.0+, Midaz 4.5.0+,
+Reporter 4.11.0+, Flowker 1.7.0+ and Lender 4.1.0+. Caradhras `2.2.0` and later
+accept it.
 
-Caradhras `2.6.1` answers unknown routes and disallowed methods with `404` and
-`405` as `application/problem+json` (it was `text/plain`), so clients that parsed
-the old body must read the problem+json one. It also adds
+Since `2.6.1`, Caradhras answers unknown routes and disallowed methods with
+`404` and `405` as `application/problem+json` (it was `text/plain`), so clients
+that parsed the old body must read the problem+json one. It also adds
 `Strict-Transport-Security` and `Permissions-Policy` response headers.
+
+Caradhras `2.7.0` changes what clients may send and what the database may hold.
+Before upgrading from `2.6.x`:
+
+1. Resolve shared contacts. Inside one organization, an email (in any letter
+   case) and a phone with its country code now belong to one user, soft-deleted
+   users included. Migration `000046` adds a unique index for each, and the
+   `migrate` init container refuses a database that already holds a shared
+   value, logging only a count per organization. The new pod then keeps
+   restarting its init container while the old one keeps serving, and the
+   rollout completes once the values are unique. To list them:
+
+   ```sql
+   select owner, lower(email), count(*) from "user"
+     where email <> '' group by owner, lower(email) having count(*) > 1;
+   select owner, phone, coalesce(country_code, ''), count(*) from "user"
+     where phone <> '' group by owner, phone, coalesce(country_code, '')
+     having count(*) > 1;
+   ```
+
+   Keep each value on one user: delete the other users or change their value,
+   and delete the rows of soft-deleted users that still hold one. SCIM writes
+   now refuse an email or phone another user holds, and an LDAP sync skips such
+   a user, so check your identity provider's provisioning for duplicates too.
+2. Move any sign-out that sends `GET /api/logout` without `id_token_hint` to
+   `POST /api/logout`. That `GET` now answers `400` `CRDH-0003` and ends
+   nothing. A `GET` or `POST` with the signed-in user's `id_token_hint` still
+   works, and without a redirect it now answers the ended access tokens in
+   `data` (it was `null`), so a client that parses that answer must accept it.
+3. Send a credential with `GET /api/get-application` and
+   `GET /api/get-provider` (a signed-in session, a bearer token or an
+   application's client id and secret), and sign the user in before sending an
+   `mfaSetup` code. Anonymous calls are refused.
+4. Stop using dynamic client registration (`/api/oauth/register`), the anonymous
+   sign-up (`POST /api/signup`) and the account-link mode of the provider
+   login, which are removed. If registration was on, delete each self-registered
+   client with `POST /api/delete-application`, naming `owner`, `name` and
+   `organization`, as an administrator of the `built-in` organization.
+5. Review permissions, denies in particular. Group members are read by exact
+   group name, a rule applies the fields it stores without re-parsing them as
+   CSV, and a role accepts group ids only as `owner/name`. Check groups and
+   organizations whose names contain a comma, a double quote or a line feed,
+   rules whose stored values contain quotes or commas, and roles that name a
+   group without its owner.
+6. Send PEM certificates. `add-cert` and `update-cert` refuse anything that is
+   not a PEM certificate, and `add-application` and `update-application` refuse
+   an `admin` certificate without a private key.
 
 The templates no longer carry a fallback Caradhras tag. An empty
 `caradhras.image.tag` with no legacy `auth.backend.image.tag` now fails the
@@ -50,7 +98,7 @@ defaults in `values.yaml`. A `helm upgrade --reuse-values` from an earlier chart
 with the UI enabled reuses values that predate `caradhras.ui.image`, so pass
 `--set caradhras.ui.image.tag=1.4.0` (or use `--reset-then-reuse-values`).
 
-Moving from `2.1.0` or older to `2.6.1`:
+Moving from `2.1.0` or older to `2.7.0` takes the steps above and these:
 
 1. Upgrade the Console to `3.8.0` or later first.
 2. Back up the Caradhras database. Its migrations cannot be rolled back.
@@ -613,7 +661,7 @@ is set empty (see `docs/UPGRADE-8.6-to-9.2.md`).
 | `caradhras.replicaCount` | Number of replicas | `1` |
 | `caradhras.name` | Name of the caradhras component | `<release>-caradhras` |
 | `caradhras.image.repository` | Repository for the caradhras container image | `ghcr.io/lerianstudio/caradhras` |
-| `caradhras.image.tag` | Image tag used for deployment. Empty falls back to the legacy `auth.backend.image.tag`; with neither set, the chart fails to render | `2.6.1` |
+| `caradhras.image.tag` | Image tag used for deployment. Empty falls back to the legacy `auth.backend.image.tag`; with neither set, the chart fails to render | `2.7.0` |
 | `caradhras.service.port` | Service port | `8000` |
 | `caradhras.ingress.enabled` | Expose Caradhras itself (API and admin panel, port 8000) through an Ingress; `className`/`annotations`/`hosts`/`tls` take the same shape as `auth.ingress`. The way to reach it over https in production — see below | `false` |
 | `caradhras.autoscaling` | Autoscaling configuration | See `values.yaml` |

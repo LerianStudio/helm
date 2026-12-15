@@ -66,11 +66,25 @@ Before upgrading from `2.6.x`:
    and delete the rows of soft-deleted users that still hold one. SCIM writes
    now refuse an email or phone another user holds, and an LDAP sync skips such
    a user, so check your identity provider's provisioning for duplicates too.
-2. Move any sign-out that sends `GET /api/logout` without `id_token_hint` to
-   `POST /api/logout`. That `GET` now answers `400` `CRDH-0003` and ends
-   nothing. A `GET` or `POST` with the signed-in user's `id_token_hint` still
-   works, and without a redirect it now answers the ended access tokens in
-   `data` (it was `null`), so a client that parses that answer must accept it.
+
+   The check is a read that runs before the indexes are built, while the
+   `2.6.x` pods still accept writes. Pause the provisioning that writes emails
+   or phones (SCIM, LDAP sync, user imports) until the rollout ends. A
+   duplicate written in that gap, or a lock timeout while the index builds,
+   fails `000046` itself and leaves the schema chain dirty at version 46. Then
+   no Caradhras pod boots, old or new, and removing the duplicate does not
+   recover it: the chain has to be reset to version 45 by hand, so contact
+   Lerian before retrying.
+2. Move any sign-out that sends `GET /api/logout` without `id_token_hint` to a
+   sign-out with the signed-in user's `id_token_hint` (a browser navigation to
+   `GET /api/logout?id_token_hint=...`, with `post_logout_redirect_uri` if
+   wanted). That hintless `GET` now answers `400` `CRDH-0003` and ends nothing.
+   A hintless `POST /api/logout` ends the session only when it comes from
+   Caradhras's configured `origin` or its own host; from any other origin it
+   answers `200` and ends nothing. With a hint and no redirect, `POST` now
+   answers `revokedAccessTokenHashes` in `data` (it was `null`) and `GET` adds
+   the same field to its body. It lists the SHA-256 (hex) of each access token
+   the sign-out ended, so a client that parses that answer must accept it.
 3. Send a credential with `GET /api/get-application` and
    `GET /api/get-provider` (a signed-in session, a bearer token or an
    application's client id and secret), and sign the user in before sending an

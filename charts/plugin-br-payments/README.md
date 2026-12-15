@@ -203,6 +203,7 @@ preset > chart default. `app.extraEnvVars` stays a verbatim escape hatch.
 | `LOG_LEVEL` | `"info"` |
 | `DEPLOYMENT_MODE` | `"byoc"` |
 | `SERVICE_TYPE` | `"both"` |
+| `ENABLED_PROVIDERS` | read only by app versions from 1.9.0; unset (app default: BTG only). Comma-separated providers this installation mounts; the binary carries `BTG` and `LERIAN`. `LERIAN` is the provider served by the collections module, and the app refuses it without that module |
 | `SWAGGER_ENABLED` | `"false"` |
 | `VERSION` | the image tag |
 | `ALLOW_INSECURE_TLS` | `"true"` |
@@ -368,6 +369,7 @@ Read only by app versions from 1.5.0. The module ships off: with neither `MULTI_
 | `COLLECTIONS_RECEIVER_OUTCOME_DISPATCH_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `5`, bounds 1–300) |
 | `COLLECTIONS_TECHNICAL_PURGE_INTERVAL_SEC` | read only by app versions from 1.7.0; unset (app default `3600`, bounds 300–86400) |
 | `COLLECTIONS_SILOC_BASE_URL` | read only by app versions from 1.7.0; unset (no app default). Single-tenant only: the SILOC the business-day calendar is read from, an http or https `scheme://host[:port]` with no path; with authentication on, plain http only on loopback unless `MIDAZ_ALLOW_INSECURE_HTTP` is on. Unset still boots, and every calendar read answers that the SILOC is not configured. In multi-tenant the address comes from the tenant's `br-siloc` credential in the Tenant Manager |
+| `COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED` | read only by app versions from 1.9.0; unset (app default `"false"`; `"true"`/`"false"`; multi-tenant with `PLUGIN_AUTH_ENABLED` only: on, the collections PCR bearer is minted at the Access Manager of the tenant's br-sfn installation, from the Tenant Manager external credential `br-sfn`) |
 | `COLLECTIONS_DISABLED` | unset (app default `"false"`; single-tenant only: `"true"` refuses new issuances with 422 PBP-0833 while what was already issued keeps closing) |
 
 </details>

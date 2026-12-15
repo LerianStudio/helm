@@ -1,0 +1,39 @@
+suite: keys read from app 1.9.0-beta.17 (ENABLED_PROVIDERS, collections PCR rail bundle)
+templates:
+  - templates/configmap.yaml
+set:
+  postgresql.enabled: true
+  app.configmap.BTG_API_BASE_URL: https://btg.example.test
+  app.configmap.BTG_AUTH_URL: https://btg.example.test/token
+  app.configmap.MIDAZ_LEDGER_URL: http://midaz:3000
+  app.configmap.ORGANIZATION_IDS: global
+  app.secrets.PROVIDER_CLIENT_ID: x
+  app.secrets.PROVIDER_CLIENT_SECRET: x
+tests:
+  - it: leaves both keys out of the ConfigMap when unset
+    asserts:
+      - notExists: {path: data.ENABLED_PROVIDERS}
+      - notExists: {path: data.COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED}
+  - it: renders ENABLED_PROVIDERS quoted when set
+    set:
+      app.configmap.ENABLED_PROVIDERS: "BTG,LERIAN"
+    asserts:
+      - equal: {path: data.ENABLED_PROVIDERS, value: "BTG,LERIAN"}
+      - notExists: {path: data.COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED}
+  - it: renders COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED quoted when set
+    set:
+      app.configmap.COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED: "true"
+    asserts:
+      - equal: {path: data.COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED, value: "true"}
+      - notExists: {path: data.ENABLED_PROVIDERS}
+  - it: renders an unquoted boolean as a string
+    set:
+      app.configmap.COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED: false
+    asserts:
+      - equal: {path: data.COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED, value: "false"}
+  - it: the schema accepts both keys
+    set:
+      app.configmap.ENABLED_PROVIDERS: "BTG"
+      app.configmap.COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED: "true"
+    asserts:
+      - notFailedTemplate: {}

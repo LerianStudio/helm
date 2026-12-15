@@ -45,12 +45,12 @@ data:
   # STREAMING_CLOUDEVENTS_SOURCE via caradhras.extraEnvVars below — a second
   # ConfigMap key with the same name is undefined behavior.
   STREAMING_CLOUDEVENTS_SOURCE: "caradhras"
-  # OPEN TELEMETRY -- OPT-IN for caradhras (default "false", unlike auth/identity).
-  # With telemetry on, lib-observability copies the 4xx problem.detail onto the
-  # server span, and caradhras puts user identifiers in that detail (login names,
-  # SSO username/display name). Enable only via caradhras.configmap.ENABLE_TELEMETRY
-  # or an explicit global.observability.enabled=true. The collector endpoint is
-  # injected by templates/caradhras/deployment.yaml when otel-collector-lerian.enabled
+  # OPEN TELEMETRY -- OPT-IN through caradhras.configmap.ENABLE_TELEMETRY ONLY (default "false").
+  # global.observability.enabled is deliberately NOT read here: it is the env-wide gate for
+  # auth/identity, and with telemetry on lib-observability copies the 4xx problem.detail onto
+  # the server span while caradhras puts user identifiers in that detail (login names, SSO
+  # username/display name). The collector endpoint is injected by templates/caradhras/deployment.yaml
+  # when otel-collector-lerian.enabled
   # (the container env wins over this ConfigMap). A key already set in
   # caradhras.extraEnvVars is not rendered here (a duplicate ConfigMap key is undefined).
   {{- $xev := .Values.caradhras.extraEnvVars | default dict }}
@@ -69,7 +69,7 @@ data:
           "OTEL_EXPORTER_OTLP_ENDPOINT" "")) | nindent 2 }}
   {{- end }}
   {{- if not (hasKey $xev "ENABLE_TELEMETRY") }}
-  ENABLE_TELEMETRY: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $ccm "block" "observability" "field" "enabled" "nativeKey" "ENABLE_TELEMETRY" "default" "false") | quote }}
+  ENABLE_TELEMETRY: {{ (hasKey $ccm "ENABLE_TELEMETRY" | ternary (index $ccm "ENABLE_TELEMETRY") "false") | toString | quote }}
   {{- end }}
   {{- with (include "plugin-access-manager.allowInsecureOtelConfigmap" (dict "context" $ "component" "caradhras") | trim) }}{{ . | nindent 2 }}{{ end }}
   {{- /* The endpoint only rides in the ConfigMap when it carries no password;

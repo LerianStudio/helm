@@ -516,9 +516,9 @@ caradhras:
   # caradhras reads them with conf.GetConfigString, which looks up the exact
   # key in the environment. The auth/identity REDIS_* names are NOT read here.
   configmap:
-    # ENABLE_TELEMETRY — OPT-IN for caradhras (default "false"): with telemetry on, the 4xx
-    # problem.detail, which names users, is copied onto spans. Set "true" here or an explicit
-    # global.observability.enabled=true. ENV_NAME here only feeds OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT
+    # ENABLE_TELEMETRY — OPT-IN for caradhras, through THIS key only (default "false";
+    # global.observability.enabled is ignored for caradhras): with telemetry on, the 4xx
+    # problem.detail, which names users, is copied onto spans. Set "true" here to opt in. ENV_NAME here only feeds OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT
     # (it is not rendered as ENV_NAME). Keys also set in caradhras.extraEnvVars are not rendered here.
     # ENABLE_TELEMETRY: "true"
     # ALLOW_INSECURE_OTEL — with otel-collector-lerian.enabled, the caradhras pod ships to

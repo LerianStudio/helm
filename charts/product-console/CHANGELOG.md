@@ -1,5 +1,14 @@
 # Product-console Changelog
 
+## [4.5.20](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.20)
+
+🧰 Maintenance:
+- Automated update of product-console to version `3.18.0`. (#3552, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.19...product-console-v4.5.20)
+
+---
+
 ## [4.5.19](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.19)
 
 🧰 Maintenance:

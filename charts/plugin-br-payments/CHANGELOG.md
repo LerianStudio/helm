@@ -1,5 +1,14 @@
 # Plugin-br-payments Changelog
 
+## [3.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.3.0)
+
+✨ Features:
+- The plugin now accepts the provider and PCR rail bundle keys that version `1.9.0` reads. (#3561, @arthurkz)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v3.2.0...plugin-br-payments-v3.3.0)
+
+---
+
 ## [3.2.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.2.0)
 
 ✨ Features:

@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [11.10.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.10.0)
+
+🔄 Behavior changes:
+- Extra `CREATE` statements are no longer applied to the transaction schema. (#3537, @andreimatiazi)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.9.1...midaz-v11.10.0)
+
+---
+
 ## [11.9.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.9.1)
 
 🧰 Maintenance:

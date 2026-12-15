@@ -64,6 +64,8 @@ global:
         name: ""
       # -- Password for midaz role (ignored if useExistingSecret.name is set)
       password: ""
+    # -- true (default): the ledger migrates the transaction database as `midaz`, which owns its tables and keeps CREATE on its `public` schema. false: another role owns them (set `ledger.migrations.enabled: false` and migrate as that owner); every run gives `midaz` USAGE only there and revokes its CREATE. Setting it back to true restores `midaz`'s CREATE on every run while the chart Job migrates that database as `midaz`. Onboarding and tracer keep the grant either way.
+    midazMigratesTransaction: true
   # -- Bootstrap job for external MongoDB: creates users and grants privileges
   externalMongoDefinitions:
     # -- Enable or disable the MongoDB bootstrap job
@@ -290,7 +292,11 @@ ledger:
     deploymentSyncWave: "1"
     # -- Retries before the Job is marked failed
     backoffLimit: 6
-    # -- Hard timeout for the whole Job
+    # -- Hard timeout for the whole Job: every pending migration of both databases together, and the wait for PostgreSQL.
+    # An index build on a large `operation` table can outlast it, and plain Helm stops waiting at `--timeout`
+    # (5 minutes by default). A build cut short leaves an invalid index and a dirty version. On a large database,
+    # pre-build the pending concurrent indexes before the upgrade (Midaz migrations guide, "Upgrading a large
+    # database"), or raise this value together with `--timeout`.
     activeDeadlineSeconds: 600
     # -- How long the finished Job is kept for inspection
     ttlSecondsAfterFinished: 259200
@@ -955,7 +961,11 @@ tracer:
     # -- Retries before the Job is marked failed (also absorbs a database that
     # is reachable but not yet provisioned by the bootstrap Job)
     backoffLimit: 6
-    # -- Hard timeout for the whole Job
+    # -- Hard timeout for the whole Job: every pending migration of the tracer database, and the wait for PostgreSQL.
+    # An index build on a large `transaction_validations` table can outlast it, and plain Helm stops waiting at
+    # `--timeout` (5 minutes by default). A build cut short leaves an invalid index and a dirty version. On a large
+    # database, pre-build the pending concurrent indexes before the upgrade (Midaz migrations guide, "Upgrading a
+    # large database"), or raise this value together with `--timeout`.
     activeDeadlineSeconds: 600
     # -- How long the finished Job is kept for inspection
     ttlSecondsAfterFinished: 259200

@@ -31,6 +31,7 @@
 | `global.externalPostgresDefinitions.midazCredentials` | object | `{}` | Credentials for midaz role created by the job |
 | `global.externalPostgresDefinitions.midazCredentials.useExistingSecret.name` | string | `""` | Name of existing secret containing DB_PASSWORD_MIDAZ key |
 | `global.externalPostgresDefinitions.midazCredentials.password` | string | `""` | Password for midaz role (ignored if useExistingSecret.name is set) |
+| `global.externalPostgresDefinitions.midazMigratesTransaction` | bool | `true` | true (default): the ledger migrates the transaction database as `midaz`, which owns its tables and keeps CREATE on its `public` schema. false: another role owns them (set `ledger.migrations.enabled: false` and migrate as that owner); every run gives `midaz` USAGE only there and revokes its CREATE. Setting it back to true restores `midaz`'s CREATE on every run while the chart Job migrates that database as `midaz`. Onboarding and tracer keep the grant either way. |
 | `global.externalMongoDefinitions` | object | `{}` | Bootstrap job for external MongoDB: creates users and grants privileges |
 | `global.externalMongoDefinitions.enabled` | bool | `false` | Enable or disable the MongoDB bootstrap job |
 | `global.externalMongoDefinitions.connection` | object | `{}` | MongoDB connection settings |
@@ -74,7 +75,7 @@
 | `ledger.migrations.annotations` | object | `{}` | Extra Job annotations. The Job is an Argo CD Sync hook by default because the bundled PostgreSQL Secret it reads is only created during Sync; against a pre-provisioned database, set `argocd.argoproj.io/hook: PreSync` here to order it ahead of the Deployment. |
 | `ledger.migrations.deploymentSyncWave` | string | `"1"` | Argo CD sync wave stamped on the ledger Deployment while this Job renders, so the Deployment is applied only once the Job reports Complete (the Job itself stays in the default wave, with the bundled PostgreSQL Secret it reads). Set to "" to drop the annotation and let both apply together. Ignored by plain `helm install`. |
 | `ledger.migrations.backoffLimit` | int | `6` | Retries before the Job is marked failed |
-| `ledger.migrations.activeDeadlineSeconds` | int | `600` | Hard timeout for the whole Job |
+| `ledger.migrations.activeDeadlineSeconds` | int | `600` | Hard timeout for the whole Job: every pending migration of both databases together, and the wait for PostgreSQL. An index build on a large `operation` table can outlast it, and plain Helm stops waiting at `--timeout` (5 minutes by default). A build cut short leaves an invalid index and a dirty version. On a large database, pre-build the pending concurrent indexes before the upgrade (Midaz migrations guide, "Upgrading a large database"), or raise this value together with `--timeout`. |
 | `ledger.migrations.ttlSecondsAfterFinished` | int | `259200` | How long the finished Job is kept for inspection |
 | `ledger.migrations.waitForPostgres` | object | `{}` | Wait for the PostgreSQL endpoint before running migrate |
 | `ledger.migrations.waitForPostgres.enabled` | bool | `true` | Enable or disable the wait-for-postgres init container |
@@ -262,7 +263,7 @@
 | `tracer.migrations.annotations` | object | `{}` | Extra Job annotations. The Job is an Argo CD Sync hook by default because the bundled PostgreSQL Secret it reads is only created during Sync; against a pre-provisioned database, set `argocd.argoproj.io/hook: PreSync` here to order it ahead of the Deployment. |
 | `tracer.migrations.deploymentSyncWave` | string | `"1"` | Argo CD sync wave stamped on the tracer Deployment while this Job renders, so the Deployment is applied only once the Job reports Complete (the Job itself stays in the default wave, with the bundled PostgreSQL Secret it reads). Set to "" to drop the annotation and let both apply together. Ignored by plain `helm install`. |
 | `tracer.migrations.backoffLimit` | int | `6` | Retries before the Job is marked failed (also absorbs a database that is reachable but not yet provisioned by the bootstrap Job) |
-| `tracer.migrations.activeDeadlineSeconds` | int | `600` | Hard timeout for the whole Job |
+| `tracer.migrations.activeDeadlineSeconds` | int | `600` | Hard timeout for the whole Job: every pending migration of the tracer database, and the wait for PostgreSQL. An index build on a large `transaction_validations` table can outlast it, and plain Helm stops waiting at `--timeout` (5 minutes by default). A build cut short leaves an invalid index and a dirty version. On a large database, pre-build the pending concurrent indexes before the upgrade (Midaz migrations guide, "Upgrading a large database"), or raise this value together with `--timeout`. |
 | `tracer.migrations.ttlSecondsAfterFinished` | int | `259200` | How long the finished Job is kept for inspection |
 | `tracer.migrations.waitForPostgres` | object | `{}` | Wait for the PostgreSQL endpoint before running migrate |
 | `tracer.migrations.waitForPostgres.enabled` | bool | `true` | Enable or disable the wait-for-postgres init container |

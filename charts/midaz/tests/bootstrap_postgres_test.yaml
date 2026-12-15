@@ -1,0 +1,73 @@
+suite: bootstrap postgres transaction schema grants
+templates:
+  - templates/bootstrap-postgres.yaml
+release:
+  name: midaz
+  namespace: midaz
+set:
+  global.externalPostgresDefinitions.enabled: true
+  ledger.enabled: true
+  ledger.image.tag: 4.5.0
+tests:
+  - it: default grants CREATE to midaz and revokes it from the database owner until the ledger has migrated, on both paths
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'DB_ONBOARDING_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'DB_TRANSACTION_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'IF to_regclass\(.public.schema_migrations.\) IS NULL THEN REVOKE CREATE ON SCHEMA public FROM pg_database_owner;[^\n]*\n\s+PGPASSWORD[^\n]*DB_TRANSACTION_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"\n\s+echo "Postgres bootstrap config already exists\. Skipping\."'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'Ensuring privileges[\s\S]*IF to_regclass\(.public.schema_migrations.\) IS NULL THEN REVOKE CREATE ON SCHEMA public FROM pg_database_owner;[^\n]*\n\s*PGPASSWORD[^\n]*DB_TRANSACTION_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'Creating transaction database[\s\S]*FROM pg_database_owner[\s\S]*# Role'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'GRANT USAGE ON SCHEMA public TO midaz'
+
+  - it: midazMigratesTransaction=false with migrations off gives midaz USAGE only, on both paths, and renders no revoke or re-grant
+    set:
+      global.externalPostgresDefinitions.midazMigratesTransaction: false
+      ledger.migrations.enabled: false
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'GRANT USAGE ON SCHEMA public TO midaz" -c "REVOKE CREATE ON SCHEMA public FROM midaz"[\s\S]*Postgres bootstrap config already exists'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'Ensuring privileges[\s\S]*GRANT USAGE ON SCHEMA public TO midaz" -c "REVOKE CREATE ON SCHEMA public FROM midaz"'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'DB_TRANSACTION_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'FROM pg_database_owner'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'schema_migrations'
+
+  - it: refuses midazMigratesTransaction=false while the chart Job migrates as midaz
+    set:
+      global.externalPostgresDefinitions.midazMigratesTransaction: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "midazMigratesTransaction=false"
+
+  - it: renders no database-owner revoke and no skip-path re-grant when the transaction login is not midaz
+    set:
+      ledger.configmap.DB_TRANSACTION_USER: postgres
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'FROM pg_database_owner'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'GRANT ALL ON SCHEMA public TO midaz"\n\s+echo "Postgres bootstrap'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'DB_TRANSACTION_NAME" -c "GRANT ALL ON SCHEMA public TO midaz"'

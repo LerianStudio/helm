@@ -5,7 +5,7 @@
 ## Chart Contract
 
 - Chart type: `single-service`
-- Required secrets: `brSisbajud.secrets.LICENSE_KEY` in every environment (app 1.5.0 has no dev bypass; the render checks it everywhere); (external Postgres) `POSTGRES_PASSWORD` in a production-like environment; `VAULT_APPROLE_SECRET_ID` with Vault AppRole (or `VAULT_TOKEN` with token auth in `production`); `STREAMING_SASL_PASSWORD` when a SASL mechanism is set (streaming is mandatory); `STA_CLIENT_SECRET` when the STA transfers client is on; `STA_STREAM_SASL_PASSWORD` (+ `STA_STREAM_TLS_CA_CERT` with TLS) when the br-sta consumer is on; `IDP_M2M_CLIENT_SECRET` when the access-manager declaration publisher is on; `MULTI_TENANT_SERVICE_API_KEY` when multi-tenancy is on. Operator-provided Secrets mounted as files: the execution API server certificate/key (`brSisbajud.execution.tls.existingSecret`, always) and client CA (`execution.clientCa`, with mTLS), and the Access Manager JWT verification PEM (`brSisbajud.auth.jwtVerifyCertSecret`, unless inline). The chart fails the render with the exact key to set when one is missing. With `brSisbajud.useExistingSecret`, the operator Secret must carry them. With the bundled `postgresql`/`valkey` subcharts, their passwords are single-sourced from the subchart Secrets (`secretKeyRef`). No credential is ever placed in a ConfigMap.
+- Required secrets: `brSisbajud.secrets.LICENSE_KEY` in every environment, unless `brSisbajud.licenseFile.existingSecret` holds a signed license file (app 1.5.0 has no dev bypass; the render checks it everywhere); (external Postgres) `POSTGRES_PASSWORD` in a production-like environment; `VAULT_APPROLE_SECRET_ID` with Vault AppRole (or `VAULT_TOKEN` with token auth in `production`); `STREAMING_SASL_PASSWORD` when a SASL mechanism is set (streaming is mandatory); `STA_CLIENT_SECRET` when the STA transfers client is on; `STA_STREAM_SASL_PASSWORD` (+ `STA_STREAM_TLS_CA_CERT` with TLS) when the br-sta consumer is on; `IDP_M2M_CLIENT_SECRET` when the access-manager declaration publisher is on; `MULTI_TENANT_SERVICE_API_KEY` when multi-tenancy is on. Operator-provided Secrets mounted as files: the execution API server certificate/key (`brSisbajud.execution.tls.existingSecret`, always) and client CA (`execution.clientCa`, with mTLS), and the Access Manager JWT verification PEM (`brSisbajud.auth.jwtVerifyCertSecret`, unless inline). The chart fails the render with the exact key to set when one is missing. With `brSisbajud.useExistingSecret`, the operator Secret must carry them. With the bundled `postgresql`/`valkey` subcharts, their passwords are single-sourced from the subchart Secrets (`secretKeyRef`). No credential is ever placed in a ConfigMap.
 - Dependency notes: `lerian-common-helm` (library, env contracts and masks). Bundled `postgresql` (16.3.5), `valkey` (2.4.7), `seaweedfs` (4.0.393), `openbao` (0.30.0, dev mode) and `redpanda` (26.2.4) subcharts are declared but **disabled by default** (`values-dev.yaml` turns them all on). Bundled infrastructure is for development and quickstart only. Production installs must use external, managed infrastructure. External PostgreSQL, Valkey/Redis, S3, Vault/AWS KMS and Kafka are the production path, and OpenBao/Redpanda are refused outside a development-class environment (staging is refused). Kafka/Redpanda, Vault (or AWS KMS), S3-compatible object storage, plugin-access-manager, br-sta and the Midaz ledger are external services.
 - Production overrides: `global.datastores` (postgres, redis), `global.objectStorage` (sisbajud, sta), `global.kms`, `global.streaming`, `global.auth`, `global.env`, `brSisbajud.auth.jwtIssuer` + `jwtVerifyCert*`, `brSisbajud.execution.tls.existingSecret`, the Secret keys above (or `brSisbajud.useExistingSecret`/`existingSecretName`, and `migrations.useExistingSecret`), `brSisbajud.cors.allowedOrigins`, ingress, resources and autoscaling.
 - Source/license: Source is in `github.com/LerianStudio/helm`; chart license is Elastic License 2.0.
@@ -23,7 +23,7 @@ Deploys **br-sisbajud**, the Lerian **Sisbajud Mensageria**: the regulatory side
 | Kafka / Redpanda | lib-streaming producer (`lerian.streaming.br-sisbajud`: order release notices for plugin-br-sisbajud, probes). Mandatory | `global.streaming` + `secrets.STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT` |
 | br-sta's Kafka cluster | br-sta business facts consumer (`lerian.streaming.br-sta`), SASL + TLS | `brSisbajud.sta.stream` + `secrets.STA_STREAM_SASL_PASSWORD` / `STA_STREAM_TLS_CA_CERT` |
 | HashiCorp Vault Transit **or** AWS KMS | Envelope encryption of court-ordered seizure data | `global.kms` + `secrets.VAULT_APPROLE_SECRET_ID` (or `VAULT_TOKEN`) |
-| Lerian license | Runtime license validation (fail-closed in every environment) | `secrets.LICENSE_KEY` |
+| Lerian license | Runtime license validation (fail-closed in every environment) | `secrets.LICENSE_KEY`, or a signed file in `licenseFile.existingSecret` (no gateway access) |
 | plugin-access-manager | Inbound JWT validation (plus local signature verification with its public key), STA m2m token minting, permission declaration | `global.auth`, `brSisbajud.auth.jwtIssuer` / `jwtVerifyCert*`, `brSisbajud.identity` |
 | plugin-br-sisbajud | The executor: calls the execution API (TLS, optional mTLS, M2M bearer) | `brSisbajud.execution` |
 | br-sta | Remittance intake (business facts) and return-file submission | `brSisbajud.sta`, `global.objectStorage.sta` |
@@ -199,6 +199,7 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `auth.trustedProxies` / `productName` | `TRUSTED_PROXIES` / `AUTH_PRODUCT_NAME` | `""` / unset |
 | `auth.jwtIssuer` | `AUTH_JWT_ISSUER` | unset (required unless auth on + multi-tenancy off + `ENV_NAME=local`) |
 | `auth.jwtVerifyCert` | `AUTH_JWT_VERIFY_CERT` (inline public PEM, ConfigMap) | unset |
+| `licenseFile.existingSecret` | `LICENSE_FILE_PATH` (`/etc/lerian/license/license`; the Secret, key `license`, is mounted as a directory at `/etc/lerian/license`, never a `subPath`) | unset (then `LICENSE_KEY`) |
 | `auth.jwtVerifyCertSecret.{name,key}` / `jwtVerifyCertPath` | `AUTH_JWT_VERIFY_CERT_PATH` (`/etc/sisbajud/auth/jwt-verify.pem` when the Secret is mounted) | unset (one cert source is required, same exemption as the issuer) |
 | `identity.declarationEnabled` / `host` / `m2mClientId` | `IDP_DECLARATION_ENABLED` / `IDP_HOST` / `IDP_M2M_CLIENT_ID` | `false` / `""` / `""` |
 | `observability.serviceName` / `libraryName` | `OTEL_RESOURCE_SERVICE_NAME` / `OTEL_LIBRARY_NAME` | `br-sisbajud` / `github.com/LerianStudio/br-sfn/services/sisbajud` |
@@ -227,7 +228,7 @@ Keys that only matter for local development (`VAULT_PORT`, `VAULT_DEV_*`, `VAULT
 | `POSTGRES_PASSWORD` | External Postgres in a production-like environment |
 | `POSTGRES_REPLICA_PASSWORD` | Optional (replica with its own password) |
 | `REDIS_PASSWORD` | The external Redis requires auth |
-| `LICENSE_KEY` | Every environment (app 1.5.0 has no dev bypass; the render checks it everywhere) |
+| `LICENSE_KEY` | Every environment, unless `brSisbajud.licenseFile.existingSecret` is set (app 1.5.0 has no dev bypass; the render checks it everywhere) |
 | `VAULT_APPROLE_SECRET_ID` | `global.kms.vaultAuthMethod: approle` |
 | `VAULT_TOKEN` | `vaultAuthMethod: token` and `ENVIRONMENT_NAME=production` |
 | `STREAMING_SASL_PASSWORD` / `STREAMING_TLS_CA_CERT` | SASL mechanism set / a private broker CA (empty = system trust pool) |
@@ -255,7 +256,7 @@ The render fails with the exact value to set (mirroring `internal/bootstrap/conf
 - the execution listener has no server certificate Secret (or, with mTLS, no client CA), or `execution.tls.generate` is used outside a development-class environment;
 - `RESPONSE_DEADLINE_MARGIN` / `EXECUTION_DRAINED_HEAD_ALARM_AFTER` are not positive Go durations;
 - the br-sta consumer is on without `sta.stream` brokers, the SASL triple, or TLS + CA (or the plaintext opt-in, refused in production), with multi-tenancy off (multi-tenant asks for none of it);
-- `LICENSE_KEY` is missing in any environment, or a production-like environment lacks the external Postgres password;
+- `LICENSE_KEY` and a license file (`licenseFile.existingSecret` or `LICENSE_FILE_PATH`) are both missing in any environment, or a production-like environment lacks the external Postgres password;
 - the STA transfers client, inbound auth or the declaration publisher is on without its host/client credentials (with multi-tenancy on, transfers ask for `AWS_REGION` instead of the client pair);
 - `KMS_AWS_KEY_MODE=provided` with multi-tenancy on (one key would serve every client; use `managed` or Vault);
 - multi-tenancy is on without the tenant-manager URL, its Redis host or the service API key.

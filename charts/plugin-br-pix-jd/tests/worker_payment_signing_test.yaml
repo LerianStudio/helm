@@ -56,15 +56,19 @@ tests:
           path: data.JD_PAYMENT_SIGNING_ALGORITHM
         template: templates/worker/configmap.yaml
 
-  - it: worker.extraSecrets carrying the signing PEMs does not duplicate the keys
+  - it: the api signing PEMs win over stale copies in worker.extraSecrets
     template: templates/worker/secrets.yaml
     set:
       api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
       api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
-      worker.extraSecrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
-      worker.extraSecrets.JD_PAYMENT_SIGNING_CERTIFICATE: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+      worker.extraSecrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: "-----BEGIN TEST-----\nstale\n-----END TEST-----\n"
+      worker.extraSecrets.JD_PAYMENT_SIGNING_CERTIFICATE: "-----BEGIN TEST-----\nstale\n-----END TEST-----\n"
     asserts:
-      - exists:
+      - equal:
           path: data.JD_PAYMENT_SIGNING_PRIVATE_KEY
-      - exists:
+          value: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+          decodeBase64: true
+      - equal:
           path: data.JD_PAYMENT_SIGNING_CERTIFICATE
+          value: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+          decodeBase64: true

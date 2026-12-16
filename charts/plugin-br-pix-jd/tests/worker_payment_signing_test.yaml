@@ -1,0 +1,92 @@
+# The worker sends the later-hop MED return payment order and signs it with the same
+# key as the api, so it must receive the same signing values (single-tenant only).
+suite: worker payment-order signing
+release:
+  name: t
+  namespace: default
+set:
+  worker.enabled: true
+  api.configmap.REDIS_HOST: "valkey:6379"
+  api.configmap.POSTGRES_HOST: postgresql
+  api.configmap.ENVIRONMENT_NAME: development
+  api.configmap.JD_ISPB: "12345678"
+  api.secrets.LICENSE_KEY: ci-only-not-a-real-license
+  api.secrets.POSTGRES_PASSWORD: ci-only-not-a-real-password
+tests:
+  - it: single-tenant worker Secret carries both signing PEMs
+    template: templates/worker/secrets.yaml
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+    asserts:
+      - exists:
+          path: data.JD_PAYMENT_SIGNING_PRIVATE_KEY
+      - exists:
+          path: data.JD_PAYMENT_SIGNING_CERTIFICATE
+
+  - it: single-tenant worker ConfigMap carries the api signing algorithm
+    template: templates/worker/configmap.yaml
+    set:
+      api.configmap.JD_PAYMENT_SIGNING_ALGORITHM: ECDSA_P384_SHA384
+    asserts:
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_ALGORITHM
+          value: ECDSA_P384_SHA384
+
+  - it: the api signing algorithm wins over a stale worker.extraConfigmap copy
+    template: templates/worker/configmap.yaml
+    set:
+      api.configmap.JD_PAYMENT_SIGNING_ALGORITHM: RSA_PKCS1_SHA256
+      worker.extraConfigmap.JD_PAYMENT_SIGNING_ALGORITHM: ECDSA_P384_SHA384
+    asserts:
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_ALGORITHM
+          value: RSA_PKCS1_SHA256
+
+  - it: a stale worker.extraConfigmap algorithm is dropped when the api uses the default
+    template: templates/worker/configmap.yaml
+    set:
+      worker.extraConfigmap.JD_PAYMENT_SIGNING_ALGORITHM: ECDSA_P384_SHA384
+    asserts:
+      - notExists:
+          path: data.JD_PAYMENT_SIGNING_ALGORITHM
+
+  - it: multi-tenant worker Secret and ConfigMap carry no signing value
+    set:
+      api.configmap.MULTI_TENANT_ENABLED: "true"
+      api.configmap.MULTI_TENANT_URL: http://tenant-manager:8080
+      api.configmap.MULTI_TENANT_REDIS_HOST: "valkey:6379"
+      api.configmap.AWS_REGION: us-east-1
+      api.configmap.M2M_LEDGER_TARGET_SERVICE: ledger
+      api.configmap.M2M_CRM_TARGET_SERVICE: plugin-crm
+      api.secrets.MULTI_TENANT_SERVICE_API_KEY: ci-only
+      api.configmap.JD_PAYMENT_SIGNING_ALGORITHM: ECDSA_P384_SHA384
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+    asserts:
+      - notExists:
+          path: data.JD_PAYMENT_SIGNING_PRIVATE_KEY
+        template: templates/worker/secrets.yaml
+      - notExists:
+          path: data.JD_PAYMENT_SIGNING_CERTIFICATE
+        template: templates/worker/secrets.yaml
+      - notExists:
+          path: data.JD_PAYMENT_SIGNING_ALGORITHM
+        template: templates/worker/configmap.yaml
+
+  - it: the api signing PEMs win over stale copies in worker.extraSecrets
+    template: templates/worker/secrets.yaml
+    set:
+      api.secrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+      api.secrets.JD_PAYMENT_SIGNING_CERTIFICATE: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+      worker.extraSecrets.JD_PAYMENT_SIGNING_PRIVATE_KEY: "-----BEGIN TEST-----\nstale\n-----END TEST-----\n"
+      worker.extraSecrets.JD_PAYMENT_SIGNING_CERTIFICATE: "-----BEGIN TEST-----\nstale\n-----END TEST-----\n"
+    asserts:
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_PRIVATE_KEY
+          value: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+          decodeBase64: true
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_CERTIFICATE
+          value: "-----BEGIN TEST-----\nci-only\n-----END TEST-----\n"
+          decodeBase64: true

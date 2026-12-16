@@ -1,5 +1,14 @@
 # Product-console Changelog
 
+## [4.5.22](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.22)
+
+🧰 Maintenance:
+- Automated dependency update that moves product-console to `3.19.0`, with no other user-facing changes described. (#3570, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.21...product-console-v4.5.22)
+
+---
+
 ## [4.5.21](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.21)
 
 🧰 Maintenance:

@@ -1,5 +1,20 @@
 # Plugin-br-sisbajud Changelog
 
+## [1.7.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-sisbajud-v1.7.0)
+
+✨ Features:
+- The multi-tenant executor can now run with AWS managed keys. (#3567, @fredcamaral)
+
+🛠️ Fixes:
+- The node-local OTEL hop now boots in production, so it no longer fails to start there. (#3251, @guimoreirar)
+
+🧰 Maintenance:
+- Added a Helm upgrade guide for `v1.6.1` to the documentation. (#3233, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-sisbajud-v1.6.1...plugin-br-sisbajud-v1.7.0)
+
+---
+
 ## [1.6.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-sisbajud-v1.6.1)
 
 Fixes:

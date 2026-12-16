@@ -1,0 +1,90 @@
+# Helm Upgrade from v4.5.21 to v4.5.22
+
+## Topics
+
+- **[Overview](#overview)**
+- **[Application Version Update](#application-version-update)**
+- **[Migration Steps](#migration-steps)**
+- **[Preview changes before upgrading](#preview-changes-before-upgrading)**
+- **[Command to upgrade](#command-to-upgrade)**
+
+## Overview
+
+This is a patch release that updates the product-console application from version 3.18.1 to 3.19.0. The chart version is incremented to reflect the new application version. No configuration changes, template modifications, or operator action is required.
+
+| Field | v4.5.21 | v4.5.22 |
+|-------|---------|---------|
+| Chart version | `4.5.21` | `4.5.22` |
+| App version | `3.18.1` | `3.19.0` |
+
+## Application Version Update
+
+The container image tag has been updated to match the new application version.
+
+| Setting | v4.5.21 | v4.5.22 |
+|---------|---------|---------|
+| `image.tag` | `3.18.1` | `3.19.0` |
+
+**What changed:**
+
+The default container image tag in `values.yaml` has been updated from `3.18.1` to `3.19.0`. This change is reflected in both the `appVersion` field in `Chart.yaml` and the `image.tag` field in `values.yaml`.
+
+**Before (v4.5.21):**
+
+```yaml
+image:
+  repository: lerianstudio/product-console
+  pullPolicy: IfNotPresent
+  tag: "3.18.1"
+```
+
+**After (v4.5.22):**
+
+```yaml
+image:
+  repository: lerianstudio/product-console
+  pullPolicy: IfNotPresent
+  tag: "3.19.0"
+```
+
+**Impact:**
+
+- The Helm upgrade will update the Deployment to use the new image tag
+- Kubernetes will perform a rolling update of the product-console pods
+- If you have explicitly set `image.tag` in your values overrides, your override will continue to take precedence and the upgrade will use your specified tag instead of `3.19.0`
+
+> **Note:** Review the product-console application release notes for version 3.19.0 to understand what application-level changes, features, or fixes are included in this update.
+
+## Migration Steps
+
+This upgrade requires no configuration changes or operator action. The Helm upgrade will update the Deployment with the new image tag and Kubernetes will perform a standard rolling update.
+
+**Recommended upgrade process:**
+
+1. Review the changes using the helm-diff plugin (see [Preview changes before upgrading](#preview-changes-before-upgrading)).
+2. Run the upgrade command.
+3. Monitor the pod rollout to confirm the new version deploys successfully:
+
+```bash
+kubectl rollout status deployment/product-console -n product-console
+```
+
+4. Verify the new image version is running:
+
+```bash
+kubectl get pods -n product-console -l app.kubernetes.io/name=product-console -o jsonpath='{.items[*].spec.containers[*].image}'
+```
+
+## Preview changes before upgrading
+
+```bash
+helm diff upgrade product-console oci://registry-1.docker.io/lerianstudio/product-console-helm -n product-console --version 4.5.22
+```
+
+> **Note:** Requires the [helm-diff plugin](https://github.com/databus23/helm-diff). Install with: `helm plugin install https://github.com/databus23/helm-diff`
+
+## Command to upgrade
+
+```bash
+helm upgrade product-console oci://registry-1.docker.io/lerianstudio/product-console-helm -n product-console --version 4.5.22
+```

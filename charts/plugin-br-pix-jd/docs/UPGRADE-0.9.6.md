@@ -24,7 +24,7 @@ This release fixes the payment-order signing configuration so that the **worker*
 | App Version | 1.9.0 | 1.9.0 |
 | Payment Signing Config Rendered for Worker | No (manual workaround required) | Yes (automatic from `api.*`) |
 
-**No breaking changes.** The fix is backward-compatible: if you have been working around the issue by setting the signing key and algorithm in `worker.extraConfigmap` and `worker.extraSecrets`, those entries are now ignored in favor of the values from `api.*`. The chart explicitly omits stale copies from the worker's ConfigMap and Secret to prevent them from outliving a key rotation in `api.secrets`.
+**No breaking changes for a documented setup.** If you worked around the issue with `worker.extraConfigmap` and `worker.extraSecrets`, the values in `api.*` now win: in single-tenant the worker always takes the api's algorithm, and a PEM in `worker.extraSecrets` is skipped when `api.secrets` carries the same key. A stale copy therefore cannot outlive a key rotation in `api.*`. A PEM in `worker.extraSecrets` still reaches the worker when `api.secrets` has none, which is the case when the api reads its PEMs from `api.existingSecret.name`; see [Step 2](#step-2-remove-stale-worker-overrides-if-present) before you remove it.
 
 > **Note:** The pods restart on this upgrade even with unchanged values. The ConfigMaps and Secrets carry the `helm.sh/chart` label, which changes to `plugin-br-pix-jd-helm-0.9.6`, and the Deployments hash those objects into the `checksum/config` and `checksum/secret` pod annotations. The api pods restart with a rolling update. With `worker.enabled=true`, the worker pods restart with the `Recreate` strategy: the old worker stops before the new one starts.
 
@@ -95,7 +95,7 @@ The worker Secret now includes the payment signing key and certificate:
 **Operational impact:**
 
 - The worker now receives `JD_PAYMENT_SIGNING_ALGORITHM`, `JD_PAYMENT_SIGNING_PRIVATE_KEY`, and `JD_PAYMENT_SIGNING_CERTIFICATE` from the same source as the api (`api.configmap` and `api.secrets`)
-- If you have been setting these values in `worker.extraConfigmap` or `worker.extraSecrets` as a workaround, those entries are now **ignored**: the chart explicitly omits them from the worker's ConfigMap and Secret to prevent stale copies from outliving a key rotation in `api.*`
+- If you have been setting these values in `worker.extraConfigmap` or `worker.extraSecrets` as a workaround, the values in `api.*` now win: `worker.extraConfigmap.JD_PAYMENT_SIGNING_ALGORITHM` is dropped in single-tenant, and a PEM in `worker.extraSecrets` is skipped when `api.secrets` carries the same key
 - The signing configuration is only rendered when it applies: with `MULTI_TENANT_ENABLED=true`, the app does not read these variables, so nothing is rendered or checked
 - With `worker.existingSecret.name`, the chart does not render a Secret for the worker, so the gate does not apply to the worker — you must add the signing key and certificate to your existing Secret manually
 
@@ -202,9 +202,9 @@ The chart enforces the following at render time:
 2. **Multi-tenant:** With `MULTI_TENANT_ENABLED=true`, the app does not read these variables, so nothing is rendered or checked.
 3. **Existing secrets:** With `api.existingSecret.name` or `worker.existingSecret.name`, the chart does not render a Secret for that component, so the gate does not apply to it. You must add the signing key and certificate to your existing Secret manually.
 
-**Stale worker overrides are ignored:**
+**The values in `api.*` win over worker overrides:**
 
-If you have been setting `JD_PAYMENT_SIGNING_ALGORITHM` in `worker.extraConfigmap` or the signing key and certificate in `worker.extraSecrets` as a workaround, those entries are now **ignored**. The chart explicitly omits them from the worker's ConfigMap and Secret to prevent stale copies from outliving a key rotation in `api.secrets`.
+In single-tenant, `JD_PAYMENT_SIGNING_ALGORITHM` in `worker.extraConfigmap` is dropped: the worker signs with the api's key, so it always takes the api's algorithm, also when the api leaves it empty for the default. A signing key or certificate in `worker.extraSecrets` is skipped when `api.secrets` carries the same key, and still reaches the worker when it does not.
 
 ## Migration Steps
 
@@ -222,9 +222,14 @@ Proceed to [Step 2](#step-2-remove-stale-worker-overrides-if-present).
 
 ### Step 2: Remove Stale Worker Overrides (If Present)
 
-If you have been setting the payment signing configuration in `worker.extraConfigmap` or `worker.extraSecrets`, remove those entries from your values file. The chart now ignores them, but removing them keeps your configuration clean and prevents confusion during future upgrades.
+Where the api's PEMs live decides what you remove:
 
-**Before (v0.9.5 workaround):**
+- **The PEMs are in `api.secrets`:** remove the signing key and certificate from `worker.extraSecrets` and the algorithm from `worker.extraConfigmap`. The chart already skips them; removing them keeps one source.
+- **The api reads its PEMs from `api.existingSecret.name`:** the chart cannot see them, so the copies in `worker.extraSecrets` are still the worker's only source. Before you remove them, set `worker.existingSecret.name` to the same Secret. If you remove them without that, the worker sends unsigned orders again and a JD that requires the signature refuses them (JDPISPI017). You can always remove the algorithm from `worker.extraConfigmap`.
+
+> **Note:** With `api.existingSecret.name` and no `worker.existingSecret.name`, the chart renders a Secret for the worker and now checks the signing values in `api.secrets` for it. A single leftover PEM there fails the render. Remove it, or set both.
+
+**Before (v0.9.5 workaround, PEMs in `api.secrets`):**
 
 ```yaml
 api:

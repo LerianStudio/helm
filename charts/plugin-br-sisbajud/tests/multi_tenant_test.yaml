@@ -19,7 +19,7 @@ set:
       awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
   sisbajud:
     image:
-      tag: 2.0.0-beta.26
+      tag: 2.0.0-rc.1
     app:
       environmentName: development
       deploymentMode: local
@@ -227,3 +227,28 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: 'MIDAZ_CRM_MODE must be embedded in multi-tenant: a standalone CRM has no Tenant Manager credential\.'
+- it: refuses multi-tenant on an image that rejects the Midaz base URL
+  set:
+    sisbajud:
+      image:
+        tag: 2.0.0-beta.26
+  asserts:
+  - failedTemplate:
+      errorPattern: refuses MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true
+- it: routes multi-tenant into the tick drainer, refusing an empty tick
+  set:
+    sisbajud:
+      executor:
+        tickEvery: ''
+  asserts:
+  - failedTemplate:
+      errorPattern: EXECUTOR_TICK_EVERY
+- it: routes multi-tenant into the tick drainer, refusing a zero attempt cap
+  set:
+    sisbajud:
+      executor:
+        webhook:
+          maxHandleAttempts: '0'
+  asserts:
+  - failedTemplate:
+      errorPattern: EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS is the attempt cap

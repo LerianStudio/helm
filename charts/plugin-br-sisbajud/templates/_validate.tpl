@@ -406,6 +406,14 @@ trusted.
 {{- include $f (dict "msg" "MIDAZ_BASE_URL is required: the executor takes the Midaz connection from the environment." "set" "sisbajud.midaz.baseUrl=https://<host>") -}}
 {{- end -}}
 {{- if $mtOn -}}
+{{- /* Images before 2.0.0-beta.27 refuse MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true. */ -}}
+{{- $mtTag := $.Values.sisbajud.image.tag | default $.Chart.AppVersion | toString -}}
+{{- $mtMin := "2.0.0-beta.27" -}}
+{{- if not (regexMatch "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\\.(0|[1-9][0-9]*))?$" $mtTag) -}}
+{{- include $f (dict "msg" (printf "image tag %q is not in the canonical form vX.Y.Z[-(alpha|beta|rc).N], so the chart cannot verify it is >= %s (older images refuse MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true)." $mtTag $mtMin) "set" (printf "a canonical sisbajud.image.tag >= %s" $mtMin)) -}}
+{{- else if semverCompare (printf "<%s" $mtMin) (trimPrefix "v" $mtTag) -}}
+{{- include $f (dict "msg" (printf "image tag %q refuses MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true, and multi-tenant requires it." $mtTag) "set" (printf "sisbajud.image.tag >= %s" $mtMin)) -}}
+{{- end -}}
 {{- $tm := "must not be set in multi-tenant: each client's Midaz credential comes from the Tenant Manager." -}}
 {{- if $authAddr -}}
 {{- include $f (dict "msg" (printf "MIDAZ_AUTH_ADDRESS %s" $tm) "set" "remove sisbajud.midaz.authAddress") -}}

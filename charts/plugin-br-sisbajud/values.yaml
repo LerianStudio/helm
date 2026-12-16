@@ -46,7 +46,10 @@ global:
   #    PLUGIN_AUTH_HOST is also where the executor mints its Mensageria token.
   auth: {}
   # -- Multi-tenant (tenant-manager): enabled | url | redisHost | redisPort | redisTls.
-  #    The executor serves ONE tenant (the notice transport is single-tenant).
+  #    One release serves every active tenant; the Hub webhook route is per tenant
+  #    (/v1/webhooks/hub/<tenantId>) and each tenant's webhook secrets and
+  #    Mensageria pair come from its Tenant Manager bundle, not from env. Needs
+  #    EXECUTOR_TRANSPORT=webhook, KMS vault or aws managed.
   multiTenant: {}
   # -- KMS: vendor (hashicorp-vault | aws) | vaultAddr | vaultAuthMethod |
   #    vaultRoleId | vaultMount | awsRegion.
@@ -457,8 +460,10 @@ sisbajud:
   # -- Dedicated KMS mask (override global.kms). Extras with vendor=aws:
   #    awsKeyMode (managed | provided; required with aws), awsKeyArn and
   #    awsCredentialsKeyArn (both required and distinct with provided; both must be
-  #    empty with managed, where the app creates and owns the keys). aws is refused
-  #    with multi-tenant (single-tenant/BYOC only). The KMS_AWS_* keys can NOT be set
+  #    empty with managed, where the app creates and owns the keys), awsKeyNamespace
+  #    and awsKeyRoleArn (KMS_AWS_KEY_NAMESPACE / KMS_AWS_KEY_ROLE_ARN; optional
+  #    single-tenant, both required with multi-tenant, which takes managed only;
+  #    formats are checked by the app). The KMS_AWS_* keys can NOT be set
   #    through sisbajud.configmap (its schema key enum rejects them); use this block.
   #    With vendor=aws the image must be >= plugin-br-sisbajud-v1.1.0-beta.1
   #    (sisbajud.image.tag >= 1.1.0-beta.1): older images ignore the key mode and

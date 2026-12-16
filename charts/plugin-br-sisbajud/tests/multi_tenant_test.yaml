@@ -1,0 +1,154 @@
+# One release serves every active tenant; aws KMS takes managed mode with a key
+# namespace and role (validateAWSKeyScope), and the per-tenant secrets leave env.
+suite: multi-tenant executor
+templates:
+- templates/configmap.yaml
+set:
+  global:
+    auth:
+      enabled: true
+      host: http://plugin-access-manager-auth.example.invalid:4000
+    multiTenant:
+      enabled: true
+      url: http://tenant-manager.example.invalid:4026
+      redisHost: valkey.example.invalid
+    kms:
+      vendor: aws
+      awsRegion: us-east-1
+  sisbajud:
+    image:
+      tag: 2.0.0-beta.26
+    app:
+      environmentName: development
+      deploymentMode: local
+    kms:
+      awsKeyMode: managed
+    mensageria:
+      baseUrl: https://mensageria.example.invalid
+      mtlsEnabled: false
+    executor:
+      m2mSubject: render-fixture-subject
+      heartbeatEvery: 1m
+      responseDeadlineMargin: 2h
+    direct:
+      permanentBlockEnabled: false
+    secrets:
+      LICENSE_KEY: REPLACE_WITH_YOUR_LICENSE_KEY
+      MULTI_TENANT_SERVICE_API_KEY: render-fixture-only
+      POSTGRES_PASSWORD: render-fixture-only
+    datastores:
+      postgres:
+        host: pg.example.invalid
+      redis:
+        host: valkey.example.invalid
+tests:
+- it: renders aws managed with the namespace and role, and no per-tenant secret
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "true"
+  - equal:
+      path: data.KMS_PROVIDER
+      value: aws
+  - equal:
+      path: data.KMS_AWS_KEY_MODE
+      value: managed
+  - equal:
+      path: data.KMS_AWS_KEY_NAMESPACE
+      value: lerian-cloud
+  - equal:
+      path: data.KMS_AWS_KEY_ROLE_ARN
+      value: arn:aws:iam::123456789012:role/sisbajud-keys
+- it: takes the namespace and role from global.kms when the component sets none
+  set:
+    global:
+      kms:
+        awsKeyNamespace: from-global
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/global
+  asserts:
+  - equal:
+      path: data.KMS_AWS_KEY_NAMESPACE
+      value: from-global
+  - equal:
+      path: data.KMS_AWS_KEY_ROLE_ARN
+      value: arn:aws:iam::123456789012:role/global
+- it: refuses aws without the namespace
+  set:
+    sisbajud:
+      kms:
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+  asserts:
+  - failedTemplate:
+      errorPattern: KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN are required when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true
+- it: refuses aws without the role
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+  asserts:
+  - failedTemplate:
+      errorPattern: KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN are required
+- it: refuses aws in provided mode
+  set:
+    sisbajud:
+      kms:
+        awsKeyMode: provided
+        awsKeyArn: arn:aws:kms:us-east-1:123456789012:key/a
+        awsCredentialsKeyArn: arn:aws:kms:us-east-1:123456789012:key/b
+  asserts:
+  - failedTemplate:
+      errorPattern: KMS_AWS_KEY_MODE must be managed when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true
+- it: needs neither the webhook secret nor the Mensageria pair nor the hub tenant
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+  asserts:
+  - notExists:
+      path: data.STREAMING_HUB_TENANT_ID
+  - equal:
+      path: data.EXECUTOR_TRANSPORT
+      value: webhook
+- it: refuses the sqs transport
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      executor:
+        transport: sqs
+        sqs:
+          queueUrl: https://sqs.example.invalid/q
+          region: us-east-1
+  asserts:
+  - failedTemplate:
+      errorPattern: EXECUTOR_TRANSPORT=sqs is single-tenant
+- it: single-tenant still requires the webhook secret
+  set:
+    global:
+      multiTenant:
+        enabled: false
+      kms:
+        vendor: hashicorp-vault
+        vaultAddr: http://vault.example.invalid:8200
+        vaultAuthMethod: token
+    sisbajud:
+      kms:
+        awsKeyMode: ''
+      executor:
+        streamingHubTenantId: default
+      midaz:
+        baseUrl: https://midaz.example.invalid
+      secrets:
+        MENSAGERIA_CLIENT_ID: render-fixture-only
+        MENSAGERIA_CLIENT_SECRET: render-fixture-only
+        VAULT_TOKEN: render-fixture-only
+  asserts:
+  - failedTemplate:
+      errorPattern: EXECUTOR_HUB_WEBHOOK_SECRET is required with EXECUTOR_TRANSPORT=webhook

@@ -208,6 +208,11 @@ AWS_REGION: {{ . | quote }}
 {{- if $awsKeyMode }}
 KMS_AWS_KEY_MODE: {{ $awsKeyMode | quote }}
 {{- end }}
+{{- range $row := list (list "awsKeyNamespace" "KMS_AWS_KEY_NAMESPACE") (list "awsKeyRoleArn" "KMS_AWS_KEY_ROLE_ARN") }}
+{{- with include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" (index $row 0) "nativeKey" (index $row 1) "default" "") | trim }}
+{{ index $row 1 }}: {{ . | quote }}
+{{- end }}
+{{- end }}
 {{- $awsKeyArn := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyArn" "nativeKey" "KMS_AWS_KEY_ARN" "default" "") | trim }}
 {{- if $awsKeyArn }}
 KMS_AWS_KEY_ARN: {{ $awsKeyArn | quote }}

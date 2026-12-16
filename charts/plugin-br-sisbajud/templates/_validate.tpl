@@ -177,7 +177,10 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
    (config_executor.go validateExecutorDirectConfig); STREAMING_HUB_TENANT_ID is a
    Mensageria-mode key. */ -}}
 {{- $req := list (list "m2mSubject" "EXECUTOR_M2M_SUBJECT" "the `sub` of the executor's M2M token (execution_owner)") (list "heartbeatEvery" "EXECUTOR_HEARTBEAT_EVERY" "the INDETERMINATE heartbeat period, a Go duration > 0 (e.g. 1m)") (list "responseDeadlineMargin" "RESPONSE_DEADLINE_MARGIN" "a Go duration > 0, the SAME value as the Sisbajud Mensageria (e.g. 2h)") -}}
-{{- if eq $mode "mensageria" -}}
+{{- $mtOn := eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
+{{- /* Multi-tenant reads the hub tenant from each request's context, the webhook
+   secret and the Mensageria pair from each tenant's bundle: none is required. */ -}}
+{{- if and (eq $mode "mensageria") (not $mtOn) -}}
 {{- $req = append $req (list "streamingHubTenantId" "STREAMING_HUB_TENANT_ID" "the Streaming Hub tenant the probe answerer accepts (the hub deployment's own STREAMING_HUB_TENANT_ID)") -}}
 {{- else -}}
 {{- $req = append $req (list "tickEvery" "EXECUTOR_TICK_EVERY" "the runner tick, a Go duration > 0 (default 30s)") -}}
@@ -193,7 +196,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- end -}}
 {{- if eq $mode "mensageria" -}}
 {{- range $k := list "MENSAGERIA_CLIENT_ID" "MENSAGERIA_CLIENT_SECRET" -}}
-{{- if not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" $k)) -}}
+{{- if and (not $mtOn) (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" $k))) -}}
 {{- include $f (dict "msg" (printf "%s is required: the executor's own M2M client at the Mensageria (minted at PLUGIN_AUTH_HOST)." $k) "set" (printf "sisbajud.secrets.%s (or sisbajud.useExistingSecret)" $k)) -}}
 {{- end -}}
 {{- end -}}
@@ -215,7 +218,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if eq $mode "direct" -}}
 {{- /* DIRECT-only: no intake transport is read (no Hub webhook, no SQS). */ -}}
 {{- else if eq $transport "webhook" -}}
-{{- if not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "EXECUTOR_HUB_WEBHOOK_SECRET")) -}}
+{{- if and (not $mtOn) (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "EXECUTOR_HUB_WEBHOOK_SECRET"))) -}}
 {{- include $f (dict "msg" "EXECUTOR_HUB_WEBHOOK_SECRET is required with EXECUTOR_TRANSPORT=webhook (the Streaming Hub subscription signing secret)." "set" "sisbajud.secrets.EXECUTOR_HUB_WEBHOOK_SECRET (or sisbajud.useExistingSecret)") -}}
 {{- end -}}
 {{- $mode := include $val (dict "cm" $cm "k" "DEPLOYMENT_MODE" "p" $s.app "f" "deploymentMode" "d" "byoc") | trim | lower -}}
@@ -225,6 +228,9 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- include $f (dict "msg" (printf "DEPLOYMENT_MODE=%s: the webhook listener needs its own TLS pair or TLS terminated (and validated) in front of it." $mode) "set" "sisbajud.executor.webhook.tls.existingSecret, or sisbajud.executor.webhook.upstreamTlsValidated=true") -}}
 {{- end -}}
 {{- else if eq $transport "sqs" -}}
+{{- if $mtOn -}}
+{{- include $f (dict "msg" "EXECUTOR_TRANSPORT=sqs is single-tenant (one queue): multi-tenant needs EXECUTOR_TRANSPORT=webhook." "set" "sisbajud.executor.transport=webhook (or global.multiTenant.enabled=false)") -}}
+{{- end -}}
 {{- range $row := list (list "queueUrl" "EXECUTOR_SQS_QUEUE_URL") (list "region" "EXECUTOR_SQS_REGION") -}}
 {{- if not (include $val (dict "cm" $cm "k" (index $row 1) "p" ($ex.sqs | default dict) "f" (index $row 0) "d" "")) -}}
 {{- include $f (dict "msg" (printf "%s is required with EXECUTOR_TRANSPORT=sqs." (index $row 1)) "set" (printf "sisbajud.executor.sqs.%s" (index $row 0))) -}}
@@ -266,15 +272,21 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if not (include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsRegion" "nativeKey" "AWS_REGION" "default" "")) -}}
 {{- include $f (dict "msg" "AWS_REGION is required with KMS_PROVIDER=aws." "set" "global.kms.awsRegion (or sisbajud.kms.awsRegion)") -}}
 {{- end -}}
-{{- /* The app refuses aws with multi-tenant (validateAWSKMSDeployment). Checked
-   right after AWS_REGION so the key-mode gates below never pre-empt it; the
-   resolved flag covers global.multiTenant.enabled and sisbajud.configmap.MULTI_TENANT_ENABLED. */ -}}
-{{- if eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
-{{- include $f (dict "msg" "KMS_PROVIDER=aws is single-tenant (BYOC) only; the app refuses it with MULTI_TENANT_ENABLED=true." "set" "global.multiTenant.enabled=false (or KMS_PROVIDER=vault)") -}}
-{{- end -}}
 {{- $awsMode := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyMode" "nativeKey" "KMS_AWS_KEY_MODE" "default" "") | trim -}}
 {{- if not (has $awsMode (list "managed" "provided")) -}}
 {{- include $f (dict "msg" (printf "KMS_PROVIDER=aws now requires KMS_AWS_KEY_MODE (managed | provided), got %q." $awsMode) "set" "sisbajud.kms.awsKeyMode (or global.kms.awsKeyMode)") -}}
+{{- end -}}
+{{- /* validateAWSKeyScope: multi-tenant takes managed mode only, with the key
+   namespace and the role ARN both set. Their formats are the app's to check. */ -}}
+{{- if eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
+{{- if ne $awsMode "managed" -}}
+{{- include $f (dict "msg" "KMS_AWS_KEY_MODE must be managed when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true." "set" "sisbajud.kms.awsKeyMode=managed (or KMS_PROVIDER=vault)") -}}
+{{- end -}}
+{{- range $row := list (list "awsKeyNamespace" "KMS_AWS_KEY_NAMESPACE") (list "awsKeyRoleArn" "KMS_AWS_KEY_ROLE_ARN") -}}
+{{- if not (include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" (index $row 0) "nativeKey" (index $row 1) "default" "") | trim) -}}
+{{- include $f (dict "msg" "KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN are required when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true." "set" (printf "sisbajud.kms.%s (or global.kms.%s)" (index $row 0) (index $row 0))) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- $awsKeyArn := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyArn" "nativeKey" "KMS_AWS_KEY_ARN" "default" "") | trim -}}
 {{- $awsCredArn := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsCredentialsKeyArn" "nativeKey" "KMS_AWS_CREDENTIALS_KEY_ARN" "default" "") | trim -}}

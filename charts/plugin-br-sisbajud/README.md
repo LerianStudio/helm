@@ -70,6 +70,7 @@ Precedence per env key: `sisbajud.configmap.<KEY>` > `sisbajud.<group>.<field>` 
 | `sisbajud.direct.permanentResultEmitterEnabled` | `EXECUTOR_PERMANENT_RESULT_EMITTER_ENABLED` | `""`: follows `STREAMING_ENABLED`, so `true` by default (without it the captures of a permanent are never published, also those of ACTIVE permanents after the switch is turned off); or `true`/`false`. `true` needs the stream on (the render and the app refuse it otherwise) |
 | `global.kms.*` | `KMS_PROVIDER`, `VAULT_*`, `AWS_REGION`, `KMS_AWS_KEY_MODE`, `KMS_AWS_KEY_ARN`, `KMS_AWS_CREDENTIALS_KEY_ARN` | `vault` or `aws`; the app has no in-memory provider. With `aws`: `awsRegion`, `awsKeyMode`, `awsKeyArn`, `awsCredentialsKeyArn` |
 | `sisbajud.kms.awsKeyMode` | `KMS_AWS_KEY_MODE` | `managed` or `provided`; required with `KMS_PROVIDER=aws` |
+| `sisbajud.kms.awsKeyNamespace` / `awsKeyRoleArn` | `KMS_AWS_KEY_NAMESPACE` / `KMS_AWS_KEY_ROLE_ARN` | optional single-tenant; both required with multi-tenant (which takes `managed` only) |
 | `sisbajud.kms.awsKeyArn` | `KMS_AWS_KEY_ARN` | `provided`: required; `managed`: must be empty |
 | `sisbajud.kms.awsCredentialsKeyArn` | `KMS_AWS_CREDENTIALS_KEY_ARN` | `provided`: required and distinct from `awsKeyArn`; `managed`: must be empty |
 | `sisbajud.kms.allowUnverifiableImageTag` | none (render-time acknowledgement) | unset (`true` confirms an `image.tag` the chart cannot verify (any tag outside the canonical form `vX.Y.Z[-(alpha|beta|rc).N]`) is `>= 1.1.0-beta.1`) |
@@ -91,7 +92,7 @@ Liveness probes `/version` on the HTTP port (static build info, always 200): the
 
 - `ALLOW_RATELIMIT_DISABLED` is accepted in `sisbajud.configmap` for compatibility; the plugin ignores it.
 - `KMS_AWS_*` enter only via `sisbajud.kms.*` / `sisbajud.vault.*` (or `global.kms.*`); the `sisbajud.configmap` key enum (`values.schema.json`) rejects them.
-- `aws` is single-tenant (BYOC) only: the render fails with multi-tenant enabled (the app refuses it).
+- `aws` with multi-tenant needs `awsKeyMode: managed` plus `awsKeyNamespace` (`KMS_AWS_KEY_NAMESPACE`) and `awsKeyRoleArn` (`KMS_AWS_KEY_ROLE_ARN`); single-tenant takes them optionally. The render does not check their formats (the app does).
 - `sisbajud.extraEnvVars` entries are container env and override the ConfigMap, but they are not validated at render: a `MULTI_TENANT_ENABLED` or `KMS_AWS_*` set there (including `KMS_PROVIDER=aws`, or an image whose tag the gate never sees) bypasses the checks above, and only the app's boot validation refuses an invalid combination.
 - The distinct-ARN check is a textual comparison: an alias and the ARN of the same key pass the render and are only caught by the app.
 - Minimum image: `plugin-br-sisbajud-v1.1.0-beta.1` (chart value `sisbajud.image.tag >= 1.1.0-beta.1`). Older images (such as `1.0.0`) ignore the key mode and create their own KMS key, so the chart fails the render on them.
@@ -168,4 +169,4 @@ A Midaz without auth needs only `baseUrl`. With auth, set `authAddress` and the 
 
 ## Multi-tenant
 
-`global.multiTenant.enabled=true` emits the `MULTI_TENANT_*` group and skips the migrations (per-tenant schemas are migrated outside the chart). The executor serves exactly one tenant: the webhook secret / SQS queue is single-tenant and the app refuses a fleet of more than one.
+`global.multiTenant.enabled=true` emits the `MULTI_TENANT_*` group and skips the migrations (per-tenant schemas are migrated outside the chart). One release serves every active tenant of the Tenant Manager. The Hub webhook route is per tenant (`/v1/webhooks/hub/<tenantId>`), so an ingress path prefix `/v1/webhooks/hub` covers all of them. Each tenant's webhook secrets and Mensageria client pair come from its Tenant Manager bundle, so `EXECUTOR_HUB_WEBHOOK_SECRET`, `MENSAGERIA_CLIENT_ID/SECRET` and `STREAMING_HUB_TENANT_ID` are not required (the app ignores the first three if set). `EXECUTOR_TRANSPORT=sqs` and the permanent block are single-tenant and refused. KMS is `vault`, or `aws` in `managed` mode with `sisbajud.kms.awsKeyNamespace` and `awsKeyRoleArn` both set.

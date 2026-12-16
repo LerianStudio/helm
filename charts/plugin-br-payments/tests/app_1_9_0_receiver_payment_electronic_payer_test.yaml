@@ -1,0 +1,38 @@
+suite: keys read from app 1.9.0 (collections receiver payment, electronic payer)
+templates:
+  - templates/configmap.yaml
+set:
+  postgresql.enabled: true
+  app.configmap.BTG_API_BASE_URL: https://btg.example.test
+  app.configmap.BTG_AUTH_URL: https://btg.example.test/token
+  app.configmap.MIDAZ_LEDGER_URL: http://midaz:3000
+  app.configmap.ORGANIZATION_IDS: global
+  app.secrets.PROVIDER_CLIENT_ID: x
+  app.secrets.PROVIDER_CLIENT_SECRET: x
+tests:
+  - it: leaves both keys out of the ConfigMap when unset
+    asserts:
+      - notExists: {path: data.COLLECTIONS_RECEIVER_PAYMENT_ENABLED}
+      - notExists: {path: data.COLLECTIONS_ELECTRONIC_PAYER_ENABLED}
+  - it: renders COLLECTIONS_RECEIVER_PAYMENT_ENABLED "true" quoted
+    set:
+      app.configmap.COLLECTIONS_RECEIVER_PAYMENT_ENABLED: "true"
+    asserts:
+      - equal: {path: data.COLLECTIONS_RECEIVER_PAYMENT_ENABLED, value: "true"}
+      - notExists: {path: data.COLLECTIONS_ELECTRONIC_PAYER_ENABLED}
+  - it: renders COLLECTIONS_RECEIVER_PAYMENT_ENABLED "false" quoted
+    set:
+      app.configmap.COLLECTIONS_RECEIVER_PAYMENT_ENABLED: "false"
+    asserts:
+      - equal: {path: data.COLLECTIONS_RECEIVER_PAYMENT_ENABLED, value: "false"}
+  - it: renders COLLECTIONS_ELECTRONIC_PAYER_ENABLED "true" quoted
+    set:
+      app.configmap.COLLECTIONS_ELECTRONIC_PAYER_ENABLED: "true"
+    asserts:
+      - equal: {path: data.COLLECTIONS_ELECTRONIC_PAYER_ENABLED, value: "true"}
+      - notExists: {path: data.COLLECTIONS_RECEIVER_PAYMENT_ENABLED}
+  - it: renders COLLECTIONS_ELECTRONIC_PAYER_ENABLED "false" quoted
+    set:
+      app.configmap.COLLECTIONS_ELECTRONIC_PAYER_ENABLED: "false"
+    asserts:
+      - equal: {path: data.COLLECTIONS_ELECTRONIC_PAYER_ENABLED, value: "false"}

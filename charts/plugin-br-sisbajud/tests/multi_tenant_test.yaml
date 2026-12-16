@@ -1,0 +1,254 @@
+# One release serves every active tenant; aws KMS takes managed mode with a key
+# namespace and role (validateAWSKeyScope), and the per-tenant secrets leave env.
+suite: multi-tenant executor
+templates:
+- templates/configmap.yaml
+set:
+  global:
+    auth:
+      enabled: true
+      host: http://plugin-access-manager-auth.example.invalid:4000
+    multiTenant:
+      enabled: true
+      url: http://tenant-manager.example.invalid:4026
+      redisHost: valkey.example.invalid
+    kms:
+      vendor: aws
+      awsRegion: us-east-1
+      awsKeyNamespace: lerian-cloud
+      awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+  sisbajud:
+    image:
+      tag: 2.0.0-rc.1
+    app:
+      environmentName: development
+      deploymentMode: local
+    kms:
+      awsKeyMode: managed
+    mensageria:
+      baseUrl: https://mensageria.example.invalid
+      mtlsEnabled: false
+    executor:
+      m2mSubject: render-fixture-subject
+      heartbeatEvery: 1m
+      responseDeadlineMargin: 2h
+    direct:
+      permanentBlockEnabled: false
+    midaz:
+      baseUrl: https://midaz.example.invalid
+    secrets:
+      LICENSE_KEY: REPLACE_WITH_YOUR_LICENSE_KEY
+      MULTI_TENANT_SERVICE_API_KEY: render-fixture-only
+      POSTGRES_PASSWORD: render-fixture-only
+    datastores:
+      postgres:
+        host: pg.example.invalid
+      redis:
+        host: valkey.example.invalid
+tests:
+- it: renders aws managed with the namespace and role, the Midaz base URL, and no per-tenant secret
+  asserts:
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "true"
+  - equal:
+      path: data.KMS_PROVIDER
+      value: aws
+  - equal:
+      path: data.MIDAZ_BASE_URL
+      value: https://midaz.example.invalid
+  - equal:
+      path: data.MIDAZ_CRM_MODE
+      value: embedded
+  - notExists:
+      path: data.MIDAZ_AUTH_ADDRESS
+  - equal:
+      path: data.KMS_AWS_KEY_MODE
+      value: managed
+  - equal:
+      path: data.KMS_AWS_KEY_NAMESPACE
+      value: lerian-cloud
+  - equal:
+      path: data.KMS_AWS_KEY_ROLE_ARN
+      value: arn:aws:iam::123456789012:role/sisbajud-keys
+- it: takes the namespace and role from sisbajud.kms over global.kms
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: from-component
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/component
+  asserts:
+  - equal:
+      path: data.KMS_AWS_KEY_NAMESPACE
+      value: from-component
+  - equal:
+      path: data.KMS_AWS_KEY_ROLE_ARN
+      value: arn:aws:iam::123456789012:role/component
+- it: refuses aws without the namespace
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: ''
+  asserts:
+  - failedTemplate:
+      errorPattern: KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN are required when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true
+- it: refuses aws without the role
+  set:
+    sisbajud:
+      kms:
+        awsKeyRoleArn: ''
+  asserts:
+  - failedTemplate:
+      errorPattern: KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN are required
+- it: refuses aws in provided mode
+  set:
+    sisbajud:
+      kms:
+        awsKeyMode: provided
+        awsKeyArn: arn:aws:kms:us-east-1:123456789012:key/a
+        awsCredentialsKeyArn: arn:aws:kms:us-east-1:123456789012:key/b
+  asserts:
+  - failedTemplate:
+      errorPattern: KMS_AWS_KEY_MODE must be managed when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true
+- it: needs neither the webhook secret nor the Mensageria pair nor the hub tenant
+  asserts:
+  - notExists:
+      path: data.STREAMING_HUB_TENANT_ID
+  - equal:
+      path: data.EXECUTOR_TRANSPORT
+      value: webhook
+- it: refuses the sqs transport
+  set:
+    sisbajud:
+      executor:
+        transport: sqs
+        sqs:
+          queueUrl: https://sqs.example.invalid/q
+          region: us-east-1
+  asserts:
+  - failedTemplate:
+      errorPattern: EXECUTOR_TRANSPORT=sqs is single-tenant
+- it: single-tenant still requires the webhook secret
+  set:
+    global:
+      multiTenant:
+        enabled: false
+      kms:
+        vendor: hashicorp-vault
+        vaultAddr: http://vault.example.invalid:8200
+        vaultAuthMethod: token
+    sisbajud:
+      executor:
+        streamingHubTenantId: default
+      secrets:
+        MENSAGERIA_CLIENT_ID: render-fixture-only
+        MENSAGERIA_CLIENT_SECRET: render-fixture-only
+        VAULT_TOKEN: render-fixture-only
+  asserts:
+  - failedTemplate:
+      errorPattern: EXECUTOR_HUB_WEBHOOK_SECRET is required with EXECUTOR_TRANSPORT=webhook
+- it: single-tenant aws managed renders without a key namespace or role
+  set:
+    global:
+      multiTenant:
+        enabled: false
+    sisbajud:
+      kms:
+        awsKeyNamespace: ''
+        awsKeyRoleArn: ''
+      executor:
+        streamingHubTenantId: default
+      secrets:
+        MENSAGERIA_CLIENT_ID: render-fixture-only
+        MENSAGERIA_CLIENT_SECRET: render-fixture-only
+        EXECUTOR_HUB_WEBHOOK_SECRET: render-fixture-only
+  asserts:
+  - equal:
+      path: data.KMS_AWS_KEY_MODE
+      value: managed
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "false"
+- it: refuses multi-tenant without the Midaz base URL
+  set:
+    sisbajud:
+      midaz:
+        baseUrl: ''
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_BASE_URL is required: the executor takes the Midaz connection from the environment\.'
+- it: refuses a non-https Midaz base URL in production
+  set:
+    sisbajud:
+      app:
+        environmentName: production
+      midaz:
+        baseUrl: http://midaz.example.invalid
+  asserts:
+  - failedTemplate:
+      errorPattern: MIDAZ_BASE_URL must be an absolute https URL
+- it: refuses MIDAZ_AUTH_ADDRESS
+  set:
+    sisbajud:
+      midaz:
+        authAddress: https://am.example.invalid
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_AUTH_ADDRESS must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
+- it: refuses MIDAZ_LEDGER_CLIENT_ID
+  set:
+    sisbajud:
+      secrets:
+        MIDAZ_LEDGER_CLIENT_ID: render-fixture-only
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_LEDGER_CLIENT_ID must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
+- it: refuses MIDAZ_CRM_CLIENT_ID
+  set:
+    sisbajud:
+      secrets:
+        MIDAZ_CRM_CLIENT_ID: render-fixture-only
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_CRM_CLIENT_ID must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
+- it: refuses MIDAZ_CRM_BASE_URL
+  set:
+    sisbajud:
+      midaz:
+        crmBaseUrl: https://crm.example.invalid
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_CRM_BASE_URL must not be set in multi-tenant: the CRM must be embedded in the ledger \(MIDAZ_CRM_MODE=embedded\)\.'
+- it: refuses MIDAZ_CRM_MODE legacy
+  set:
+    sisbajud:
+      midaz:
+        crmMode: legacy
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_CRM_MODE must be embedded in multi-tenant: a standalone CRM has no Tenant Manager credential\.'
+- it: refuses multi-tenant on an image that rejects the Midaz base URL
+  set:
+    sisbajud:
+      image:
+        tag: 2.0.0-beta.26
+  asserts:
+  - failedTemplate:
+      errorPattern: refuses MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true
+- it: routes multi-tenant into the tick drainer, refusing an empty tick
+  set:
+    sisbajud:
+      executor:
+        tickEvery: ''
+  asserts:
+  - failedTemplate:
+      errorPattern: EXECUTOR_TICK_EVERY
+- it: routes multi-tenant into the tick drainer, refusing a zero attempt cap
+  set:
+    sisbajud:
+      executor:
+        webhook:
+          maxHandleAttempts: '0'
+  asserts:
+  - failedTemplate:
+      errorPattern: EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS is the attempt cap

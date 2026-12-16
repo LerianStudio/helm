@@ -41,6 +41,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- end -}}
 
 {{- define "plugin-br-sisbajud.validate" -}}
+{{- $mtOn := eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
 {{- $ := . -}}
 {{- $s := .Values.sisbajud -}}
 {{- $cm := $s.configmap | default dict -}}
@@ -101,7 +102,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if ne (include "plugin-br-sisbajud.isTrue" $permAuth) "true" -}}
 {{- include $f (dict "msg" (printf "%s is true%s and requires inbound auth on (PLUGIN_AUTH_ENABLED=true): the permanent block is served only with auth on (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.auth.enabled=true, or %s=false" $w.path)) -}}
 {{- end -}}
-{{- if eq (include "plugin-br-sisbajud.multiTenantEnabled" $) "true" -}}
+{{- if $mtOn -}}
 {{- include $f (dict "msg" (printf "%s is true%s and requires a single-tenant install (MULTI_TENANT_ENABLED=false): the permanent block is not served multi-tenant (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.multiTenant.enabled=false, or %s=false" $w.path)) -}}
 {{- end -}}
 {{- end -}}
@@ -177,13 +178,18 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
    (config_executor.go validateExecutorDirectConfig); STREAMING_HUB_TENANT_ID is a
    Mensageria-mode key. */ -}}
 {{- $req := list (list "m2mSubject" "EXECUTOR_M2M_SUBJECT" "the `sub` of the executor's M2M token (execution_owner)") (list "heartbeatEvery" "EXECUTOR_HEARTBEAT_EVERY" "the INDETERMINATE heartbeat period, a Go duration > 0 (e.g. 1m)") (list "responseDeadlineMargin" "RESPONSE_DEADLINE_MARGIN" "a Go duration > 0, the SAME value as the Sisbajud Mensageria (e.g. 2h)") -}}
-{{- if eq $mode "mensageria" -}}
+{{- /* Multi-tenant reads the hub tenant from each request's context, the webhook
+   secret and the Mensageria pair from each tenant's bundle: none is required. */ -}}
+{{- if and (eq $mode "mensageria") (not $mtOn) -}}
 {{- $req = append $req (list "streamingHubTenantId" "STREAMING_HUB_TENANT_ID" "the Streaming Hub tenant the probe answerer accepts (the hub deployment's own STREAMING_HUB_TENANT_ID)") -}}
-{{- else -}}
+{{- end -}}
+{{- /* Single-tenant Mensageria runs the hub drainer off the stream; DIRECT-only and
+   multi-tenant executors drain by tick and attempt cap. */ -}}
+{{- if or $mtOn (ne $mode "mensageria") -}}
 {{- $req = append $req (list "tickEvery" "EXECUTOR_TICK_EVERY" "the runner tick, a Go duration > 0 (default 30s)") -}}
 {{- $mha := include $val (dict "cm" $cm "k" "EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS" "p" $wh "f" "maxHandleAttempts" "d" "5") | trim -}}
 {{- if not (regexMatch "^[1-9][0-9]*$" $mha) -}}
-{{- include $f (dict "msg" (printf "EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS is the direct drainer's attempt cap in a DIRECT-only executor: an integer >= 1, got %q." $mha) "set" "sisbajud.executor.webhook.maxHandleAttempts") -}}
+{{- include $f (dict "msg" (printf "EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS is the attempt cap of the tick drainer (DIRECT-only or multi-tenant executor): an integer >= 1, got %q." $mha) "set" "sisbajud.executor.webhook.maxHandleAttempts") -}}
 {{- end -}}
 {{- end -}}
 {{- range $row := $req -}}
@@ -193,7 +199,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- end -}}
 {{- if eq $mode "mensageria" -}}
 {{- range $k := list "MENSAGERIA_CLIENT_ID" "MENSAGERIA_CLIENT_SECRET" -}}
-{{- if not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" $k)) -}}
+{{- if and (not $mtOn) (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" $k))) -}}
 {{- include $f (dict "msg" (printf "%s is required: the executor's own M2M client at the Mensageria (minted at PLUGIN_AUTH_HOST)." $k) "set" (printf "sisbajud.secrets.%s (or sisbajud.useExistingSecret)" $k)) -}}
 {{- end -}}
 {{- end -}}
@@ -215,7 +221,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if eq $mode "direct" -}}
 {{- /* DIRECT-only: no intake transport is read (no Hub webhook, no SQS). */ -}}
 {{- else if eq $transport "webhook" -}}
-{{- if not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "EXECUTOR_HUB_WEBHOOK_SECRET")) -}}
+{{- if and (not $mtOn) (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "EXECUTOR_HUB_WEBHOOK_SECRET"))) -}}
 {{- include $f (dict "msg" "EXECUTOR_HUB_WEBHOOK_SECRET is required with EXECUTOR_TRANSPORT=webhook (the Streaming Hub subscription signing secret)." "set" "sisbajud.secrets.EXECUTOR_HUB_WEBHOOK_SECRET (or sisbajud.useExistingSecret)") -}}
 {{- end -}}
 {{- $mode := include $val (dict "cm" $cm "k" "DEPLOYMENT_MODE" "p" $s.app "f" "deploymentMode" "d" "byoc") | trim | lower -}}
@@ -225,6 +231,9 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- include $f (dict "msg" (printf "DEPLOYMENT_MODE=%s: the webhook listener needs its own TLS pair or TLS terminated (and validated) in front of it." $mode) "set" "sisbajud.executor.webhook.tls.existingSecret, or sisbajud.executor.webhook.upstreamTlsValidated=true") -}}
 {{- end -}}
 {{- else if eq $transport "sqs" -}}
+{{- if $mtOn -}}
+{{- include $f (dict "msg" "EXECUTOR_TRANSPORT=sqs is single-tenant (one queue): multi-tenant needs EXECUTOR_TRANSPORT=webhook." "set" "sisbajud.executor.transport=webhook (or global.multiTenant.enabled=false)") -}}
+{{- end -}}
 {{- range $row := list (list "queueUrl" "EXECUTOR_SQS_QUEUE_URL") (list "region" "EXECUTOR_SQS_REGION") -}}
 {{- if not (include $val (dict "cm" $cm "k" (index $row 1) "p" ($ex.sqs | default dict) "f" (index $row 0) "d" "")) -}}
 {{- include $f (dict "msg" (printf "%s is required with EXECUTOR_TRANSPORT=sqs." (index $row 1)) "set" (printf "sisbajud.executor.sqs.%s" (index $row 0))) -}}
@@ -266,15 +275,21 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if not (include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsRegion" "nativeKey" "AWS_REGION" "default" "")) -}}
 {{- include $f (dict "msg" "AWS_REGION is required with KMS_PROVIDER=aws." "set" "global.kms.awsRegion (or sisbajud.kms.awsRegion)") -}}
 {{- end -}}
-{{- /* The app refuses aws with multi-tenant (validateAWSKMSDeployment). Checked
-   right after AWS_REGION so the key-mode gates below never pre-empt it; the
-   resolved flag covers global.multiTenant.enabled and sisbajud.configmap.MULTI_TENANT_ENABLED. */ -}}
-{{- if eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
-{{- include $f (dict "msg" "KMS_PROVIDER=aws is single-tenant (BYOC) only; the app refuses it with MULTI_TENANT_ENABLED=true." "set" "global.multiTenant.enabled=false (or KMS_PROVIDER=vault)") -}}
-{{- end -}}
 {{- $awsMode := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyMode" "nativeKey" "KMS_AWS_KEY_MODE" "default" "") | trim -}}
 {{- if not (has $awsMode (list "managed" "provided")) -}}
 {{- include $f (dict "msg" (printf "KMS_PROVIDER=aws now requires KMS_AWS_KEY_MODE (managed | provided), got %q." $awsMode) "set" "sisbajud.kms.awsKeyMode (or global.kms.awsKeyMode)") -}}
+{{- end -}}
+{{- /* validateAWSKeyScope: multi-tenant takes managed mode only, with the key
+   namespace and the role ARN both set. Their formats are the app's to check. */ -}}
+{{- if eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
+{{- if ne $awsMode "managed" -}}
+{{- include $f (dict "msg" "KMS_AWS_KEY_MODE must be managed when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true." "set" "sisbajud.kms.awsKeyMode=managed (or KMS_PROVIDER=vault)") -}}
+{{- end -}}
+{{- range $row := list (list "awsKeyNamespace" "KMS_AWS_KEY_NAMESPACE") (list "awsKeyRoleArn" "KMS_AWS_KEY_ROLE_ARN") -}}
+{{- if not (include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" (index $row 0) "nativeKey" (index $row 1) "default" "") | trim) -}}
+{{- include $f (dict "msg" "KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN are required when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true." "set" (printf "sisbajud.kms.%s (or global.kms.%s)" (index $row 0) (index $row 0))) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- $awsKeyArn := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsKeyArn" "nativeKey" "KMS_AWS_KEY_ARN" "default" "") | trim -}}
 {{- $awsCredArn := include "lerian-common.kms.value" (dict "context" $ "dedicated" $kmsDed "configmap" $cm "field" "awsCredentialsKeyArn" "nativeKey" "KMS_AWS_CREDENTIALS_KEY_ARN" "default" "") | trim -}}
@@ -358,8 +373,10 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{/*
 validateMidazConnection — the Midaz connection from the environment (v1.3.0;
 the app's validateConnectorEnvConnection and its executor-mode requirement).
-Multi-tenant: every MIDAZ_* connection key is refused (each institution keeps
-its own connection). Single-tenant: MIDAZ_BASE_URL is required. The auth group
+MIDAZ_BASE_URL is required in both modes (one Midaz address per installation).
+Multi-tenant: MIDAZ_CRM_MODE must be embedded, and MIDAZ_AUTH_ADDRESS, the client
+pairs and MIDAZ_CRM_BASE_URL are refused (each client's credential comes from the
+Tenant Manager). Single-tenant: the auth group
 (MIDAZ_AUTH_ADDRESS and the ledger client pair) is optional and all-or-nothing.
 With auth on, MIDAZ_CRM_MODE=legacy also needs the CRM pair; in either mode the
 CRM pair needs MIDAZ_CRM_BASE_URL, and with auth on that URL needs the pair (a
@@ -379,25 +396,41 @@ trusted.
 {{- $crmBase := include $val (dict "cm" $cm "k" "MIDAZ_CRM_BASE_URL" "p" $midaz "f" "crmBaseUrl" "d" "") | trim -}}
 {{- $urlField := dict "MIDAZ_BASE_URL" "baseUrl" "MIDAZ_AUTH_ADDRESS" "authAddress" "MIDAZ_CRM_BASE_URL" "crmBaseUrl" -}}
 {{- $pairs := list (list "MIDAZ_LEDGER_CLIENT_ID" "MIDAZ_LEDGER_CLIENT_SECRET") (list "MIDAZ_CRM_CLIENT_ID" "MIDAZ_CRM_CLIENT_SECRET") -}}
-{{- if eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
+{{- $insecureOK := eq (include "plugin-br-sisbajud.nonProduction" .) "true" -}}
 {{- $sec := $s.secrets | default dict -}}
 {{- $extra := $s.extraEnvVars | default dict -}}
-{{- range $k, $v := dict "MIDAZ_BASE_URL" $base "MIDAZ_AUTH_ADDRESS" $authAddr "MIDAZ_CRM_BASE_URL" $crmBase -}}
-{{- if $v -}}
-{{- include $f (dict "msg" (printf "%s is single-tenant only: with multi-tenant on, each institution keeps its own Midaz connection." $k) "set" (printf "remove sisbajud.midaz.%s" (index $urlField $k))) -}}
+{{- $mtOn := eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
+{{- /* The render already refuses a process that is not the executor, so the
+   base URL is required whenever it gets here. */ -}}
+{{- if not $base -}}
+{{- include $f (dict "msg" "MIDAZ_BASE_URL is required: the executor takes the Midaz connection from the environment." "set" "sisbajud.midaz.baseUrl=https://<host>") -}}
 {{- end -}}
+{{- if $mtOn -}}
+{{- /* Images before 2.0.0-beta.27 refuse MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true. */ -}}
+{{- $mtTag := $.Values.sisbajud.image.tag | default $.Chart.AppVersion | toString -}}
+{{- $mtMin := "2.0.0-beta.27" -}}
+{{- if not (regexMatch "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\\.(0|[1-9][0-9]*))?$" $mtTag) -}}
+{{- include $f (dict "msg" (printf "image tag %q is not in the canonical form vX.Y.Z[-(alpha|beta|rc).N], so the chart cannot verify it is >= %s (older images refuse MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true)." $mtTag $mtMin) "set" (printf "a canonical sisbajud.image.tag >= %s" $mtMin)) -}}
+{{- else if semverCompare (printf "<%s" $mtMin) (trimPrefix "v" $mtTag) -}}
+{{- include $f (dict "msg" (printf "image tag %q refuses MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true, and multi-tenant requires it." $mtTag) "set" (printf "sisbajud.image.tag >= %s" $mtMin)) -}}
+{{- end -}}
+{{- $tm := "must not be set in multi-tenant: each client's Midaz credential comes from the Tenant Manager." -}}
+{{- if $authAddr -}}
+{{- include $f (dict "msg" (printf "MIDAZ_AUTH_ADDRESS %s" $tm) "set" "remove sisbajud.midaz.authAddress") -}}
 {{- end -}}
 {{- range $pair := $pairs -}}
 {{- range $k := $pair -}}
 {{- if or (hasKey $extra $k) (ne (toString (index $sec $k | default "")) "") -}}
-{{- include $f (dict "msg" (printf "%s is single-tenant only: with multi-tenant on, each institution keeps its own Midaz credentials." $k) "set" (printf "remove sisbajud.secrets.%s" $k)) -}}
+{{- include $f (dict "msg" (printf "%s %s" $k $tm) "set" (printf "remove sisbajud.secrets.%s" $k)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- else -}}
-{{- $insecureOK := eq (include "plugin-br-sisbajud.nonProduction" .) "true" -}}
-{{- if not $base -}}
-{{- include $f (dict "msg" "MIDAZ_BASE_URL is required in single-tenant (v1.3.0): the Midaz connection comes from the environment." "set" "sisbajud.midaz.baseUrl=https://<host>") -}}
+{{- if $crmBase -}}
+{{- include $f (dict "msg" "MIDAZ_CRM_BASE_URL must not be set in multi-tenant: the CRM must be embedded in the ledger (MIDAZ_CRM_MODE=embedded)." "set" "remove sisbajud.midaz.crmBaseUrl") -}}
+{{- end -}}
+{{- if ne (include $val (dict "cm" $cm "k" "MIDAZ_CRM_MODE" "p" $midaz "f" "crmMode" "d" "embedded") | trim) "embedded" -}}
+{{- include $f (dict "msg" "MIDAZ_CRM_MODE must be embedded in multi-tenant: a standalone CRM has no Tenant Manager credential." "set" "sisbajud.midaz.crmMode=embedded") -}}
+{{- end -}}
 {{- end -}}
 {{- range $k, $v := dict "MIDAZ_BASE_URL" $base "MIDAZ_AUTH_ADDRESS" $authAddr "MIDAZ_CRM_BASE_URL" $crmBase -}}
 {{- $loopback := regexMatch "^(?i)http://(localhost|127\\.[0-9.]+|\\[::1\\])(:[0-9]+)?(/.*)?$" $v -}}
@@ -405,12 +438,11 @@ trusted.
 {{- include $f (dict "msg" (printf "%s must be an absolute https URL with a host (http only to a loopback host, or outside production)." $k) "set" (printf "sisbajud.midaz.%s" (index $urlField $k))) -}}
 {{- end -}}
 {{- end -}}
+{{- if not $mtOn -}}
 {{- /* The auth group (MIDAZ_AUTH_ADDRESS + the ledger client pair) is optional and
    all-or-nothing: Midaz without auth needs none of it. A key counts as set when
    it is inline (secrets or extraEnvVars); an existing Secret is opaque, so there
    the group is decided by MIDAZ_AUTH_ADDRESS and the Secret is trusted. */ -}}
-{{- $sec := $s.secrets | default dict -}}
-{{- $extra := $s.extraEnvVars | default dict -}}
 {{- $inline := dict -}}
 {{- range $pair := $pairs -}}
 {{- range $k := $pair -}}

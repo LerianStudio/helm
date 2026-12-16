@@ -46,7 +46,10 @@ global:
   #    PLUGIN_AUTH_HOST is also where the executor mints its Mensageria token.
   auth: {}
   # -- Multi-tenant (tenant-manager): enabled | url | redisHost | redisPort | redisTls.
-  #    The executor serves ONE tenant (the notice transport is single-tenant).
+  #    One release serves every active tenant; the Hub webhook route is per tenant
+  #    (/v1/webhooks/hub/<tenantId>) and each tenant's webhook secrets and
+  #    Mensageria pair come from its Tenant Manager bundle, not from env. Needs
+  #    EXECUTOR_TRANSPORT=webhook, KMS vault or aws managed.
   multiTenant: {}
   # -- KMS: vendor (hashicorp-vault | aws) | vaultAddr | vaultAuthMethod |
   #    vaultRoleId | vaultMount | awsRegion.
@@ -275,8 +278,9 @@ sisbajud:
     # -- EXECUTOR_M2M_SUBJECT: `sub` of the executor's M2M token (required).
     #    MENSAGERIA_CLIENT_ID / MENSAGERIA_CLIENT_SECRET go in secrets.
     m2mSubject: ""
-    # -- STREAMING_HUB_TENANT_ID: Streaming Hub tenant (required in executor mode;
-    #    the same value as the Streaming Hub deployment's STREAMING_HUB_TENANT_ID).
+    # -- STREAMING_HUB_TENANT_ID: Streaming Hub tenant (required in single-tenant
+    #    Mensageria mode, the same value as the Streaming Hub deployment's
+    #    STREAMING_HUB_TENANT_ID; multi-tenant does not set it).
     streamingHubTenantId: ""
     # -- EXECUTOR_HEARTBEAT_EVERY (Go duration, required, e.g. "1m").
     heartbeatEvery: ""
@@ -383,8 +387,10 @@ sisbajud:
   #    optional and all-or-nothing: authAddress here plus
   #    MIDAZ_LEDGER_CLIENT_ID / MIDAZ_LEDGER_CLIENT_SECRET in `secrets` or the
   #    existing Secret (and MIDAZ_CRM_CLIENT_ID / MIDAZ_CRM_CLIENT_SECRET with
-  #    crmMode "legacy"). Multi-tenant: each institution keeps its own
-  #    connection (sealed in the database) and these are refused.
+  #    crmMode "legacy"). Multi-tenant: baseUrl is required (one Midaz address per
+  #    installation) and crmMode must be "embedded"; each client's credential
+  #    comes from the Tenant Manager, so authAddress, crmBaseUrl and the client
+  #    pairs are refused.
   midaz:
     # -- MIDAZ_BASE_URL: the Midaz ledger root (https; http only to a loopback
     #    host, or outside production).
@@ -457,8 +463,10 @@ sisbajud:
   # -- Dedicated KMS mask (override global.kms). Extras with vendor=aws:
   #    awsKeyMode (managed | provided; required with aws), awsKeyArn and
   #    awsCredentialsKeyArn (both required and distinct with provided; both must be
-  #    empty with managed, where the app creates and owns the keys). aws is refused
-  #    with multi-tenant (single-tenant/BYOC only). The KMS_AWS_* keys can NOT be set
+  #    empty with managed, where the app creates and owns the keys), awsKeyNamespace
+  #    and awsKeyRoleArn (KMS_AWS_KEY_NAMESPACE / KMS_AWS_KEY_ROLE_ARN; optional
+  #    single-tenant, both required with multi-tenant, which takes managed only;
+  #    formats are checked by the app). The KMS_AWS_* keys can NOT be set
   #    through sisbajud.configmap (its schema key enum rejects them); use this block.
   #    With vendor=aws the image must be >= plugin-br-sisbajud-v1.1.0-beta.1
   #    (sisbajud.image.tag >= 1.1.0-beta.1): older images ignore the key mode and
@@ -484,7 +492,7 @@ sisbajud:
   #    VAULT_APPROLE_SECRET_ID, MULTI_TENANT_SERVICE_API_KEY,
   #    MULTI_TENANT_REDIS_PASSWORD, IDP_M2M_CLIENT_ID, IDP_M2M_CLIENT_SECRET,
   #    MIDAZ_LEDGER_CLIENT_ID, MIDAZ_LEDGER_CLIENT_SECRET, MIDAZ_CRM_CLIENT_ID,
-  #    MIDAZ_CRM_CLIENT_SECRET (single tenant only).
+  #    MIDAZ_CRM_CLIENT_SECRET (single tenant only; multi-tenant refuses them).
   secrets: {}
   # -- Use an existing Secret (ESO / Vault) instead of the chart Secret. It
   #    REPLACES the chart Secret (not merged) and must carry the keys above.

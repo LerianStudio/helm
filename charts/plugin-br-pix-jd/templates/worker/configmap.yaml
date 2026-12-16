@@ -21,7 +21,13 @@
 {{- /* NO rate-limit, CORS, Swagger or SERVER_ADDRESS block here: cmd/worker has no HTTP
    listener at all, so those keys would be inert noise the operator has to reason about.
    The worker's own surface is the cron cadence. */ -}}
-{{- $data := mergeOverwrite $platform $domain $qrcode $cron $signing $mt $streaming $courierClaims (.Values.worker.extraConfigmap | default dict) -}}
+{{- /* The worker signs with the api's key, so with the api's algorithm: in single-tenant a
+   worker.extraConfigmap copy (the old workaround) never overrides it, even when stale. */ -}}
+{{- $extraCfg := .Values.worker.extraConfigmap | default dict -}}
+{{- if include "plugin-br-pix-jd.paymentSigningApplies" $ -}}
+{{- $extraCfg = omit $extraCfg "JD_PAYMENT_SIGNING_ALGORITHM" -}}
+{{- end -}}
+{{- $data := mergeOverwrite $platform $domain $qrcode $cron $signing $mt $streaming $courierClaims $extraCfg -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:

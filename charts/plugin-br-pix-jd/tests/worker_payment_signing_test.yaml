@@ -33,6 +33,24 @@ tests:
           path: data.JD_PAYMENT_SIGNING_ALGORITHM
           value: ECDSA_P384_SHA384
 
+  - it: the api signing algorithm wins over a stale worker.extraConfigmap copy
+    template: templates/worker/configmap.yaml
+    set:
+      api.configmap.JD_PAYMENT_SIGNING_ALGORITHM: RSA_PKCS1_SHA256
+      worker.extraConfigmap.JD_PAYMENT_SIGNING_ALGORITHM: ECDSA_P384_SHA384
+    asserts:
+      - equal:
+          path: data.JD_PAYMENT_SIGNING_ALGORITHM
+          value: RSA_PKCS1_SHA256
+
+  - it: a stale worker.extraConfigmap algorithm is dropped when the api uses the default
+    template: templates/worker/configmap.yaml
+    set:
+      worker.extraConfigmap.JD_PAYMENT_SIGNING_ALGORITHM: ECDSA_P384_SHA384
+    asserts:
+      - notExists:
+          path: data.JD_PAYMENT_SIGNING_ALGORITHM
+
   - it: multi-tenant worker Secret and ConfigMap carry no signing value
     set:
       api.configmap.MULTI_TENANT_ENABLED: "true"

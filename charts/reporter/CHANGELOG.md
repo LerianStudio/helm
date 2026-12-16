@@ -1,5 +1,14 @@
 # Reporter Changelog
 
+## [5.4.9](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.9)
+
+🧰 Maintenance:
+- Updated the Helm chart to deploy `reporter-manager` at `4.15.0` and `reporter-worker` at `4.15.0`. (#3576, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.8...reporter-v5.4.9)
+
+---
+
 ## [5.4.8](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.8)
 
 🧰 Maintenance:

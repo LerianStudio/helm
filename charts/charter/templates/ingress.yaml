@@ -1,0 +1,12 @@
+{{- if and .Values.charter.enabled .Values.charter.ingress.enabled }}
+{{- include "lerian-common.ingress" (dict
+      "context" .
+      "ingress" .Values.charter.ingress
+      "global" (.Values.global).ingress
+      "subdomain" "charter"
+      "name" (include "charter.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "charter.labels" (dict "context" . "component" .Values.charter.name "name" .Values.charter.name))
+      "svcPort" .Values.charter.service.port
+    ) }}
+{{- end }}

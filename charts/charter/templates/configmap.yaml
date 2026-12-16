@@ -1,0 +1,57 @@
+{{- if .Values.charter.enabled }}
+{{- $cm := .Values.charter.configmap | default dict }}
+{{- $d := include "charter.datastoreDefaults" . | fromYaml }}
+{{- /* Keys emitted below through a helper; the passthrough range skips them so none renders twice. */ -}}
+{{- $managed := list "POSTGRES_HOST" "POSTGRES_PORT" "POSTGRES_USER" "POSTGRES_SSLMODE" "REDIS_HOST" "REDIS_TLS" "PLUGIN_AUTH_ENABLED" "PLUGIN_AUTH_HOST" "ENABLE_TELEMETRY" "OTEL_EXPORTER_OTLP_ENDPOINT" "OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT" "TRUSTED_PROXIES" "STREAMING_ENABLED" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "charter.fullname" . }}
+  namespace: {{ include "global.namespace" . }}
+  labels:
+    {{- include "charter.labels" (dict "context" . "component" .Values.charter.name "name" .Values.charter.name) | nindent 4 }}
+data:
+  POSTGRES_HOST: {{ include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" (default "localhost" $d.pgHost)) | quote }}
+  POSTGRES_PORT: {{ include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "port" "nativeKey" "POSTGRES_PORT" "default" "5432") | quote }}
+  POSTGRES_USER: {{ include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "user" "nativeKey" "POSTGRES_USER" "default" "charter") | quote }}
+  POSTGRES_SSLMODE: {{ include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "ssl" "nativeKey" "POSTGRES_SSLMODE" "default" $d.pgSsl) | quote }}
+  REDIS_HOST: {{ include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "redis" "field" "host" "nativeKey" "REDIS_HOST" "default" $d.redisHost) | quote }}
+  {{- with (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "redis" "field" "tls" "nativeKey" "REDIS_TLS" "default" "")) }}
+  REDIS_TLS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.charter.trustedProxies }}
+  TRUSTED_PROXIES: {{ . | quote }}
+  {{- end }}
+  {{- include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_HOST" "hostDefault" "http://plugin-access-manager-auth:4000") | nindent 2 }}
+  {{- include "lerian-common.otel.env" (dict "context" $ "configmap" $cm "endpointDefault" "localhost:4317" "deploymentEnvironmentDefault" "production") | nindent 2 }}
+
+  {{- $mtEnabled := eq (toString .Values.charter.multiTenant.enabled) "true" }}
+  MULTI_TENANT_ENABLED: {{ $mtEnabled | quote }}
+  {{- with (include "lerian-common.multiTenant.env" (dict
+        "context" $
+        "configmap" $cm
+        "enabled" $mtEnabled
+        "requiredUrl" true "requiredRedisHost" true
+        "emitRedis" true "emitPool" true "emitCache" true
+      )) }}{{ . | nindent 2 }}{{- end }}
+
+  {{- $streamEnabled := eq (toString .Values.charter.streaming.enabled) "true" }}
+  STREAMING_ENABLED: {{ $streamEnabled | quote }}
+  {{- with (include "lerian-common.streaming.env" (dict
+        "context" $
+        "configmap" $cm
+        "enabled" $streamEnabled
+        "clientId" .Values.charter.streaming.clientId
+        "cloudeventsSource" .Values.charter.streaming.cloudeventsSource
+      )) }}{{ . | nindent 2 }}{{- end }}
+
+  # Every other variable the service reads: charter.configmap, empty values skipped.
+  {{- range $key, $value := $cm }}
+  {{- if and (not (has $key $managed)) (not (hasPrefix "MULTI_TENANT_" $key)) (or (not (hasPrefix "STREAMING_" $key)) (eq $key "STREAMING_HEALTH_CHECK_TIMEOUT")) (ne (toString $value) "") (ne (toString $value) "<nil>") }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+  {{- end }}
+  {{- range .Values.charter.extraEnvVars }}
+  {{ .name }}: {{ .value | toString | quote }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,11 @@
+{{- if .Values.charter.enabled }}
+{{- $h := include "charter.api.health" . | fromYaml }}
+{{- if $h.autoscaling }}
+{{- include "lerian-common.hpa" (dict
+      "autoscaling" $h.autoscaling
+      "name" (include "charter.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "charter.labels" (dict "context" . "component" .Values.charter.name "name" .Values.charter.name))
+    ) }}
+{{- end }}
+{{- end }}

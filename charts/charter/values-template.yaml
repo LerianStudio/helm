@@ -1,0 +1,69 @@
+# Template values for the Charter deployment
+# Copy this file and customize for your environment
+
+namespaceOverride: "charter"
+
+global:
+  # Managed-cloud topology preset: aws | gcp | azure. It sets the PostgreSQL SSL
+  # mode; with "" the ssl value under datastores.postgres applies.
+  cloud: ""
+  # Env-wide shared datastore endpoints (only postgres/redis are used here).
+  # The service connects to PostgreSQL and Redis over TLS only; plaintext needs
+  # charter.configmap.ALLOW_INSECURE_TLS "true" (and a non-production environment).
+  datastores:
+    postgres:
+      ssl: "require"
+      host: "my-rds.example.com"
+      user: "charter"
+    redis:
+      tls: true
+      host: "my-elasticache.example.com:6379"
+  # Env-wide telemetry (enabled/endpoint/deployment-env).
+  observability: {}
+  #   enabled: true
+  #   otlpEndpoint: "otel-collector:4317"
+  # Env-wide Access Manager auth. Required in production.
+  auth:
+    enabled: true
+    host: "http://plugin-access-manager-auth:4000"
+  # Env-wide multi-tenant infra (only used when charter.multiTenant.enabled=true).
+  # The Tenant Manager URL must be https.
+  multiTenant: {}
+  #   url: "https://tenant-manager.example.com"
+  #   redisHost: "my-elasticache.example.com"
+  # Env-wide streaming backend (only used when charter.streaming.enabled=true).
+  streaming: {}
+  #   brokers: "redpanda:9092"
+  externalPostgresDefinitions:
+    enabled: false
+    connection:
+      host: ""
+      port: "5432"
+    postgresAdminLogin:
+      useExistingSecret:
+        name: ""
+      username: ""
+      password: ""
+    charterCredentials:
+      useExistingSecret:
+        name: ""
+      password: ""
+
+charter:
+  # Production refuses to boot without a trusted-proxy CIDR (nothing broader than /8).
+  trustedProxies: "10.0.0.0/8"
+  multiTenant:
+    enabled: false
+  configmap:
+    ENVIRONMENT_NAME: "production"
+  # Fill from your secret store; never commit real values.
+  secrets:
+    POSTGRES_PASSWORD: ""
+    REDIS_PASSWORD: ""
+    MULTI_TENANT_SERVICE_API_KEY: ""
+    MULTI_TENANT_REDIS_PASSWORD: ""
+  useExistingSecret: false
+  existingSecretName: ""
+
+migrations:
+  enabled: true

@@ -1,0 +1,290 @@
+# Default values for the Charter chart.
+nameOverride: "charter"
+fullnameOverride: ""
+namespaceOverride: "charter"
+# -- Extra labels added to the metadata of every resource this chart renders
+# (including pod templates). Never added to selectors.
+commonLabels: {}
+global:
+  # -- Managed-cloud topology preset: aws | gcp | azure (unset = bundled in-cluster infra).
+  cloud: ""
+  # -- Env-wide shared datastore masks; a native charter.configmap.<KEY> overrides them.
+  # Fields: postgres.{host,port,user,ssl}, redis.{host,tls}.
+  datastores: {}
+  # -- Env-wide telemetry (lerian-common.otel.env): enabled, otlpEndpoint, deploymentEnvironment, allowInsecureOtel.
+  observability: {}
+  # -- Env-wide Access Manager auth (lerian-common.auth.env): enabled, host.
+  auth: {}
+  # -- Env-wide multi-tenant infra (lerian-common.multiTenant.env), used when charter.multiTenant.enabled=true.
+  # Fields: url (https only), redisHost, redisPort, redisTls.
+  multiTenant: {}
+  # -- Env-wide streaming backend (lerian-common.streaming.env), used when charter.streaming.enabled=true.
+  streaming: {}
+  # -- Bootstrap job for an external PostgreSQL: creates the charter role and database.
+  externalPostgresDefinitions:
+    enabled: false
+    connection:
+      host: ""
+      port: "5432"
+    postgresAdminLogin:
+      useExistingSecret:
+        # -- Name of an existing secret holding DB_USER_ADMIN and DB_ADMIN_PASSWORD
+        name: ""
+      username: "postgres"
+      # -- No default: this Job only runs against an EXTERNAL database.
+      password: ""
+    charterCredentials:
+      useExistingSecret:
+        # -- Name of an existing secret holding DB_PASSWORD_CHARTER
+        name: ""
+      # -- Password of the charter role. Must match charter.secrets.POSTGRES_PASSWORD.
+      password: ""
+charter:
+  # -- Service name
+  name: charter
+  # -- Service description
+  description: "Charter, the service of the Lerian accounting module"
+  # -- Enable or disable the service
+  enabled: true
+  # -- Replicas (ignored while autoscaling is enabled; the preset floors the HPA at 2)
+  replicaCount: 2
+  # -- Health preset (lerian-common.health): probes, HEALTH_PORT 8099, drain, grace, rollout and PDB policy.
+  health:
+    stack: go
+  revisionHistoryLimit: 10
+  image:
+    repository: ghcr.io/lerianstudio/charter
+    pullPolicy: IfNotPresent
+    # -- Defaults to appVersion when empty; the chart refuses tags below 1.0.0-beta.1
+    tag: "1.0.0-beta.1"
+  # -- Pull secrets for a private registry (the image is public: leave empty)
+  imagePullSecrets: []
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext:
+    runAsGroup: 65532
+    runAsUser: 65532
+    runAsNonRoot: true
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+  pdb:
+    enabled: true
+    annotations: {}
+  service:
+    type: ClusterIP
+    # -- HTTP API port. The internal `health` port 8099 is added by the health preset; never route an Ingress to it.
+    port: 8080
+    annotations: {}
+  ingress:
+    enabled: false
+    className: "nginx"
+    annotations: {}
+    hosts:
+      - host: "charter.example.com"
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: 80
+  nodeSelector: {}
+  tolerations: {}
+  affinity: {}
+  # -- TRUSTED_PROXIES: CIDRs of the proxies in front of the service (nothing broader than /8).
+  # The service refuses to boot in production without it (see README).
+  trustedProxies: ""
+  multiTenant:
+    # -- MULTI_TENANT_ENABLED. Needs global.multiTenant.url (https), redisHost and secrets.MULTI_TENANT_SERVICE_API_KEY.
+    enabled: false
+  streaming:
+    # -- STREAMING_ENABLED (needs OUTBOX_ENABLED=true and global.streaming.brokers)
+    enabled: false
+    clientId: charter
+    cloudeventsSource: charter
+  otel:
+    # -- Ship to the node-local collector at $(HOST_IP):4317 (ALLOW_INSECURE_OTEL carries the plaintext reason)
+    enabled: false
+  # lib-auth tuning, rendered only when set (AUTH_REQUIRED, AUTH_JWT_ISSUER, AUTH_JWT_VERIFY_CERT,
+  # AUTH_JWT_VERIFY_CERT_PATH, AUTH_CACHE_TTL, AUTH_TIMEOUT, AUTH_RETRY_MAX, AUTH_BREAKER_ENABLED,
+  # AUTH_M2M_INVERSION_ENABLED, AUTH_M2M_PRODUCT_FORWARD_ENABLED, AUTH_PRINCIPAL_REQUIRED_WHEN_DISABLED).
+  # Set them as charter.configmap.AUTH_*; they reach the pod through the passthrough.
+  # -- Non-secret environment, one key per variable the service reads. Empty values are not rendered.
+  # Connection endpoints (POSTGRES_HOST/PORT/USER/SSLMODE, REDIS_HOST/TLS) resolve from global.datastores
+  # unless set here. A key set here wins over every chart default.
+  # @default -- templates/configmap.yaml
+  configmap:
+    ENVIRONMENT_NAME: "production"
+    LOG_LEVEL: "info"
+    SERVER_ADDRESS: ":8080"
+    HTTP_BODY_LIMIT_BYTES: "104857600"
+    REQUEST_TIMEOUT_SEC: "30"
+    CORS_ALLOWED_ORIGINS: "http://localhost:3000"
+    CORS_ALLOWED_METHODS: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+    CORS_ALLOWED_HEADERS: "Origin,Content-Type,Accept,Authorization,X-Request-ID"
+    CORS_EXPOSE_HEADERS: ""
+    CORS_ALLOW_CREDENTIALS: "false"
+    SERVER_TLS_CERT_FILE: ""
+    SERVER_TLS_KEY_FILE: ""
+    TLS_TERMINATED_UPSTREAM: "false"
+    DEPLOYMENT_MODE: ""
+    ALLOW_INSECURE_TLS: ""
+    INFRA_CONNECT_TIMEOUT_SEC: "30"
+    SYSTEMPLANE_ENABLED: "false"
+    SWAGGER_ENABLED: "false"
+    DB_METRICS_INTERVAL_SEC: "15"
+    IDEMPOTENCY_RETRY_WINDOW_SEC: "300"
+    MAX_PAGINATION_LIMIT: "100"
+    MAX_PAGINATION_MONTH_DATE_RANGE: "3"
+    # --- PostgreSQL (host/port/user/sslmode come from global.datastores.postgres)
+    POSTGRES_NAME: "charter"
+    POSTGRES_MAX_OPEN_CONNS: "25"
+    POSTGRES_MAX_IDLE_CONNS: "5"
+    POSTGRES_CONN_MAX_LIFETIME_MINS: "30"
+    POSTGRES_CONN_MAX_IDLE_TIME_MINS: "5"
+    POSTGRES_CONNECT_TIMEOUT_SEC: "10"
+    POSTGRES_REPLICA_HOST: ""
+    POSTGRES_REPLICA_PORT: ""
+    POSTGRES_REPLICA_USER: ""
+    POSTGRES_REPLICA_NAME: ""
+    POSTGRES_REPLICA_SSLMODE: ""
+    # --- Redis (host/tls come from global.datastores.redis)
+    REDIS_MASTER_NAME: ""
+    REDIS_DB: "0"
+    REDIS_PROTOCOL: "3"
+    REDIS_CA_CERT: ""
+    REDIS_POOL_SIZE: "10"
+    REDIS_MIN_IDLE_CONNS: "2"
+    REDIS_READ_TIMEOUT: "3"
+    REDIS_WRITE_TIMEOUT: "3"
+    REDIS_DIAL_TIMEOUT: "5"
+    REDIS_POOL_TIMEOUT: "2"
+    REDIS_MAX_RETRIES: "3"
+    REDIS_MIN_RETRY_BACKOFF: "8"
+    REDIS_MAX_RETRY_BACKOFF: "1"
+    # --- Telemetry (enable/endpoint/environment come from global.observability)
+    OTEL_RESOURCE_SERVICE_NAME: "charter"
+    OTEL_LIBRARY_NAME: "github.com/LerianStudio/charter"
+    OTEL_TRUST_INBOUND_TRACE_CONTEXT: "false"
+    # --- Rate limiting
+    RATE_LIMIT_ENABLED: "true"
+    RATE_LIMIT_MAX: "500"
+    RATE_LIMIT_WINDOW_SEC: "60"
+    AGGRESSIVE_RATE_LIMIT_MAX: "100"
+    AGGRESSIVE_RATE_LIMIT_WINDOW_SEC: "60"
+    # --- Circuit breaker and outbox
+    CIRCUIT_BREAKER_ENABLED: "false"
+    OUTBOX_ENABLED: "false"
+    OUTBOX_TABLE_NAME: "outbox_events"
+    OUTBOX_DISPATCH_INTERVAL_SEC: "2"
+    OUTBOX_BATCH_SIZE: "50"
+    OUTBOX_PUBLISH_MAX_ATTEMPTS: "3"
+    OUTBOX_PUBLISH_BACKOFF_MS: "200"
+    OUTBOX_RETRY_WINDOW_SEC: "300"
+    OUTBOX_MAX_DISPATCH_ATTEMPTS: "10"
+    OUTBOX_PROCESSING_TIMEOUT_SEC: "600"
+    OUTBOX_MAX_FAILED_PER_BATCH: "25"
+    OUTBOX_INCLUDE_TENANT_METRICS: "false"
+    OUTBOX_PRIORITY_EVENT_TYPES: ""
+    OUTBOX_ALLOW_EMPTY_TENANT: "true"
+    STREAMING_HEALTH_CHECK_TIMEOUT: "2s"
+  # -- Secrets. Empty values are not rendered.
+  # @default -- templates/secrets.yaml
+  secrets:
+    # -- PostgreSQL password. Production refuses to boot without it.
+    POSTGRES_PASSWORD: ""
+    # -- Replica password, when POSTGRES_REPLICA_HOST is set
+    POSTGRES_REPLICA_PASSWORD: ""
+    # -- Redis password (empty if auth disabled)
+    REDIS_PASSWORD: ""
+    # -- Tenant Manager service API key (required when charter.multiTenant.enabled=true)
+    MULTI_TENANT_SERVICE_API_KEY: ""
+    # -- Tenant events Redis password (empty if auth disabled)
+    MULTI_TENANT_REDIS_PASSWORD: ""
+  # -- Existing secret name; the chart then renders no Secret of its own
+  useExistingSecret: false
+  existingSecretName: ""
+  # -- Extra environment variables (name/value), for non-secret variables the chart does not model
+  extraEnvVars: []
+  serviceAccount:
+    create: true
+    annotations: {}
+    # @default -- `charter.fullname`
+    name: ""
+# -- Postgres schema migrations, applied by a hook Job before the service runs. Installation schema in
+# single- and multi-tenant mode: the service opens the installation database in both.
+migrations:
+  # -- Render the migrations Job
+  enabled: true
+  image:
+    # -- Runner image. Never the service image: it has no `migrate` binary. The Job refuses an empty value.
+    repository: ghcr.io/lerianstudio/charter-migrations
+    # -- Defaults to appVersion when empty; the Charter release writes it to .migrations.image.tag
+    tag: "1.0.0-beta.1"
+    pullPolicy: IfNotPresent
+  imagePullSecrets: []
+  # -- Extra annotations merged onto the Job (the ArgoCD and helm hook annotations are always emitted)
+  annotations: {}
+  waitImage: busybox:1.37
+  # -- Override the connection. Empty values resolve from the same datastores mask the workload uses.
+  postgres:
+    host: ""
+    port: ""
+    user: ""
+    database: ""
+    sslMode: ""
+    passwordSecret:
+      name: ""
+      key: POSTGRES_PASSWORD
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+# Only declared so values.schema.json has a property for the dependency key Helm coalesces into .Values.
+lerian-common-helm: {}
+# Bundled datastores, DISABLED by default: Postgres and Valkey are external unless enabled. When enabled the
+# hosts default to the subchart Services and the passwords are read from the subchart's own Secret.
+postgresql:
+  enabled: false
+  external: true
+  global:
+    security:
+      allowInsecureImages: true
+  image:
+    repository: bitnamisecure/postgresql
+    tag: ""
+    digest: "sha256:db2312d9b243afa8c3b3f5496e478d17d0dff9791d06f3b93b9567abd86ae92f"
+  auth:
+    username: "charter"
+    database: "charter"
+    # Empty: the subchart generates a random password in its own Secret.
+    password: ""
+valkey:
+  enabled: false
+  external: true
+  global:
+    security:
+      allowInsecureImages: true
+  image:
+    repository: bitnamisecure/valkey
+    tag: ""
+    digest: "sha256:5d43ca8bb57aa263ef78d1684dbf1e4b4f63844727eafdd5ea2b0e102a25b141"
+  auth:
+    enabled: true

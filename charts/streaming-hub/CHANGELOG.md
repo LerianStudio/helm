@@ -1,5 +1,14 @@
 # Streaming-hub Changelog
 
+## [2.3.0](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.0)
+
+✨ Features:
+- The streaming-hub configmap now accepts GCP federation keys. (#3573, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.2.15...streaming-hub-v2.3.0)
+
+---
+
 ## [2.2.15](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.2.15)
 
 🧰 Maintenance:

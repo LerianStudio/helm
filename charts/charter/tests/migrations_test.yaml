@@ -1,0 +1,74 @@
+suite: charter migrations Job
+templates:
+  - templates/migrations-job.yaml
+release:
+  name: charter
+  namespace: charter
+set:
+  global.datastores.postgres.host: pg.example
+tests:
+  - it: renders by default, as the installation database is opened in both modes
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/charter-migrations:1.0.0-beta.1
+
+  - it: renders nothing when disabled
+    set:
+      migrations.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is an ArgoCD Sync hook and a helm post hook
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: Sync
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+
+  - it: refuses an empty runner image repository
+    set:
+      migrations.image.repository: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs migrations.image.repository"
+
+  - it: refuses to render without a Postgres host
+    set:
+      global.datastores.postgres.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "need a Postgres host"
+
+  - it: reads the password from the workload Secret when Postgres is external
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: charter
+                key: POSTGRES_PASSWORD
+
+  - it: reads the password from the bundled subchart Secret when Postgres is bundled
+    set:
+      postgresql.enabled: true
+      postgresql.external: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: charter-postgresql
+                key: password

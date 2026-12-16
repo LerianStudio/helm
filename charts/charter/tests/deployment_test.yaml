@@ -1,0 +1,103 @@
+suite: charter deployment
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: charter
+  namespace: charter
+set:
+  global.datastores.postgres.host: pg.example
+  global.datastores.redis.host: redis.example
+tests:
+  - it: runs non-root with a read-only root filesystem and no capabilities
+    template: templates/deployment.yaml
+    set:
+      charter.image.tag: 9.9.9
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/charter:9.9.9
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            runAsGroup: 65532
+            runAsUser: 65532
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+
+  - it: probes the named health port, never the API port
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value: {path: /readyz, port: health}
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value: {path: /health, port: health}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: HEALTH_PORT, value: "8099"}
+
+  - it: defaults to the production posture and never emits the deprecated ENV_NAME
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.ENVIRONMENT_NAME
+          value: production
+      - notExists:
+          path: data.ENV_NAME
+
+  - it: leaves TRUSTED_PROXIES unset until the operator sets it
+    template: templates/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.TRUSTED_PROXIES
+
+  - it: renders TRUSTED_PROXIES from charter.trustedProxies
+    template: templates/configmap.yaml
+    set:
+      charter.trustedProxies: 10.0.0.0/8
+    asserts:
+      - equal:
+          path: data.TRUSTED_PROXIES
+          value: 10.0.0.0/8
+
+  - it: does not emit the variables production refuses
+    template: templates/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.ALLOW_CORS_WILDCARD
+      - notExists:
+          path: data.ALLOW_RATELIMIT_FAIL_OPEN
+
+  - it: exposes a ClusterIP service with the http and health ports
+    template: templates/service.yaml
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0].port
+          value: 8080
+
+  - it: reads credentials from an existing secret when asked
+    template: templates/deployment.yaml
+    set:
+      charter.useExistingSecret: true
+      charter.existingSecretName: my-secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content: {secretRef: {name: my-secret}}
+
+  - it: refuses useExistingSecret without a secret name
+    template: templates/deployment.yaml
+    set:
+      charter.useExistingSecret: true
+    asserts:
+      - failedTemplate:
+          errorPattern: existingSecretName is required

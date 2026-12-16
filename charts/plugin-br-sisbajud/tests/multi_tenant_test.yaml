@@ -32,6 +32,8 @@ set:
       responseDeadlineMargin: 2h
     direct:
       permanentBlockEnabled: false
+    midaz:
+      baseUrl: https://midaz.example.invalid
     secrets:
       LICENSE_KEY: REPLACE_WITH_YOUR_LICENSE_KEY
       MULTI_TENANT_SERVICE_API_KEY: render-fixture-only
@@ -55,6 +57,14 @@ tests:
   - equal:
       path: data.KMS_PROVIDER
       value: aws
+  - equal:
+      path: data.MIDAZ_BASE_URL
+      value: https://midaz.example.invalid
+  - equal:
+      path: data.MIDAZ_CRM_MODE
+      value: embedded
+  - notExists:
+      path: data.MIDAZ_AUTH_ADDRESS
   - equal:
       path: data.KMS_AWS_KEY_MODE
       value: managed
@@ -152,3 +162,104 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: EXECUTOR_HUB_WEBHOOK_SECRET is required with EXECUTOR_TRANSPORT=webhook
+- it: refuses multi-tenant without the Midaz base URL
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      midaz:
+        baseUrl: ''
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_BASE_URL is required: the executor takes the Midaz connection from the environment\.'
+- it: refuses a non-https Midaz base URL in production
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      app:
+        environmentName: production
+      midaz:
+        baseUrl: http://midaz.example.invalid
+  asserts:
+  - failedTemplate:
+      errorPattern: MIDAZ_BASE_URL must be an absolute https URL
+- it: refuses MIDAZ_AUTH_ADDRESS
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      midaz:
+        authAddress: https://am.example.invalid
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_AUTH_ADDRESS must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
+- it: refuses MIDAZ_LEDGER_CLIENT_ID
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      secrets:
+        MIDAZ_LEDGER_CLIENT_ID: render-fixture-only
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_LEDGER_CLIENT_ID must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
+- it: refuses MIDAZ_LEDGER_CLIENT_SECRET
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      secrets:
+        MIDAZ_LEDGER_CLIENT_SECRET: render-fixture-only
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_LEDGER_CLIENT_SECRET must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
+- it: refuses MIDAZ_CRM_CLIENT_ID
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      secrets:
+        MIDAZ_CRM_CLIENT_ID: render-fixture-only
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_CRM_CLIENT_ID must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
+- it: refuses MIDAZ_CRM_CLIENT_SECRET
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      secrets:
+        MIDAZ_CRM_CLIENT_SECRET: render-fixture-only
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_CRM_CLIENT_SECRET must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
+- it: refuses MIDAZ_CRM_BASE_URL
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      midaz:
+        crmBaseUrl: https://crm.example.invalid
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_CRM_BASE_URL must not be set in multi-tenant: the CRM must be embedded in the ledger \(MIDAZ_CRM_MODE=embedded\)\.'
+- it: refuses MIDAZ_CRM_MODE legacy
+  set:
+    sisbajud:
+      kms:
+        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+      midaz:
+        crmMode: legacy
+  asserts:
+  - failedTemplate:
+      errorPattern: 'MIDAZ_CRM_MODE must be embedded in multi-tenant: a standalone CRM has no Tenant Manager credential\.'

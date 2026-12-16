@@ -386,8 +386,10 @@ sisbajud:
   #    optional and all-or-nothing: authAddress here plus
   #    MIDAZ_LEDGER_CLIENT_ID / MIDAZ_LEDGER_CLIENT_SECRET in `secrets` or the
   #    existing Secret (and MIDAZ_CRM_CLIENT_ID / MIDAZ_CRM_CLIENT_SECRET with
-  #    crmMode "legacy"). Multi-tenant: each institution keeps its own
-  #    connection (sealed in the database) and these are refused.
+  #    crmMode "legacy"). Multi-tenant: baseUrl is required (one Midaz address per
+  #    installation) and crmMode must be "embedded"; each client's credential
+  #    comes from the Tenant Manager, so authAddress, crmBaseUrl and the client
+  #    pairs are refused.
   midaz:
     # -- MIDAZ_BASE_URL: the Midaz ledger root (https; http only to a loopback
     #    host, or outside production).
@@ -489,7 +491,7 @@ sisbajud:
   #    VAULT_APPROLE_SECRET_ID, MULTI_TENANT_SERVICE_API_KEY,
   #    MULTI_TENANT_REDIS_PASSWORD, IDP_M2M_CLIENT_ID, IDP_M2M_CLIENT_SECRET,
   #    MIDAZ_LEDGER_CLIENT_ID, MIDAZ_LEDGER_CLIENT_SECRET, MIDAZ_CRM_CLIENT_ID,
-  #    MIDAZ_CRM_CLIENT_SECRET (single tenant only).
+  #    MIDAZ_CRM_CLIENT_SECRET (single tenant only; multi-tenant refuses them).
   secrets: {}
   # -- Use an existing Secret (ESO / Vault) instead of the chart Secret. It
   #    REPLACES the chart Secret (not merged) and must carry the keys above.

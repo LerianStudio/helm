@@ -370,8 +370,10 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{/*
 validateMidazConnection — the Midaz connection from the environment (v1.3.0;
 the app's validateConnectorEnvConnection and its executor-mode requirement).
-Multi-tenant: every MIDAZ_* connection key is refused (each institution keeps
-its own connection). Single-tenant: MIDAZ_BASE_URL is required. The auth group
+MIDAZ_BASE_URL is required in both modes (one Midaz address per installation).
+Multi-tenant: MIDAZ_CRM_MODE must be embedded, and MIDAZ_AUTH_ADDRESS, the client
+pairs and MIDAZ_CRM_BASE_URL are refused (each client's credential comes from the
+Tenant Manager). Single-tenant: the auth group
 (MIDAZ_AUTH_ADDRESS and the ledger client pair) is optional and all-or-nothing.
 With auth on, MIDAZ_CRM_MODE=legacy also needs the CRM pair; in either mode the
 CRM pair needs MIDAZ_CRM_BASE_URL, and with auth on that URL needs the pair (a
@@ -391,25 +393,33 @@ trusted.
 {{- $crmBase := include $val (dict "cm" $cm "k" "MIDAZ_CRM_BASE_URL" "p" $midaz "f" "crmBaseUrl" "d" "") | trim -}}
 {{- $urlField := dict "MIDAZ_BASE_URL" "baseUrl" "MIDAZ_AUTH_ADDRESS" "authAddress" "MIDAZ_CRM_BASE_URL" "crmBaseUrl" -}}
 {{- $pairs := list (list "MIDAZ_LEDGER_CLIENT_ID" "MIDAZ_LEDGER_CLIENT_SECRET") (list "MIDAZ_CRM_CLIENT_ID" "MIDAZ_CRM_CLIENT_SECRET") -}}
-{{- if eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
+{{- $insecureOK := eq (include "plugin-br-sisbajud.nonProduction" .) "true" -}}
 {{- $sec := $s.secrets | default dict -}}
 {{- $extra := $s.extraEnvVars | default dict -}}
-{{- range $k, $v := dict "MIDAZ_BASE_URL" $base "MIDAZ_AUTH_ADDRESS" $authAddr "MIDAZ_CRM_BASE_URL" $crmBase -}}
-{{- if $v -}}
-{{- include $f (dict "msg" (printf "%s is single-tenant only: with multi-tenant on, each institution keeps its own Midaz connection." $k) "set" (printf "remove sisbajud.midaz.%s" (index $urlField $k))) -}}
+{{- $mt := eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
+{{- /* The render already refuses a process that is not the executor, so the
+   base URL is required whenever it gets here. */ -}}
+{{- if not $base -}}
+{{- include $f (dict "msg" "MIDAZ_BASE_URL is required: the executor takes the Midaz connection from the environment." "set" "sisbajud.midaz.baseUrl=https://<host>") -}}
 {{- end -}}
+{{- if $mt -}}
+{{- $tm := "must not be set in multi-tenant: each client's Midaz credential comes from the Tenant Manager." -}}
+{{- if $authAddr -}}
+{{- include $f (dict "msg" (printf "MIDAZ_AUTH_ADDRESS %s" $tm) "set" "remove sisbajud.midaz.authAddress") -}}
 {{- end -}}
 {{- range $pair := $pairs -}}
 {{- range $k := $pair -}}
 {{- if or (hasKey $extra $k) (ne (toString (index $sec $k | default "")) "") -}}
-{{- include $f (dict "msg" (printf "%s is single-tenant only: with multi-tenant on, each institution keeps its own Midaz credentials." $k) "set" (printf "remove sisbajud.secrets.%s" $k)) -}}
+{{- include $f (dict "msg" (printf "%s %s" $k $tm) "set" (printf "remove sisbajud.secrets.%s" $k)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- else -}}
-{{- $insecureOK := eq (include "plugin-br-sisbajud.nonProduction" .) "true" -}}
-{{- if not $base -}}
-{{- include $f (dict "msg" "MIDAZ_BASE_URL is required in single-tenant (v1.3.0): the Midaz connection comes from the environment." "set" "sisbajud.midaz.baseUrl=https://<host>") -}}
+{{- if $crmBase -}}
+{{- include $f (dict "msg" "MIDAZ_CRM_BASE_URL must not be set in multi-tenant: the CRM must be embedded in the ledger (MIDAZ_CRM_MODE=embedded)." "set" "remove sisbajud.midaz.crmBaseUrl") -}}
+{{- end -}}
+{{- if ne (include $val (dict "cm" $cm "k" "MIDAZ_CRM_MODE" "p" $midaz "f" "crmMode" "d" "embedded") | trim) "embedded" -}}
+{{- include $f (dict "msg" "MIDAZ_CRM_MODE must be embedded in multi-tenant: a standalone CRM has no Tenant Manager credential." "set" "sisbajud.midaz.crmMode=embedded") -}}
+{{- end -}}
 {{- end -}}
 {{- range $k, $v := dict "MIDAZ_BASE_URL" $base "MIDAZ_AUTH_ADDRESS" $authAddr "MIDAZ_CRM_BASE_URL" $crmBase -}}
 {{- $loopback := regexMatch "^(?i)http://(localhost|127\\.[0-9.]+|\\[::1\\])(:[0-9]+)?(/.*)?$" $v -}}
@@ -417,12 +427,11 @@ trusted.
 {{- include $f (dict "msg" (printf "%s must be an absolute https URL with a host (http only to a loopback host, or outside production)." $k) "set" (printf "sisbajud.midaz.%s" (index $urlField $k))) -}}
 {{- end -}}
 {{- end -}}
+{{- if not $mt -}}
 {{- /* The auth group (MIDAZ_AUTH_ADDRESS + the ledger client pair) is optional and
    all-or-nothing: Midaz without auth needs none of it. A key counts as set when
    it is inline (secrets or extraEnvVars); an existing Secret is opaque, so there
    the group is decided by MIDAZ_AUTH_ADDRESS and the Secret is trusted. */ -}}
-{{- $sec := $s.secrets | default dict -}}
-{{- $extra := $s.extraEnvVars | default dict -}}
 {{- $inline := dict -}}
 {{- range $pair := $pairs -}}
 {{- range $k := $pair -}}

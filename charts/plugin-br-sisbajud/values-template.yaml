@@ -106,7 +106,8 @@ sisbajud:
   # authAddress AND the ledger client pair in the Secret below (and
   # MIDAZ_CRM_CLIENT_* plus midaz.crmBaseUrl for a legacy CRM, whatever
   # midaz.crmMode says);
-  # without auth, leave all three out.
+  # without auth, leave all three out. Multi-tenant: set only baseUrl (and
+  # crmMode embedded, the default); the credentials come from the Tenant Manager.
   midaz:
     baseUrl: "https://midaz.example.com"
     authAddress: "https://access-manager.example.com"

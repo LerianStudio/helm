@@ -854,11 +854,11 @@ not running HashAtivo accepts; with both it signs every order. With exactly one 
 app refuses every order (409 PIX-0136), so the render refuses first, naming the
 missing value.
 
-With MULTI_TENANT_ENABLED=true the app does not read these variables, so nothing is
-rendered or checked.
+The api and the worker get the same keys, from api.*. With MULTI_TENANT_ENABLED=true
+the app does not read these variables, so nothing is rendered or checked.
 
-With api.existingSecret.name the operator's Secret carries the two PEMs and the chart
-renders no Secret of its own, so the gate does not apply.
+With a component's existingSecret.name the operator's Secret carries the two PEMs and
+the chart renders no Secret for it, so the gate does not apply to that component.
 
 AVP: a `<path:...>` placeholder is substituted in the rendered manifest AFTER helm
 runs, so at template time the value is the literal placeholder and the PEM shape

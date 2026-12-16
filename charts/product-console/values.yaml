@@ -28,7 +28,7 @@ image:
   # -- Image pull policy
   pullPolicy: IfNotPresent
   # -- Image tag used for deployment (defaults to Chart.AppVersion)
-  tag: "3.18.0"
+  tag: "3.18.1"
 # -- Secrets for pulling images from a private registry
 imagePullSecrets: []
 # - name: regcred

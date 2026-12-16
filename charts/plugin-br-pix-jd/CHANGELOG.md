@@ -1,5 +1,14 @@
 # Plugin-br-pix-jd Changelog
 
+## [0.9.6](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.6)
+
+🛠️ Fixes:
+- The worker now has access to the payment-order signing keys, which it was previously missing. (#3578, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.9.5...plugin-br-pix-jd-v0.9.6)
+
+---
+
 ## [0.9.5](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.5)
 
 🧰 Maintenance:

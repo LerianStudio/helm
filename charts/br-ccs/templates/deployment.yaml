@@ -149,11 +149,20 @@ spec:
           startupProbe: {{- toYaml $h.startupProbe | nindent 12 }}
           livenessProbe: {{- toYaml $h.livenessProbe | nindent 12 }}
           readinessProbe: {{- toYaml $h.readinessProbe | nindent 12 }}
-          {{- if .Values.brCcs.valkeyCaSecret }}
+          {{- $licenseFileSecret := include "br-ccs.licenseFileSecret" . }}
+          {{- if or .Values.brCcs.valkeyCaSecret $licenseFileSecret }}
           volumeMounts:
+          {{- end }}
+          {{- if .Values.brCcs.valkeyCaSecret }}
             - name: valkey-ca
               mountPath: /etc/br-ccs/tls/valkey-ca.pem
               subPath: valkey-ca.pem
+              readOnly: true
+          {{- end }}
+          {{- if $licenseFileSecret }}
+            {{- /* A directory mount, never subPath: a rotated Secret reaches the pod. */}}
+            - name: license-file
+              mountPath: /etc/lerian/license
               readOnly: true
           {{- end }}
           resources:
@@ -163,13 +172,21 @@ spec:
         {{- end }}
       {{- if $rolesAnywhereEnabled }}
       {{- include "lerian-common.rolesAnywhere.volume" (dict "aws" .Values.aws "iamTlsDefault" "br-ccs-iam-tls") | nindent 6 }}
-      {{- else if .Values.brCcs.valkeyCaSecret }}
+      {{- else if or .Values.brCcs.valkeyCaSecret (include "br-ccs.licenseFileSecret" .) }}
       volumes:
       {{- end }}
       {{- if .Values.brCcs.valkeyCaSecret }}
         - name: valkey-ca
           secret:
             secretName: {{ .Values.brCcs.valkeyCaSecret }}
+      {{- end }}
+      {{- with include "br-ccs.licenseFileSecret" . }}
+        - name: license-file
+          secret:
+            secretName: {{ . }}
+            items:
+              - key: license
+                path: license
       {{- end }}
       {{- with .Values.brCcs.nodeSelector }}
       nodeSelector:

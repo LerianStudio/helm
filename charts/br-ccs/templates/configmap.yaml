@@ -331,6 +331,13 @@ data:
   {{- end }}
   {{- end }}
 
+  {{- /* LICENSE FILE (optional): set only with brCcs.licenseFile.existingSecret, which
+     the Deployment mounts at /etc/lerian/license. A LICENSE_FILE_PATH in extraEnvVars
+     wins and renders once, below. */}}
+  {{- if and (include "br-ccs.licenseFileSecret" .) (not (hasKey $extra "LICENSE_FILE_PATH")) }}
+  LICENSE_FILE_PATH: "/etc/lerian/license/license"
+  {{- end }}
+
   # =====================================================================
   # EXTRA OVERRIDES (escape hatch for optional knobs not modeled above)
   # =====================================================================

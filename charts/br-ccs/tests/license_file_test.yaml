@@ -1,0 +1,83 @@
+suite: br-ccs mounts a signed license file from licenseFile.existingSecret
+# The app reads LICENSE_FILE_PATH in place of LICENSE_KEY (lib-license-go
+# AcceptLicense). The Secret is mounted as a directory, never a subPath, so a
+# rotated license reaches the running pod.
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: br-ccs
+  namespace: br-ccs
+values:
+  - values/boot-contract.yaml
+tests:
+  - it: mounts no license volume by default
+    template: templates/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+
+  - it: mounts the license Secret as a directory at /etc/lerian/license
+    template: templates/deployment.yaml
+    set:
+      brCcs.secrets.LICENSE_KEY: ""
+      brCcs.licenseFile.existingSecret: br-ccs-license
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: license-file, mountPath: /etc/lerian/license, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: license-file
+            secret:
+              secretName: br-ccs-license
+              items:
+                - {key: license, path: license}
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1
+
+  - it: keeps the Valkey CA next to the license file
+    template: templates/deployment.yaml
+    set:
+      brCcs.licenseFile.existingSecret: br-ccs-license
+      brCcs.valkeyCaSecret: br-ccs-valkey-ca
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 2
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 2
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: valkey-ca, mountPath: /etc/br-ccs/tls/valkey-ca.pem, subPath: valkey-ca.pem, readOnly: true}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: license-file, mountPath: /etc/lerian/license, readOnly: true}
+
+  - it: appends the license volume after the Roles Anywhere certificates
+    template: templates/deployment.yaml
+    set:
+      brCcs.licenseFile.existingSecret: br-ccs-license
+      aws.rolesAnywhere.enabled: true
+      aws.rolesAnywhere.trustAnchorArn: arn:aws:rolesanywhere:us-east-2:111111111111:trust-anchor/placeholder
+      aws.rolesAnywhere.profileArn: arn:aws:rolesanywhere:us-east-2:111111111111:profile/placeholder
+      aws.rolesAnywhere.roleArn: arn:aws:iam::111111111111:role/placeholder
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 2
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: iam-certs
+      - equal:
+          path: spec.template.spec.volumes[1].name
+          value: license-file
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: license-file, mountPath: /etc/lerian/license, readOnly: true}

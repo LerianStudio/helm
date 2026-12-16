@@ -19,6 +19,10 @@ brCcs:
           - path: /
             pathType: Prefix
     tls: []
+  # Signed license file, for an installation without access to the license gateway:
+  # a Secret holding the file under the key `license` (it replaces LICENSE_KEY).
+  # licenseFile:
+  #   existingSecret: "br-ccs-license"
   migrations:
     # -- Enable or disable the migrations job
     enabled: true
@@ -188,7 +192,7 @@ brCcs:
     CCS_CRYPTO_MASTER_KEY: ""  # REQUIRED - AES-256-GCM master key, 64 hex chars (openssl rand -hex 32)
 
     # License (lib-license-go; validated at boot in every environment, fail-closed)
-    LICENSE_KEY: ""  # REQUIRED - Lerian license key
+    LICENSE_KEY: ""  # REQUIRED - Lerian license key, unless brCcs.licenseFile.existingSecret is set
 
     # Object storage credentials (set alongside the matching *_BUCKET)
     # OBJECT_STORAGE_STA_ACCESS_KEY: ""

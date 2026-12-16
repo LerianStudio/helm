@@ -13,8 +13,10 @@ global:
   datastores: {}
   # -- Env-wide telemetry (lerian-common.otel.env): enabled, otlpEndpoint, deploymentEnvironment, allowInsecureOtel.
   observability: {}
-  # -- Env-wide Access Manager auth (lerian-common.auth.env): enabled, host.
-  auth: {}
+  # -- Env-wide Access Manager auth (lerian-common.auth.env): enabled, host. On by default: with it off every route
+  # is open and, in multi-tenant mode, an unsigned token selects any tenant. Turn it off only in a development install.
+  auth:
+    enabled: "true"
   # -- Env-wide multi-tenant infra (lerian-common.multiTenant.env), used when charter.multiTenant.enabled=true.
   # Fields: url (https only), redisHost, redisPort, redisTls.
   multiTenant: {}

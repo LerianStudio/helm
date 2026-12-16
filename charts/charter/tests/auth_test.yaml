@@ -1,0 +1,15 @@
+suite: charter auth default
+templates:
+  - templates/configmap.yaml
+release:
+  name: charter
+  namespace: charter
+set:
+  global.datastores.postgres.host: pg.example
+  global.datastores.redis.host: redis.example
+tests:
+  - it: turns Access Manager auth on by default
+    asserts:
+      - equal:
+          path: data.PLUGIN_AUTH_ENABLED
+          value: "true"

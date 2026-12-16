@@ -14,6 +14,8 @@ global:
 charter:
   configmap:
     ENVIRONMENT_NAME: "development"
+    # no Access Manager in the kind cluster; the chart default is auth on
+    PLUGIN_AUTH_ENABLED: "false"
     # the bundled Postgres and Valkey speak no TLS; the libs refuse that connection without this
     ALLOW_INSECURE_TLS: "true"
   secrets:

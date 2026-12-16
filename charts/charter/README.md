@@ -39,6 +39,7 @@ The chart defaults `ENVIRONMENT_NAME` to `production`. In that posture the servi
 1. `charter.trustedProxies` (`TRUSTED_PROXIES`) lists the CIDRs of the proxies in front of it, none broader than a /8.
 2. Postgres and Redis connections use TLS: set `global.datastores.postgres.ssl` (never `disable`) and `global.datastores.redis.tls`. The chart renders `require` for an external Postgres and `disable` only for the bundled one.
 3. `charter.secrets.POSTGRES_PASSWORD` is set.
+4. Access Manager auth stays on (`global.auth.enabled`, default `"true"`) and `global.auth.host` points at it. With auth off every route is open and, in multi-tenant mode, an unsigned token selects any tenant. Turn it off only in a development install.
 
 The chart does not repeat these checks: the service names the missing one in its log and the pod does not become Ready.
 
@@ -56,6 +57,9 @@ global:
   multiTenant:
     url: https://<tenant-manager>   # https only
     redisHost: <tenant-events-redis>
+  auth:
+    enabled: "true"   # the default; never turn it off here
+    host: http://<access-manager-auth>:4000
 ```
 
 Put `MULTI_TENANT_SERVICE_API_KEY` and `MULTI_TENANT_REDIS_PASSWORD` in `charter.secrets` (or the existing Secret). The pod becomes Ready only after one authenticated call to the Tenant Manager succeeds.

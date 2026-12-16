@@ -326,7 +326,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.2.14` | 3.11.0 |
+| `2.2.15` | 3.11.1 |
 -----------------
 
 ### Matcher

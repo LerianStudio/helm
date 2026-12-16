@@ -90,6 +90,10 @@ agent:
   - changed-files:
       - any-glob-to-any-file: charts/agent/**
 
+charter:
+  - changed-files:
+      - any-glob-to-any-file: charts/charter/**
+
 system-facts:
   - changed-files:
       - any-glob-to-any-file: charts/system-facts/**

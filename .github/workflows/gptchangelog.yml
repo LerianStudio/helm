@@ -28,6 +28,7 @@ jobs:
         charts/br-jd-courier
         charts/br-sisbajud
         charts/br-sta
+        charts/charter
         charts/fetcher
         charts/lerian-common
         charts/lerian-consul

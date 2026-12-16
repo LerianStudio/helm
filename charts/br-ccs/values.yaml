@@ -261,7 +261,19 @@ brCcs:
   # CCS_{DETAIL_PII_RETENTION_BUSINESS_DAYS,MOVEMENT_*,NON_SUBMISSION_SCAN_INTERVAL_SEC,OUTBOX_OVERRIDES_ENABLED},
   # IDEMPOTENCY_KEY_TTL_HRS,
   # OBJECT_STORAGE_{CCS,STA}_{MAX_OBJECT_BYTES,SSE_ALGORITHM},
-  # SWAGGER_{HOST,SCHEMES}, AWS_REGION, ENVIRONMENT_NAME.
+  # SWAGGER_{HOST,SCHEMES}, AWS_REGION, ENVIRONMENT_NAME,
+  # MES_GATEWAY_{BASE_URL,INSTITUTION_CNPJ_BASE,CLIENT_ID}.
+  # MES gateway (br-mes), SINGLE-CLIENT mode only: multi-client mode ignores
+  # these and reads each client's Tenant Manager External Connection `br-mes`.
+  # Blank = gateway not configured (the app's default). BASE_URL, INSTITUTION_CNPJ_BASE
+  # (8-char CNPJ base), CLIENT_ID, secrets.MES_GATEWAY_CLIENT_SECRET and
+  # secrets.MES_WEBHOOK_SECRET are all set or all blank. MES_WEBHOOK_RATE_LIMIT_PER_MINUTE
+  # (default 3000) applies in both modes.
+  # configmap:
+  #   MES_GATEWAY_BASE_URL: ""
+  #   MES_GATEWAY_INSTITUTION_CNPJ_BASE: ""
+  #   MES_GATEWAY_CLIENT_ID: ""
+  #   MES_WEBHOOK_RATE_LIMIT_PER_MINUTE: "3000"
   # @default -- templates/configmap.yaml
   configmap: {}
   # ALLOW_INSECURE_OTEL: with ENABLE_TELEMETRY "true" above, the pod ships OTLP in
@@ -320,6 +332,12 @@ brCcs:
     # IdP M2M client (read by lib-auth when IDP_DECLARATION_ENABLED=true)
     # IDP_M2M_CLIENT_ID: ""
     # IDP_M2M_CLIENT_SECRET: ""
+    # MES gateway (br-mes) secrets, SINGLE-CLIENT mode only (multi-client reads the
+    # Tenant Manager External Connection `br-mes`). Wire via a secrets manager or
+    # existing Secret. WEBHOOK_SECRET_PREVIOUS is optional (rotation) and needs WEBHOOK_SECRET.
+    # MES_GATEWAY_CLIENT_SECRET: ""
+    # MES_WEBHOOK_SECRET: ""
+    # MES_WEBHOOK_SECRET_PREVIOUS: ""
   # -- Existing secrets name
   useExistingSecret: false
   existingSecretName: ""

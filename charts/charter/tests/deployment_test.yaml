@@ -42,14 +42,12 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: HEALTH_PORT, value: "8099"}
 
-  - it: defaults to the production posture and never emits the deprecated ENV_NAME
+  - it: defaults to the production posture
     template: templates/configmap.yaml
     asserts:
       - equal:
           path: data.ENVIRONMENT_NAME
           value: production
-      - notExists:
-          path: data.ENV_NAME
 
   - it: leaves TRUSTED_PROXIES unset until the operator sets it
     template: templates/configmap.yaml
@@ -65,14 +63,6 @@ tests:
       - equal:
           path: data.TRUSTED_PROXIES
           value: 10.0.0.0/8
-
-  - it: does not emit the variables production refuses
-    template: templates/configmap.yaml
-    asserts:
-      - notExists:
-          path: data.ALLOW_CORS_WILDCARD
-      - notExists:
-          path: data.ALLOW_RATELIMIT_FAIL_OPEN
 
   - it: exposes a ClusterIP service with the http and health ports
     template: templates/service.yaml

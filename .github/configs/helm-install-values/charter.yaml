@@ -18,11 +18,6 @@ charter:
     PLUGIN_AUTH_ENABLED: "false"
     # the bundled Postgres and Valkey speak no TLS; the libs refuse that connection without this
     ALLOW_INSECURE_TLS: "true"
-  secrets:
-    # drops the render placeholder: the workload reads the bundled Postgres Secret instead
-    POSTGRES_PASSWORD: ""
-migrations:
-  enabled: true
 postgresql:
   enabled: true
   external: false

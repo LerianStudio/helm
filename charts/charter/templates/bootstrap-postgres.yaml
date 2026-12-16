@@ -75,23 +75,15 @@ spec:
           value: {{ .Values.global.externalPostgresDefinitions.postgresAdminLogin.username | quote }}
           {{- end }}
         - name: DB_ADMIN_PASSWORD
-          {{- if .Values.global.externalPostgresDefinitions.postgresAdminLogin.useExistingSecret.name }}
           valueFrom:
             secretKeyRef:
-              name: {{ .Values.global.externalPostgresDefinitions.postgresAdminLogin.useExistingSecret.name | quote }}
+              name: {{ .Values.global.externalPostgresDefinitions.postgresAdminLogin.useExistingSecret.name | default (printf "%s-bootstrap" (include "charter.fullname" .)) | quote }}
               key: DB_ADMIN_PASSWORD
-          {{- else }}
-          value: {{ .Values.global.externalPostgresDefinitions.postgresAdminLogin.password | quote }}
-          {{- end }}
         - name: DB_PASSWORD_CHARTER
-          {{- if .Values.global.externalPostgresDefinitions.charterCredentials.useExistingSecret.name }}
           valueFrom:
             secretKeyRef:
-              name: {{ .Values.global.externalPostgresDefinitions.charterCredentials.useExistingSecret.name | quote }}
+              name: {{ .Values.global.externalPostgresDefinitions.charterCredentials.useExistingSecret.name | default (printf "%s-bootstrap" (include "charter.fullname" .)) | quote }}
               key: DB_PASSWORD_CHARTER
-          {{- else }}
-          value: {{ .Values.global.externalPostgresDefinitions.charterCredentials.password | quote }}
-          {{- end }}
         - name: DB_DATABASE
           value: postgres
         command:
@@ -142,7 +134,6 @@ spec:
 
           # Privileges (safe to run repeatedly)
           echo "Ensuring privileges and schema permissions..."
-          PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_DATABASE" -c "ALTER USER \"charter\" CREATEDB" || true
           PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_DATABASE" -c "GRANT ALL PRIVILEGES ON DATABASE \"charter\" TO \"charter\""
           PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "charter" -c "GRANT ALL ON SCHEMA public TO \"charter\""
           PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "charter" -c "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO \"charter\""

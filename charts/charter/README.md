@@ -47,6 +47,24 @@ The chart does not repeat these checks: the service names the missing one in its
 
 Set the datastore hosts, the secrets and `charter.trustedProxies`. Multi-tenant stays off. Health answers on the internal `health` port (8099): `/health` for liveness and `/readyz` for readiness, never routed by the Ingress.
 
+### Permissions manifest
+
+With no Tenant Manager, a single-tenant Access Manager learns the Charter's permissions only when the service publishes its manifest at boot (lib-auth permission declaration). Turn it on with the Access Manager identity URL and an M2M client pair created for the Charter:
+
+```yaml
+global:
+  idp:
+    host: http://<access-manager-identity>:4001   # IDP_HOST
+charter:
+  configmap:
+    IDP_DECLARATION_ENABLED: "true"
+  secrets:
+    IDP_M2M_CLIENT_ID: <client-id>
+    IDP_M2M_CLIENT_SECRET: <client-secret>
+```
+
+`IDP_DECLARATION_ENABLED` defaults to `"false"`; with it on, the service refuses to boot without the pair. Multi-tenant installs leave it off: the Tenant Manager reconciles the manifest into every tenant.
+
 ## Multi-tenant (Lerian Cloud)
 
 ```yaml

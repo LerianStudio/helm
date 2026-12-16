@@ -187,3 +187,14 @@ pgHost: {{ $pgHost | quote }}
 pgSsl: {{ $pgSsl | quote }}
 redisHost: {{ $redisHost | quote }}
 {{- end -}}
+
+{{/*
+A mode switch resolved like the rest of charter.configmap: a key set there wins over charter.<field>.enabled.
+Prints "true" or nothing.
+*/}}
+{{- define "charter.modeEnabled" -}}
+{{- $cm := .context.Values.charter.configmap | default dict -}}
+{{- $v := .default -}}
+{{- if and (hasKey $cm .key) (ne (toString (index $cm .key)) "") (ne (toString (index $cm .key)) "<nil>") }}{{ $v = index $cm .key }}{{ end -}}
+{{- if eq (toString $v) "true" }}true{{ end -}}
+{{- end -}}

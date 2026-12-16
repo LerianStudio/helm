@@ -1,0 +1,100 @@
+suite: charter configmap overrides
+templates:
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: charter
+  namespace: charter
+set:
+  global.datastores.postgres.host: pg.example
+  global.datastores.redis.host: redis.example
+tests:
+  - it: lets charter.configmap.TRUSTED_PROXIES win over charter.trustedProxies
+    template: templates/configmap.yaml
+    set:
+      charter.trustedProxies: 10.0.0.0/8
+      charter.configmap.TRUSTED_PROXIES: 192.168.0.0/16
+    asserts:
+      - equal:
+          path: data.TRUSTED_PROXIES
+          value: 192.168.0.0/16
+
+  - it: turns streaming on from charter.configmap and passes the lib-streaming keys, topic keys included
+    template: templates/configmap.yaml
+    set:
+      global.streaming.brokers: broker:9092
+      charter.configmap.STREAMING_ENABLED: "true"
+      charter.configmap.STREAMING_TOPIC_PARTITIONS: "6"
+      charter.configmap.STREAMING_BATCH_MAX_BYTES: "2097152"
+    asserts:
+      - equal:
+          path: data.STREAMING_ENABLED
+          value: "true"
+      - equal:
+          path: data.STREAMING_BROKERS
+          value: broker:9092
+      - equal:
+          path: data.STREAMING_TOPIC_PARTITIONS
+          value: "6"
+      - equal:
+          path: data.STREAMING_BATCH_MAX_BYTES
+          value: "2097152"
+      - notExists:
+          path: data.STREAMING_IMPORTANT_EMIT_TIMEOUT_MS
+
+  - it: renders no STREAMING key but the health timeout while streaming is off
+    template: templates/configmap.yaml
+    set:
+      charter.configmap.STREAMING_TOPIC_PARTITIONS: "6"
+    asserts:
+      - equal:
+          path: data.STREAMING_ENABLED
+          value: "false"
+      - notExists:
+          path: data.STREAMING_TOPIC_PARTITIONS
+
+  - it: passes a MULTI_TENANT key the helper does not model and keeps the credential out of the ConfigMap
+    template: templates/configmap.yaml
+    set:
+      charter.multiTenant.enabled: true
+      global.multiTenant.url: https://tenant-manager.example
+      global.multiTenant.redisHost: tm-redis.example
+      charter.secrets.MULTI_TENANT_SERVICE_API_KEY: k
+      charter.configmap.MULTI_TENANT_CACHE_TTL_SEC: "999"
+      charter.configmap.MULTI_TENANT_SERVICE_API_KEY: leaked
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_CACHE_TTL_SEC
+          value: "999"
+      - notExists:
+          path: data.MULTI_TENANT_SERVICE_API_KEY
+
+  - it: publishes the permissions manifest in single-tenant mode when asked
+    set:
+      global.idp.host: http://am-identity:4001
+      charter.configmap.IDP_DECLARATION_ENABLED: "true"
+      charter.secrets.IDP_M2M_CLIENT_ID: cid
+      charter.secrets.IDP_M2M_CLIENT_SECRET: csecret
+    asserts:
+      - equal:
+          path: data.IDP_DECLARATION_ENABLED
+          value: "true"
+        template: templates/configmap.yaml
+      - equal:
+          path: data.IDP_HOST
+          value: http://am-identity:4001
+        template: templates/configmap.yaml
+      - equal:
+          path: stringData.IDP_M2M_CLIENT_ID
+          value: cid
+        template: templates/secrets.yaml
+      - notExists:
+          path: data.IDP_M2M_CLIENT_SECRET
+        template: templates/configmap.yaml
+
+  - it: leaves the declaration off by default
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.IDP_DECLARATION_ENABLED
+          value: "false"

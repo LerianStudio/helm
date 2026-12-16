@@ -17,6 +17,9 @@ global:
   # is open and, in multi-tenant mode, an unsigned token selects any tenant. Turn it off only in a development install.
   auth:
     enabled: "true"
+  # -- Access Manager permission declaration (lerian-common.idp.env): host (IDP_HOST, the Access Manager identity URL),
+  # declarationEnabled. Single-tenant (BYOC) only; prefer charter.configmap.IDP_DECLARATION_ENABLED for the gate.
+  idp: {}
   # -- Env-wide multi-tenant infra (lerian-common.multiTenant.env), used when charter.multiTenant.enabled=true.
   # Fields: url (https only), redisHost, redisPort, redisTls.
   multiTenant: {}
@@ -107,12 +110,17 @@ charter:
   affinity: {}
   # -- TRUSTED_PROXIES: CIDRs of the proxies in front of the service (nothing broader than /8).
   # The service refuses to boot in production without it (see README).
+  # A charter.configmap.TRUSTED_PROXIES wins.
   trustedProxies: ""
   multiTenant:
-    # -- MULTI_TENANT_ENABLED. Needs global.multiTenant.url (https), redisHost and secrets.MULTI_TENANT_SERVICE_API_KEY.
+    # -- MULTI_TENANT_ENABLED; a charter.configmap.MULTI_TENANT_ENABLED wins, and every other MULTI_TENANT_* set there is rendered while it is on. Needs global.multiTenant.url (https), redisHost and secrets.MULTI_TENANT_SERVICE_API_KEY.
     enabled: false
   streaming:
-    # -- STREAMING_ENABLED (needs OUTBOX_ENABLED=true and global.streaming.brokers)
+    # -- STREAMING_ENABLED (needs OUTBOX_ENABLED=true and global.streaming.brokers). A charter.configmap.STREAMING_ENABLED wins.
+    # While it is on, every other STREAMING_* lib-streaming reads can be set in charter.configmap (STREAMING_BROKERS,
+    # STREAMING_BATCH_MAX_BYTES, STREAMING_MAX_BUFFERED_RECORDS, STREAMING_RECORD_RETRIES, STREAMING_RECORD_DELIVERY_TIMEOUT_S,
+    # STREAMING_CB_*, STREAMING_CLOSE_TIMEOUT_S, STREAMING_EVENT_POLICIES, STREAMING_SCHEMA_REGISTRY_URL,
+    # STREAMING_TOPIC_AUTO_PROVISION, STREAMING_TOPIC_PARTITIONS, STREAMING_TOPIC_REPLICATION_FACTOR, ...).
     enabled: false
     clientId: charter
     cloudeventsSource: charter
@@ -211,6 +219,10 @@ charter:
     POSTGRES_REPLICA_PASSWORD: ""
     # -- Redis password (empty if auth disabled)
     REDIS_PASSWORD: ""
+    # -- Access Manager M2M client pair the service publishes its permissions manifest with
+    # (single-tenant, IDP_DECLARATION_ENABLED="true"; the service refuses to boot without it then)
+    IDP_M2M_CLIENT_ID: ""
+    IDP_M2M_CLIENT_SECRET: ""
     # -- Tenant Manager service API key (required when charter.multiTenant.enabled=true)
     MULTI_TENANT_SERVICE_API_KEY: ""
     # -- Tenant events Redis password (empty if auth disabled)

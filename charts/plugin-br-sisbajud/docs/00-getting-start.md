@@ -12,16 +12,16 @@
 | Sisbajud Mensageria (URL https) | `sisbajud.mensageria.baseUrl` |
 | CA do servidor da Mensageria | `sisbajud.mensageria.ca.existingSecret` (chave `ca.crt`); opcional em TLS one-way (vazio = trust store do sistema), obrigatória com mTLS |
 | Par cliente do executor (só mTLS) | `sisbajud.mensageria.mtlsEnabled: true` + `sisbajud.mensageria.tls.existingSecret` (chaves `tls.crt`, `tls.key`), encadeado na CA de cliente da Mensageria |
-| Cliente M2M do executor no plugin-access-manager | `sisbajud.executor.m2mSubject` (o `sub` do token) + `MENSAGERIA_CLIENT_ID` / `MENSAGERIA_CLIENT_SECRET` no Secret |
+| Cliente M2M do executor no plugin-access-manager | `sisbajud.executor.m2mSubject` (o `sub` do token) + `MENSAGERIA_CLIENT_ID` / `MENSAGERIA_CLIENT_SECRET` no Secret (multi-tenant: o par vem do Tenant Manager por tenant) |
 | plugin-access-manager | `global.auth.host` (o token da Mensageria é emitido ali, mesmo com auth de entrada desligado) |
 | Licença | `LICENSE_KEY` no Secret; `ORGANIZATION_IDS` = `global`. Ou arquivo assinado em `sisbajud.licenseFile.existingSecret` (imagem com lib-license-go v5) |
 | KMS | `global.kms` — Vault Transit (`VAULT_TOKEN` ou AppRole) ou AWS KMS (`awsRegion` + `awsKeyMode` em `sisbajud.kms` ou `global.kms`). `provided` exige `awsKeyArn` e `awsCredentialsKeyArn`, distintos; `managed` exige os dois vazios. `sisbajud.vault.awsKmsTimeoutSec` (`1`..`600`) e `awsKmsRotationCheckIntervalSec` (`1`..`86400`) são opcionais e validados em todo modo aws. Com multi-tenant, AWS KMS exige `awsKeyMode: managed` e `awsKeyNamespace` + `awsKeyRoleArn`. Imagem mínima `1.1.0-beta.1`: qualquer tag não canônica exige `sisbajud.kms.allowUnverifiableImageTag: true` (não lido de `global.kms`). Não existe provider em memória |
 | PostgreSQL (TLS) | `global.datastores.postgres` + `POSTGRES_PASSWORD` |
 | Redis/Valkey | `global.datastores.redis` + `REDIS_PASSWORD` (o `/readyz` depende dele) |
-| Streaming Hub | assinatura webhook: `EXECUTOR_HUB_WEBHOOK_SECRET` no Secret; ou `executor.transport: sqs` |
-| Tenant do Streaming Hub | `sisbajud.executor.streamingHubTenantId` (obrigatório; mesmo valor do `STREAMING_HUB_TENANT_ID` do Streaming Hub) |
+| Streaming Hub | assinatura webhook: `EXECUTOR_HUB_WEBHOOK_SECRET` no Secret (multi-tenant: vem do Tenant Manager por tenant); ou `executor.transport: sqs` |
+| Tenant do Streaming Hub | `sisbajud.executor.streamingHubTenantId` (obrigatório em single-tenant; mesmo valor do `STREAMING_HUB_TENANT_ID` do Streaming Hub; multi-tenant não usa) |
 
-Rota e credenciais do Midaz são **por instituição** (API de configuração de instituição, selado no banco), não values do chart.
+Single-tenant: `sisbajud.midaz.baseUrl` é obrigatório (mais o grupo de auth opcional). Multi-tenant: só `baseUrl` (e `crmMode: embedded`); a credencial Midaz de cada cliente vem do Tenant Manager.
 
 ## 2. Instalação
 

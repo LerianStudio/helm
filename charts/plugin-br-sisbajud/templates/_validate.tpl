@@ -41,6 +41,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- end -}}
 
 {{- define "plugin-br-sisbajud.validate" -}}
+{{- $mtOn := eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
 {{- $ := . -}}
 {{- $s := .Values.sisbajud -}}
 {{- $cm := $s.configmap | default dict -}}
@@ -101,7 +102,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if ne (include "plugin-br-sisbajud.isTrue" $permAuth) "true" -}}
 {{- include $f (dict "msg" (printf "%s is true%s and requires inbound auth on (PLUGIN_AUTH_ENABLED=true): the permanent block is served only with auth on (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.auth.enabled=true, or %s=false" $w.path)) -}}
 {{- end -}}
-{{- if eq (include "plugin-br-sisbajud.multiTenantEnabled" $) "true" -}}
+{{- if $mtOn -}}
 {{- include $f (dict "msg" (printf "%s is true%s and requires a single-tenant install (MULTI_TENANT_ENABLED=false): the permanent block is not served multi-tenant (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.multiTenant.enabled=false, or %s=false" $w.path)) -}}
 {{- end -}}
 {{- end -}}
@@ -177,16 +178,18 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
    (config_executor.go validateExecutorDirectConfig); STREAMING_HUB_TENANT_ID is a
    Mensageria-mode key. */ -}}
 {{- $req := list (list "m2mSubject" "EXECUTOR_M2M_SUBJECT" "the `sub` of the executor's M2M token (execution_owner)") (list "heartbeatEvery" "EXECUTOR_HEARTBEAT_EVERY" "the INDETERMINATE heartbeat period, a Go duration > 0 (e.g. 1m)") (list "responseDeadlineMargin" "RESPONSE_DEADLINE_MARGIN" "a Go duration > 0, the SAME value as the Sisbajud Mensageria (e.g. 2h)") -}}
-{{- $mtOn := eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
 {{- /* Multi-tenant reads the hub tenant from each request's context, the webhook
    secret and the Mensageria pair from each tenant's bundle: none is required. */ -}}
 {{- if and (eq $mode "mensageria") (not $mtOn) -}}
 {{- $req = append $req (list "streamingHubTenantId" "STREAMING_HUB_TENANT_ID" "the Streaming Hub tenant the probe answerer accepts (the hub deployment's own STREAMING_HUB_TENANT_ID)") -}}
-{{- else -}}
+{{- end -}}
+{{- /* Single-tenant Mensageria runs the hub drainer off the stream; DIRECT-only and
+   multi-tenant executors drain by tick and attempt cap. */ -}}
+{{- if or $mtOn (ne $mode "mensageria") -}}
 {{- $req = append $req (list "tickEvery" "EXECUTOR_TICK_EVERY" "the runner tick, a Go duration > 0 (default 30s)") -}}
 {{- $mha := include $val (dict "cm" $cm "k" "EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS" "p" $wh "f" "maxHandleAttempts" "d" "5") | trim -}}
 {{- if not (regexMatch "^[1-9][0-9]*$" $mha) -}}
-{{- include $f (dict "msg" (printf "EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS is the direct drainer's attempt cap in a DIRECT-only executor: an integer >= 1, got %q." $mha) "set" "sisbajud.executor.webhook.maxHandleAttempts") -}}
+{{- include $f (dict "msg" (printf "EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS is the attempt cap of the tick drainer (DIRECT-only or multi-tenant executor): an integer >= 1, got %q." $mha) "set" "sisbajud.executor.webhook.maxHandleAttempts") -}}
 {{- end -}}
 {{- end -}}
 {{- range $row := $req -}}
@@ -396,13 +399,13 @@ trusted.
 {{- $insecureOK := eq (include "plugin-br-sisbajud.nonProduction" .) "true" -}}
 {{- $sec := $s.secrets | default dict -}}
 {{- $extra := $s.extraEnvVars | default dict -}}
-{{- $mt := eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
+{{- $mtOn := eq (include "plugin-br-sisbajud.multiTenantEnabled" .) "true" -}}
 {{- /* The render already refuses a process that is not the executor, so the
    base URL is required whenever it gets here. */ -}}
 {{- if not $base -}}
 {{- include $f (dict "msg" "MIDAZ_BASE_URL is required: the executor takes the Midaz connection from the environment." "set" "sisbajud.midaz.baseUrl=https://<host>") -}}
 {{- end -}}
-{{- if $mt -}}
+{{- if $mtOn -}}
 {{- $tm := "must not be set in multi-tenant: each client's Midaz credential comes from the Tenant Manager." -}}
 {{- if $authAddr -}}
 {{- include $f (dict "msg" (printf "MIDAZ_AUTH_ADDRESS %s" $tm) "set" "remove sisbajud.midaz.authAddress") -}}
@@ -427,7 +430,7 @@ trusted.
 {{- include $f (dict "msg" (printf "%s must be an absolute https URL with a host (http only to a loopback host, or outside production)." $k) "set" (printf "sisbajud.midaz.%s" (index $urlField $k))) -}}
 {{- end -}}
 {{- end -}}
-{{- if not $mt -}}
+{{- if not $mtOn -}}
 {{- /* The auth group (MIDAZ_AUTH_ADDRESS + the ledger client pair) is optional and
    all-or-nothing: Midaz without auth needs none of it. A key counts as set when
    it is inline (secrets or extraEnvVars); an existing Secret is opaque, so there

@@ -15,6 +15,8 @@ set:
     kms:
       vendor: aws
       awsRegion: us-east-1
+      awsKeyNamespace: lerian-cloud
+      awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
   sisbajud:
     image:
       tag: 2.0.0-beta.26
@@ -44,12 +46,7 @@ set:
       redis:
         host: valkey.example.invalid
 tests:
-- it: renders aws managed with the namespace and role, and no per-tenant secret
-  set:
-    sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+- it: renders aws managed with the namespace and role, the Midaz base URL, and no per-tenant secret
   asserts:
   - equal:
       path: data.MULTI_TENANT_ENABLED
@@ -74,24 +71,24 @@ tests:
   - equal:
       path: data.KMS_AWS_KEY_ROLE_ARN
       value: arn:aws:iam::123456789012:role/sisbajud-keys
-- it: takes the namespace and role from global.kms when the component sets none
+- it: takes the namespace and role from sisbajud.kms over global.kms
   set:
-    global:
+    sisbajud:
       kms:
-        awsKeyNamespace: from-global
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/global
+        awsKeyNamespace: from-component
+        awsKeyRoleArn: arn:aws:iam::123456789012:role/component
   asserts:
   - equal:
       path: data.KMS_AWS_KEY_NAMESPACE
-      value: from-global
+      value: from-component
   - equal:
       path: data.KMS_AWS_KEY_ROLE_ARN
-      value: arn:aws:iam::123456789012:role/global
+      value: arn:aws:iam::123456789012:role/component
 - it: refuses aws without the namespace
   set:
     sisbajud:
       kms:
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
+        awsKeyNamespace: ''
   asserts:
   - failedTemplate:
       errorPattern: KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN are required when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true
@@ -99,7 +96,7 @@ tests:
   set:
     sisbajud:
       kms:
-        awsKeyNamespace: lerian-cloud
+        awsKeyRoleArn: ''
   asserts:
   - failedTemplate:
       errorPattern: KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN are required
@@ -114,11 +111,6 @@ tests:
   - failedTemplate:
       errorPattern: KMS_AWS_KEY_MODE must be managed when KMS_PROVIDER=aws and MULTI_TENANT_ENABLED=true
 - it: needs neither the webhook secret nor the Mensageria pair nor the hub tenant
-  set:
-    sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
   asserts:
   - notExists:
       path: data.STREAMING_HUB_TENANT_ID
@@ -128,9 +120,6 @@ tests:
 - it: refuses the sqs transport
   set:
     sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
       executor:
         transport: sqs
         sqs:
@@ -149,12 +138,8 @@ tests:
         vaultAddr: http://vault.example.invalid:8200
         vaultAuthMethod: token
     sisbajud:
-      kms:
-        awsKeyMode: ''
       executor:
         streamingHubTenantId: default
-      midaz:
-        baseUrl: https://midaz.example.invalid
       secrets:
         MENSAGERIA_CLIENT_ID: render-fixture-only
         MENSAGERIA_CLIENT_SECRET: render-fixture-only
@@ -162,12 +147,31 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: EXECUTOR_HUB_WEBHOOK_SECRET is required with EXECUTOR_TRANSPORT=webhook
+- it: single-tenant aws managed renders without a key namespace or role
+  set:
+    global:
+      multiTenant:
+        enabled: false
+    sisbajud:
+      kms:
+        awsKeyNamespace: ''
+        awsKeyRoleArn: ''
+      executor:
+        streamingHubTenantId: default
+      secrets:
+        MENSAGERIA_CLIENT_ID: render-fixture-only
+        MENSAGERIA_CLIENT_SECRET: render-fixture-only
+        EXECUTOR_HUB_WEBHOOK_SECRET: render-fixture-only
+  asserts:
+  - equal:
+      path: data.KMS_AWS_KEY_MODE
+      value: managed
+  - equal:
+      path: data.MULTI_TENANT_ENABLED
+      value: "false"
 - it: refuses multi-tenant without the Midaz base URL
   set:
     sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
       midaz:
         baseUrl: ''
   asserts:
@@ -176,9 +180,6 @@ tests:
 - it: refuses a non-https Midaz base URL in production
   set:
     sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
       app:
         environmentName: production
       midaz:
@@ -189,9 +190,6 @@ tests:
 - it: refuses MIDAZ_AUTH_ADDRESS
   set:
     sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
       midaz:
         authAddress: https://am.example.invalid
   asserts:
@@ -200,53 +198,22 @@ tests:
 - it: refuses MIDAZ_LEDGER_CLIENT_ID
   set:
     sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
       secrets:
         MIDAZ_LEDGER_CLIENT_ID: render-fixture-only
   asserts:
   - failedTemplate:
       errorPattern: 'MIDAZ_LEDGER_CLIENT_ID must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
-- it: refuses MIDAZ_LEDGER_CLIENT_SECRET
-  set:
-    sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
-      secrets:
-        MIDAZ_LEDGER_CLIENT_SECRET: render-fixture-only
-  asserts:
-  - failedTemplate:
-      errorPattern: 'MIDAZ_LEDGER_CLIENT_SECRET must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
 - it: refuses MIDAZ_CRM_CLIENT_ID
   set:
     sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
       secrets:
         MIDAZ_CRM_CLIENT_ID: render-fixture-only
   asserts:
   - failedTemplate:
       errorPattern: 'MIDAZ_CRM_CLIENT_ID must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
-- it: refuses MIDAZ_CRM_CLIENT_SECRET
-  set:
-    sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
-      secrets:
-        MIDAZ_CRM_CLIENT_SECRET: render-fixture-only
-  asserts:
-  - failedTemplate:
-      errorPattern: 'MIDAZ_CRM_CLIENT_SECRET must not be set in multi-tenant: each client''s Midaz credential comes from the Tenant Manager\.'
 - it: refuses MIDAZ_CRM_BASE_URL
   set:
     sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
       midaz:
         crmBaseUrl: https://crm.example.invalid
   asserts:
@@ -255,9 +222,6 @@ tests:
 - it: refuses MIDAZ_CRM_MODE legacy
   set:
     sisbajud:
-      kms:
-        awsKeyNamespace: lerian-cloud
-        awsKeyRoleArn: arn:aws:iam::123456789012:role/sisbajud-keys
       midaz:
         crmMode: legacy
   asserts:

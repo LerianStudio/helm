@@ -132,11 +132,11 @@ EXECUTOR_HUB_WEBHOOK_TLS_KEY_FILE: {{ printf "%s/%s" (trimSuffix "/" $whTls.moun
 {{- include $kv (dict "cm" $cm "p" $sqs "f" "maxReceiveCount" "k" "EXECUTOR_SQS_MAX_RECEIVE_COUNT" "d" "5") }}
 {{- end }}
 {{- end }}
-# --- Midaz connector (ledger URL + credentials are per institution, in the DB) ----
+# --- Midaz connector (single-tenant: URLs here, credentials in the Secret; multi-tenant: base URL only) ----
 {{- include $kv (dict "cm" $cm "p" $s.midaz "f" "crmMode" "k" "MIDAZ_CRM_MODE" "d" "embedded") }}
 {{- /* Single-tenant Midaz connection (v1.3.0): the URLs here, the client pairs in the
    Secret (sisbajud.secrets.MIDAZ_*_CLIENT_* or the existing Secret). Emitted only
-   when set; multi-tenant refuses them (_validate.tpl). */}}
+   when set; multi-tenant refuses all but the base URL (_validate.tpl). */}}
 {{- include $kv (dict "cm" $cm "p" $s.midaz "f" "baseUrl" "k" "MIDAZ_BASE_URL" "opt" true) }}
 {{- include $kv (dict "cm" $cm "p" $s.midaz "f" "authAddress" "k" "MIDAZ_AUTH_ADDRESS" "opt" true) }}
 {{- include $kv (dict "cm" $cm "p" $s.midaz "f" "crmBaseUrl" "k" "MIDAZ_CRM_BASE_URL" "opt" true) }}

@@ -1,5 +1,17 @@
 # Streaming-hub Changelog
 
+## [2.4.0](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.4.0)
+
+⚠️ Breaking changes / action required:
+- This release brings new environment variables that may need configuration in your deployment. Review the configuration for this version and set any that apply to your setup before upgrading. The changes do not name the variables. (#3603, @lerian-studio-midaz-push-bot)
+
+🧰 Maintenance:
+- Updated streaming-hub to `3.14.0` through an automated Helm chart update. (#3603, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.3.4...streaming-hub-v2.4.0)
+
+---
+
 ## [2.3.4](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.4)
 
 🧰 Maintenance:

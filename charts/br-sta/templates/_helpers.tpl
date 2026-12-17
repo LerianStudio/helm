@@ -1019,7 +1019,7 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- range $k := prepend $kmsKeys "MASTER_KEY_PROVIDER" -}}
 {{- range $src := $srcs -}}
 {{- if hasKey (index $src 1) $k -}}
-{{- fail (printf "\n\nERROR: br-sta: %s is not accepted in %s.\n  set it in common.configmap\n" $k (index $src 0)) -}}
+{{- fail (printf "\n\nERROR: br-sta: %s is not accepted in %s.\n  set: common.configmap.%s\n" $k (index $src 0) $k) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -1,5 +1,14 @@
 # Streaming-hub Changelog
 
+## [2.3.1](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.1)
+
+🛠️ Fixes:
+- A lost DNS packet now delays a lookup by at most 1 second, because streaming-hub's pods set this limit through their `dnsConfig`. This avoids long stalls when a DNS packet is dropped. (#3589, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.3.0...streaming-hub-v2.3.1)
+
+---
+
 ## [2.3.0](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.0)
 
 ✨ Features:

@@ -286,6 +286,52 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: needs no master key with aws-kms, only the role ARN and the namespace
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses aws-kms without the role ARN
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+    asserts:
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_ROLE_ARN is required with KMS_AWS_KEY_NAMESPACE"
+
+  - it: refuses CCS_CRYPTO_MASTER_KEY with aws-kms
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "CCS_CRYPTO_MASTER_KEY must not be set with KMS_AWS_KEY_NAMESPACE"
+
+  - it: renders the aws-kms variables into the ConfigMap
+    template: templates/configmap.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - equal:
+          path: data.MASTER_KEY_PROVIDER
+          value: aws-kms
+      - equal:
+          path: data.KMS_AWS_KEY_NAMESPACE
+          value: staging
+      - equal:
+          path: data.KMS_AWS_KEY_ROLE_ARN
+          value: arn:aws:iam::111111111111:role/br-ccs-kms
+
   - it: refuses a secret key in extraEnvVars
     template: templates/boot-contract.yaml
     set:

@@ -182,6 +182,17 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- end -}}
 
+{{- /* 4a. aws-kms key material: with KMS_AWS_KEY_NAMESPACE the app wraps credentials
+       under the KMS key of each institution and reads no master key. */ -}}
+{{- $kmsNs := include "br-ccs.envValue" (dict "context" $ctx "key" "KMS_AWS_KEY_NAMESPACE") -}}
+{{- if $kmsNs -}}
+{{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" "KMS_AWS_KEY_ROLE_ARN")) -}}
+{{- fail "br-ccs: KMS_AWS_KEY_ROLE_ARN is required with KMS_AWS_KEY_NAMESPACE (set brCcs.configmap.KMS_AWS_KEY_ROLE_ARN)." -}}
+{{- end -}}
+{{- if index (.Values.brCcs.secrets | default dict) "CCS_CRYPTO_MASTER_KEY" -}}
+{{- fail "br-ccs: brCcs.secrets.CCS_CRYPTO_MASTER_KEY must not be set with KMS_AWS_KEY_NAMESPACE (the KMS keys replace it)." -}}
+{{- end -}}
+{{- end -}}
 {{- if not $useExisting -}}
 {{- /* 4. License, in every environment (config_validation.go:130-139). The chart
        mounts no license file, so a LICENSE_FILE_PATH set through extraEnvVars
@@ -189,14 +200,14 @@ secret values are skipped and the app stays the last gate for them.
 {{- if not (include "br-ccs.secretValue" (dict "context" $ctx "key" "LICENSE_KEY")) -}}
 {{- fail "br-ccs: brCcs.secrets.LICENSE_KEY is required in every environment (the app refuses to boot without a license)." -}}
 {{- end -}}
-{{- /* 5. Crypto master key: hex AES-256, 64 chars (factory_crypto.go:70-77).
+{{- /* 5. Crypto master key (only without KMS_AWS_KEY_NAMESPACE): hex AES-256, 64 chars (factory_crypto.go:70-77).
        The shape check skips an argocd-vault-plugin placeholder (<path:...>):
        the plugin replaces it after the render, and the app sees the key. */ -}}
 {{- $masterKey := include "br-ccs.secretValue" (dict "context" $ctx "key" "CCS_CRYPTO_MASTER_KEY") -}}
-{{- if not $masterKey -}}
+{{- if and (not $kmsNs) (not $masterKey) -}}
 {{- fail "br-ccs: brCcs.secrets.CCS_CRYPTO_MASTER_KEY is required: AES-256 key, 64 hex chars (openssl rand -hex 32)." -}}
 {{- end -}}
-{{- if and (not (hasPrefix "<path:" $masterKey)) (not (regexMatch "^[0-9a-fA-F]{64}$" $masterKey)) -}}
+{{- if and $masterKey (not (hasPrefix "<path:" $masterKey)) (not (regexMatch "^[0-9a-fA-F]{64}$" $masterKey)) -}}
 {{- fail (printf "br-ccs: brCcs.secrets.CCS_CRYPTO_MASTER_KEY must be 64 hex chars (openssl rand -hex 32); got %d chars or a non-hex value." (len $masterKey)) -}}
 {{- end -}}
 {{- end -}}

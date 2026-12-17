@@ -113,7 +113,7 @@ render, because `extraEnvVars` is rendered into the ConfigMap in plaintext. Put 
 | `REPORTER_CLIENT_ID/SECRET`, `STA_CLIENT_ID/SECRET` | Required with auth on in single-tenant mode, even with `STA_ENABLED=false`. |
 | `OBJECT_STORAGE_{STA,CCS}_SSE_ALGORITHM` | Required: both buckets are always bound. `AES256` (recommended) or `none` in development only; `aws:kms` is refused. |
 | `LICENSE_KEY` | Required in every environment. The chart mounts no license file, so `LICENSE_FILE_PATH` does not count. |
-| `CCS_CRYPTO_MASTER_KEY` | Required, 64 hex chars. An argocd-vault-plugin placeholder (`<path:...>`) passes the shape check; the plugin replaces it after the render. |
+| `CCS_CRYPTO_MASTER_KEY` | Required without `KMS_AWS_KEY_NAMESPACE`, 64 hex chars. An argocd-vault-plugin placeholder (`<path:...>`) passes the shape check; the plugin replaces it after the render. With `KMS_AWS_KEY_NAMESPACE` set (`MASTER_KEY_PROVIDER=aws-kms`) the render requires `KMS_AWS_KEY_ROLE_ARN` and refuses the master key. |
 | `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS` | Required with `ENV_NAME=production`; no `0.0.0.0/0` or `*`. |
 | `REPORTER_TEMPLATE_{NAME,ID}_<t>` | One per template: `CCS0002`, `CCS0004` and `ACCS005`; only `ACCS005` with `CCS_DETAIL_MESSAGE_EMIT_ENABLED=false`. |
 | `ALLOW_INSECURE_REDIS` | The app refuses plaintext Valkey unless it is `"true"`. The chart sets it only for the bundled valkey (it serves no TLS: `REDIS_HOST` empty or exactly its Service name), `"false"` for any other `REDIS_HOST`, a short Service name included, unless you set it yourself. The app reads only `REDIS_HOST` and `REDIS_PASSWORD`. A private CA mounts from the Secret named by `brCcs.valkeyCaSecret` (key `valkey-ca.pem`). |
@@ -134,7 +134,7 @@ placeholder `00000000` in the BACEN envelope. Set it to the real value.
 |-----|----------|-------|
 | `POSTGRES_PASSWORD` | Single-tenant | Single-sourced from the bundled subchart Secret when `postgresql.enabled=true`; supply here for external Postgres. |
 | `REDIS_PASSWORD` | Yes | Single-sourced from the bundled valkey Secret when `valkey.enabled=true`; supply here for external Redis. |
-| `CCS_CRYPTO_MASTER_KEY` | Yes | AES-256-GCM master key, 64 hex chars (`openssl rand -hex 32`). The render fails without it. |
+| `CCS_CRYPTO_MASTER_KEY` | Without `KMS_AWS_KEY_NAMESPACE` | AES-256-GCM master key, 64 hex chars (`openssl rand -hex 32`). The render fails without it, and refuses it with `KMS_AWS_KEY_NAMESPACE`. |
 | `LICENSE_KEY` | Yes | Lerian license key, checked at boot in every environment. |
 | `REPORTER_CLIENT_ID` / `REPORTER_CLIENT_SECRET` | With auth on, single-tenant | M2M credentials for the Reporter. |
 | `STA_CLIENT_ID` / `STA_CLIENT_SECRET` | With auth on, single-tenant | M2M credentials for STA, required even with `STA_ENABLED=false`. |

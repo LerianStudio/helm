@@ -295,7 +295,7 @@ brCcs:
     # MULTI_TENANT_REDIS_PASSWORD: ""
     # MULTI_TENANT_REDIS_CA_CERT: ""
 
-    # Crypto key (REQUIRED)
+    # Crypto key (REQUIRED unless MASTER_KEY_PROVIDER=aws-kms, which refuses it)
     # CCS_CRYPTO_MASTER_KEY — AES-256-GCM master key, 64 hex chars (openssl rand -hex 32).
     CCS_CRYPTO_MASTER_KEY: ""
     # License (lib-license-go) — validated at boot against the Lerian license

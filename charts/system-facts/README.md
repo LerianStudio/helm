@@ -228,6 +228,7 @@ It renders a Deployment, ConfigMap, Secret and ServiceAccount, and **no** Servic
 | `worker.multiTenant.enabled`, `.env` | `MULTI_TENANT_ENABLED`, `ENV_NAME` | `env` required when enabled |
 | `worker.multiTenant.tenantManagerUrl`, `worker.secrets.MULTI_TENANT_SERVICE_API_KEY` | `MULTI_TENANT_URL`, `MULTI_TENANT_SERVICE_API_KEY` | default empty: off. Both or neither. See [Tenants without System Facts](#tenants-without-system-facts) |
 | `worker.products` | `WORKER_PRODUCTS` | default `[]`: every product. System Facts producer names `midaz`, `plugin-br-pix-jd`; `plugin-br-pix-jd` requires `midaz`. Rendered comma-joined in the given order |
+| `worker.otel.enabled`, `.endpoint` | `ENABLE_TELEMETRY`, `OTEL_EXPORTER_OTLP_ENDPOINT` | default `false`. With no endpoint, the pod ships to the collector on its own node, see [Worker telemetry](#worker-telemetry) |
 | `worker.systemFacts.allowInsecureHttp` | `SYSTEM_FACTS_ALLOW_INSECURE_HTTP` | default `false`, always rendered. `true` admits plain `http://` for `url`, `authUrl` and `worker.multiTenant.tenantManagerUrl`; only inside a namespace whose pod-to-pod traffic is already encrypted (istio ambient). The worker logs a WARN at every boot |
 
 The consumer switch (`STREAMING_CONSUMER_ENABLED=true`) is always rendered. The chart **refuses to render** when:
@@ -279,6 +280,12 @@ worker:
 - **With `worker.useExistingSecret`**, the Secret must hold `MULTI_TENANT_SERVICE_API_KEY` if and only if `tenantManagerUrl` is set. A Secret shared with the API already holds the key: without the URL, worker `1.3.0` refuses to boot.
 - `global.multiTenant.url` is not inherited: the URL alone would stop the worker from booting.
 - It needs worker `1.3.0` or later. An older image ignores both values.
+
+### Worker telemetry
+
+With `worker.otel.enabled: true` and no endpoint, the worker ships metrics and traces to the collector on its own node at `http://$(HOST_IP):4317`, like the API. The chart sets `HOST_IP`, `OTEL_EXPORTER_OTLP_ENDPOINT` and `ALLOW_INSECURE_OTEL` on the container. An endpoint in `worker.otel.endpoint`, `worker.configmap`, `worker.extraEnvVars` or `worker.secrets` is kept, and the chart then adds none of the three: a plaintext endpoint in production needs its own `ALLOW_INSECURE_OTEL`. An `ALLOW_INSECURE_OTEL` only in `worker.secrets` is kept too. The chart cannot see inside `worker.existingSecretName`: do not keep either key there with telemetry on, or the chart's values win over it.
+
+The `ALLOW_INSECURE_OTEL` value is the worker's own (`worker.configmap` or `worker.extraEnvVars`), else `global.observability.allowInsecureOtel`, else `node-local collector on the pod's own node`. `global.observability.enabled` and `.otlpEndpoint` do not apply to the worker.
 
 ### AWS credentials for the worker (IAM Roles Anywhere)
 

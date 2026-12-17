@@ -584,10 +584,13 @@ worker:
     # broker preflight failure (missing or ungranted topic) into a boot refusal.
     requireSecurity: "true"
   otel:
+    # -- ENABLE_TELEMETRY. With no endpoint, the pod ships to the node-local collector at
+    # $(HOST_IP):4317 in plaintext, with ALLOW_INSECURE_OTEL set (see the README).
     enabled: false
     serviceName: ""
     libraryName: ""
     deploymentEnvironment: ""
+    # -- OTEL_EXPORTER_OTLP_ENDPOINT. Set it to use another collector instead
     endpoint: ""
   # --- Go durations (30s, 2m); blank keeps the 30s defaults ---
   timing:

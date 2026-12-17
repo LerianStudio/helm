@@ -234,7 +234,7 @@ To take a single key from a Secret the chart does not manage (ESO/Vault), use `c
 
 The render fails with the exact value to set (mirroring the image's boot validation) when:
 
-- `MASTER_KEYS` is missing, malformed (not `version:key`, or not hex), or `MASTER_KEY_VERSION` is not one of its versions; `MASTER_KEY_PROVIDER` is set to anything but `envvar`, `aws-kms` or blank; with `aws-kms`, `KMS_AWS_KEY_ROLE_ARN` or `KMS_AWS_KEY_NAMESPACE` is missing on a pod (set them, and `AWS_REGION`, in `common.configmap`), or the manager or worker image is below `1.7.0-beta.8`; the provider and these keys are read per pod (`common.configmap`, then `worker.configmap`, then `extraEnvVars`);
+- `MASTER_KEYS` is missing, malformed (not `version:key`, or not hex), or `MASTER_KEY_VERSION` is not one of its versions; `MASTER_KEY_PROVIDER` is set to anything but `envvar`, `aws-kms` or blank; with `aws-kms`, `KMS_AWS_KEY_ROLE_ARN` or `KMS_AWS_KEY_NAMESPACE` is missing on a pod (set them, and `AWS_REGION`, in `common.configmap`), or the manager or worker image is below `1.7.0-beta.8`; the provider and these keys are read per pod (`common.configmap`, then `worker.configmap`, then `extraEnvVars` and `common.secretRefs`), and the render refuses a manager and worker that resolve different values for them; a `@digest` suffix on a tag is ignored by the image check;
 - `PLUGIN_AUTH_ENABLED` is `false` outside a development-class environment, or `true` without `PLUGIN_AUTH_HOST`;
 - `POSTGRES_HOST`, `REDIS_HOST` or `REDIS_PASSWORD` are empty (both tenancy modes: the installation's Postgres and Valkey);
 - neither `LICENSE_KEY` nor `common.licenseFile.existingSecret` is set (every environment);

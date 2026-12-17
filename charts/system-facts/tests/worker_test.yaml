@@ -929,6 +929,17 @@ tests:
           path: stringData.MULTI_TENANT_URL
           value: https://tenant-manager.example.com
 
+  - it: refuses a plain http Tenant Manager URL set in the Secret
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.secrets.MULTI_TENANT_URL: http://tenant-manager:4003
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_URL is .*plain http is not allowed"
+
   # The ConfigMap wins over the Secret in envFrom, so a blank override removes the key.
   - it: refuses a blank key override in the configmap
     template: templates/worker-deployment.yaml

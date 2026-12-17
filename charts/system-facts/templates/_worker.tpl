@@ -252,7 +252,8 @@ leaving an operator to read a CrashLoopBackOff.
 {{- if and $tmKey (not $tmUrl) (or (not $w.useExistingSecret) (hasKey $cfg "MULTI_TENANT_URL")) -}}
 {{- fail "system-facts: worker.secrets.MULTI_TENANT_SERVICE_API_KEY needs worker.multiTenant.tenantManagerUrl: the worker refuses to boot with only one of the two. Set both to skip tenants that are not linked to System Facts, or neither." -}}
 {{- end -}}
-{{- if get $cfg "MULTI_TENANT_URL" -}}
+{{- if $tmUrl -}}
+{{- $_ := set $cfg "MULTI_TENANT_URL" $tmUrl -}}
 {{- $urls = append $urls "MULTI_TENANT_URL" -}}
 {{- end -}}
 {{- end -}}

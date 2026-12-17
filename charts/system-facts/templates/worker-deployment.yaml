@@ -77,7 +77,8 @@ spec:
             {{- $cfg := include "system-facts.worker.configData" . | fromJson }}
             {{- $ownSec := ternary dict (include "system-facts.worker.secretData" . | fromJson) (eq (toString $w.useExistingSecret) "true") }}
             {{- $telemetry := has (trim (get $cfg "ENABLE_TELEMETRY")) (list "1" "t" "T" "TRUE" "true" "True") }}
-            {{- if and $telemetry (not (get $cfg "OTEL_EXPORTER_OTLP_ENDPOINT")) (not (get $ownSec "OTEL_EXPORTER_OTLP_ENDPOINT")) }}
+            {{- $endpoint := ternary (get $cfg "OTEL_EXPORTER_OTLP_ENDPOINT") (get $ownSec "OTEL_EXPORTER_OTLP_ENDPOINT") (hasKey $cfg "OTEL_EXPORTER_OTLP_ENDPOINT") }}
+            {{- if and $telemetry (not (trim $endpoint)) }}
             {{- $secretAllow := and (hasKey $ownSec "ALLOW_INSECURE_OTEL") (not (hasKey $cfg "ALLOW_INSECURE_OTEL")) }}
             {{- include "lerian-common.otel.podEnv" (dict "context" $ "configmap" $cfg "port" 4317 "allowInsecure" (not $secretAllow)) | nindent 12 }}
             {{- end }}

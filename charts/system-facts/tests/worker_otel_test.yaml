@@ -188,3 +188,16 @@ tests:
           any: true
           content:
             name: ALLOW_INSECURE_OTEL
+
+  # The ConfigMap wins over the Secret in envFrom: a blank endpoint there removes the Secret's.
+  - it: uses the node-local collector when the configmap blanks the Secret endpoint
+    set:
+      worker.otel.enabled: true
+      worker.secrets.OTEL_EXPORTER_OTLP_ENDPOINT: https://otel.example:4317
+      worker.configmap.OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://$(HOST_IP):4317

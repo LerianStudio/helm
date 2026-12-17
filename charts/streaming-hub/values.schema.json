@@ -374,7 +374,9 @@
               "STREAMING_HUB_ROLE",
               "STREAMING_HUB_SWAGGER_ENABLED",
               "STREAMING_HUB_TENANT_ID",
-              "ALLOW_INSECURE_OTEL"
+              "ALLOW_INSECURE_OTEL",
+              "TRUSTED_PROXIES",
+              "AUTH_CACHE_TTL"
             ]
           }
         },

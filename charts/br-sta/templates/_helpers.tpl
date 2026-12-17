@@ -459,6 +459,9 @@ it outside development, rc.10 binds each client's database and streaming.
 */}}
 {{- define "br-sta.minMultiTenantImage" -}}1.5.0-rc.10{{- end -}}
 
+{{/* br-sta.minKMSImage — the first image that accepts MASTER_KEY_PROVIDER=aws-kms (1.6.x refuses any provider but envvar at boot). */}}
+{{- define "br-sta.minKMSImage" -}}1.7.0-beta.8{{- end -}}
+
 {{/* br-sta.managerTag / br-sta.workerTag — the image tag each component runs (root context). */}}
 {{- define "br-sta.managerTag" -}}{{ .Values.manager.image.tag | default .Chart.AppVersion }}{{- end -}}
 {{- define "br-sta.workerTag" -}}{{ .Values.worker.image.tag | default .Values.manager.image.tag | default .Chart.AppVersion }}{{- end -}}
@@ -1008,19 +1011,32 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- end -}}
 {{- end -}}
 {{- /* Credential envelope encryption: envvar reads key material from MASTER_KEYS; aws-kms
-   takes it from the KMS key of each institution and reads no MASTER_KEYS. */ -}}
-{{- $cmx := $c.configmap | default dict -}}
-{{- $provider := toString (index $cmx "MASTER_KEY_PROVIDER" | default "") -}}
+   takes it from the KMS key of each institution and reads no MASTER_KEYS. Each pod reads
+   common.configmap, then its own configmap (worker), then its explicit env: resolve per pod. */ -}}
+{{- $needMasterKeys := false -}}
+{{- range $comp := ternary (list "manager" "worker") (list "manager") $.Values.worker.enabled -}}
+{{- $podEnv := include "br-sta.componentExtraEnv" (dict "root" $ "component" $comp) | fromYaml | default dict -}}
+{{- $own := ternary ($.Values.worker.configmap | default dict) dict (eq $comp "worker") -}}
+{{- $eff := mergeOverwrite (deepCopy ($c.configmap | default dict)) $own $podEnv -}}
+{{- $provider := toString (index $eff "MASTER_KEY_PROVIDER" | default "") -}}
 {{- if not (has $provider (list "" "envvar" "aws-kms")) -}}
-{{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q).\n" $provider) -}}
+{{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q, %s pod).\n" $provider $comp) -}}
 {{- end -}}
 {{- if eq $provider "aws-kms" -}}
 {{- range $k := list "KMS_AWS_KEY_ROLE_ARN" "KMS_AWS_KEY_NAMESPACE" -}}
-{{- if not (trim (toString (index $cmx $k | default ""))) -}}
-{{- fail (printf "\n\nERROR: br-sta: %s is required with MASTER_KEY_PROVIDER=aws-kms.\n  set: common.configmap.%s\n" $k $k) -}}
+{{- if not (trim (toString (index $eff $k | default ""))) -}}
+{{- fail (printf "\n\nERROR: br-sta: %s is required with MASTER_KEY_PROVIDER=aws-kms (%s pod).\n  set: common.configmap.%s\n" $k $comp $k) -}}
 {{- end -}}
+{{- end -}}
+{{- $tag := include (printf "br-sta.%sTag" $comp) $ -}}
+{{- if include "br-sta.tagBelow" (dict "tag" $tag "min" (include "br-sta.minKMSImage" $)) -}}
+{{- fail (printf "\n\nERROR: br-sta: the %s image %s cannot open aws-kms credentials: MASTER_KEY_PROVIDER=aws-kms needs %s or later.\n  set: %s.image.tag, or MASTER_KEY_PROVIDER=envvar\n" $comp $tag (include "br-sta.minKMSImage" $) $comp) -}}
 {{- end -}}
 {{- else -}}
+{{- $needMasterKeys = true -}}
+{{- end -}}
+{{- end -}}
+{{- if $needMasterKeys -}}
 {{- $keyVersion := trim (toString (index $data "MASTER_KEY_VERSION")) -}}
 {{- if not $keyVersion -}}
 {{- fail "\n\nERROR: br-sta: MASTER_KEY_VERSION is required (the active version inside MASTER_KEYS).\n  set: common.credentials.masterKeyVersion\n" -}}

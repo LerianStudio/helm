@@ -35,7 +35,7 @@ The three images follow `appVersion` unless pinned.
 | BACEN STA (RSFN) | The upstream: `sta-h.bcb.gov.br` (homologation) / `sta.bcb.gov.br` (production) | `common.bacen.environment` |
 | Tenant manager (multi-tenant mode) | Each client's brokers, database and buckets | `global.multiTenant` + `secrets.MULTI_TENANT_SERVICE_API_KEY` |
 
-The BACEN operator credentials and the inbound-source configs are **not** configured through this chart: they are registered through the API (`/v1/credentials`, the config API). The credentials are stored envelope-encrypted under `MASTER_KEYS`.
+The BACEN operator credentials and the inbound-source configs are **not** configured through this chart: they are registered through the API (`/v1/credentials`, the config API). The credentials are stored envelope-encrypted under `MASTER_KEYS`, or under a KMS key per institution with `MASTER_KEY_PROVIDER=aws-kms`. `aws-kms` needs a manager and worker image of `1.7.0-beta.8` or later (the render refuses an older one), and it cannot open credentials sealed under `MASTER_KEYS`: switch an install only while it holds no stored credentials (none registered through `/v1/credentials`), or re-create them after the switch. Until then keep `envvar` and `MASTER_KEYS`.
 
 ---
 
@@ -234,7 +234,7 @@ To take a single key from a Secret the chart does not manage (ESO/Vault), use `c
 
 The render fails with the exact value to set (mirroring the image's boot validation) when:
 
-- `MASTER_KEYS` is missing, malformed (not `version:key`, or not hex), or `MASTER_KEY_VERSION` is not one of its versions; `MASTER_KEY_PROVIDER` is set to anything but `envvar`, `aws-kms` or blank; with `aws-kms`, `KMS_AWS_KEY_ROLE_ARN` or `KMS_AWS_KEY_NAMESPACE` is missing (set them, and `AWS_REGION`, in `common.configmap`);
+- `MASTER_KEYS` is missing, malformed (not `version:key`, or not hex), or `MASTER_KEY_VERSION` is not one of its versions; `MASTER_KEY_PROVIDER` is set to anything but `envvar`, `aws-kms` or blank; with `aws-kms`, `KMS_AWS_KEY_ROLE_ARN` or `KMS_AWS_KEY_NAMESPACE` is missing on a pod (set them, and `AWS_REGION`, in `common.configmap`), or the manager or worker image is below `1.7.0-beta.8`; the provider and these keys are read per pod (`common.configmap`, then `worker.configmap`, then `extraEnvVars`);
 - `PLUGIN_AUTH_ENABLED` is `false` outside a development-class environment, or `true` without `PLUGIN_AUTH_HOST`;
 - `POSTGRES_HOST`, `REDIS_HOST` or `REDIS_PASSWORD` are empty (both tenancy modes: the installation's Postgres and Valkey);
 - neither `LICENSE_KEY` nor `common.licenseFile.existingSecret` is set (every environment);

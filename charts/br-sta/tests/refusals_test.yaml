@@ -114,6 +114,15 @@ tests:
   - it: aws-kms renders its variables and needs no MASTER_KEYS
     template: templates/common/configmap.yaml
     set:
+      migrations:
+        image:
+          tag: 1.7.0-beta.8
+      manager:
+        image:
+          tag: 1.7.0-beta.8
+      worker:
+        image:
+          tag: 1.7.0-beta.8
       common:
         secrets:
           MASTER_KEYS: null
@@ -137,6 +146,15 @@ tests:
           value: us-east-2
   - it: refuses aws-kms without the role ARN
     set:
+      migrations:
+        image:
+          tag: 1.7.0-beta.8
+      manager:
+        image:
+          tag: 1.7.0-beta.8
+      worker:
+        image:
+          tag: 1.7.0-beta.8
       common:
         secrets:
           MASTER_KEYS: null
@@ -148,6 +166,15 @@ tests:
           errorPattern: "KMS_AWS_KEY_ROLE_ARN is required with MASTER_KEY_PROVIDER=aws-kms"
   - it: refuses aws-kms without the key namespace
     set:
+      migrations:
+        image:
+          tag: 1.7.0-beta.8
+      manager:
+        image:
+          tag: 1.7.0-beta.8
+      worker:
+        image:
+          tag: 1.7.0-beta.8
       common:
         configmap:
           MASTER_KEY_PROVIDER: aws-kms
@@ -155,6 +182,71 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "KMS_AWS_KEY_NAMESPACE is required with MASTER_KEY_PROVIDER=aws-kms"
+  - it: refuses aws-kms on an image that predates it
+    set:
+      common:
+        secrets:
+          MASTER_KEYS: null
+        configmap:
+          MASTER_KEY_PROVIDER: aws-kms
+          KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-sta-kms
+          KMS_AWS_KEY_NAMESPACE: lerian
+      manager:
+        image:
+          tag: 1.7.0-beta.7
+    asserts:
+      - failedTemplate:
+          errorPattern: "manager image 1.7.0-beta.7 cannot open aws-kms credentials: .* needs 1.7.0-beta.8 or later"
+  - it: refuses a worker that sets envvar without MASTER_KEYS
+    set:
+      common:
+        secrets:
+          MASTER_KEYS: null
+        configmap:
+          MASTER_KEY_PROVIDER: aws-kms
+          KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-sta-kms
+          KMS_AWS_KEY_NAMESPACE: lerian
+      migrations:
+        image:
+          tag: 1.7.0-beta.8
+      manager:
+        image:
+          tag: 1.7.0-beta.8
+      worker:
+        image:
+          tag: 1.7.0-beta.8
+        configmap:
+          MASTER_KEY_PROVIDER: envvar
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEYS is required"
+  - it: counts KMS variables given as extraEnvVars on a pod
+    template: templates/common/configmap.yaml
+    set:
+      common:
+        secrets:
+          MASTER_KEYS: null
+        configmap:
+          MASTER_KEY_PROVIDER: aws-kms
+      migrations:
+        image:
+          tag: 1.7.0-beta.8
+      manager:
+        image:
+          tag: 1.7.0-beta.8
+        extraEnvVars:
+          - {name: KMS_AWS_KEY_ROLE_ARN, value: "arn:aws:iam::111111111111:role/br-sta-kms"}
+          - {name: KMS_AWS_KEY_NAMESPACE, value: lerian}
+      worker:
+        image:
+          tag: 1.7.0-beta.8
+        extraEnvVars:
+          - {name: KMS_AWS_KEY_ROLE_ARN, value: "arn:aws:iam::111111111111:role/br-sta-kms"}
+          - {name: KMS_AWS_KEY_NAMESPACE, value: lerian}
+    asserts:
+      - equal:
+          path: data.MASTER_KEY_PROVIDER
+          value: aws-kms
   - it: refuses missing MASTER_KEYS
     set:
       common:

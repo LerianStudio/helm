@@ -39,9 +39,9 @@ The Reporter plugin provides a flexible document templating system that enables 
 
 ## Prerequisites
 
-- Kubernetes 1.23+ (1.27+ with the default pod-spread preset, see [Pod Spreading](#pod-spreading-globalschedulingspread); the chart does not set `kubeVersion`, so Helm does not enforce this)
+- Kubernetes 1.23+ (1.27+ with the default pod-spread preset, see [Pod Spreading](#pod-spreading-globalschedulingspread); 1.29+ with `worker.validator.enabled`, which needs native sidecars; the chart does not set `kubeVersion`, so Helm does not enforce this)
 - Helm 3.8.0+
-- KEDA 2.0+ (can be installed by the chart or externally)
+- KEDA 2.0+ (can be installed by the chart or externally); KEDA 2.12+ for the ScaledJob with `worker.validator.enabled`
 - PV provisioner support in the underlying infrastructure (for MongoDB, SeaweedFS, and RabbitMQ persistence)
 
 ## Release Name and Namespace
@@ -251,6 +251,11 @@ template exactly, set `global.scheduling.spread.enabled: false`.
 | `worker.image.tag` | Worker image tag | `4.7.0-beta.1` |
 | `worker.image.pullPolicy` | Worker image pull policy | `IfNotPresent` |
 | `worker.resources` | CPU/Memory resource requests/limits | See `values.yaml` |
+| `worker.validator.enabled` | Run the BCB SCR 3040 validator as a native sidecar of the worker (Kubernetes 1.29+); needs `worker.validator.image.tag`; the image is private on ghcr, so `worker.imagePullSecrets` (or a node credential) must read `ghcr.io/lerianstudio` | `false` |
+| `worker.validator.image.repository` | Validator image repository | `ghcr.io/lerianstudio/reporter-validator` |
+| `worker.validator.image.tag` | Validator image tag (required when enabled) | `""` |
+| `worker.validator.image.pullPolicy` | Validator image pull policy | `IfNotPresent` |
+| `worker.validator.resources` | Validator CPU/Memory requests/limits | See `values.yaml` |
 | `worker.useExistingSecret` | Use an existing secret instead of creating a new one | `false` |
 | `worker.existingSecretName` | Name of the existing secret to use | `""` |
 | `worker.licenseFile.existingSecret` | Secret holding the signed licence file (key `license`), mounted as a directory at `/etc/lerian/license` and replacing `LICENSE_KEY`; file mode needs an image on lib-license-go v5 | `""` |

@@ -752,6 +752,44 @@
           "type": "array",
           "description": "Secrets for pulling images from a private registry"
         },
+        "validator": {
+          "type": "object",
+          "description": "BCB SCR 3040 validator run as a native sidecar of the worker (Kubernetes 1.29+); the worker reaches it on 127.0.0.1:8090",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Run the validator sidecar in the worker Deployment and the KEDA ScaledJob; requires image.tag"
+            },
+            "image": {
+              "type": "object",
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "default": "ghcr.io/lerianstudio/reporter-validator",
+                  "description": "Repository for the validator image"
+                },
+                "tag": {
+                  "type": "string",
+                  "default": "",
+                  "description": "Validator image tag; required when enabled"
+                },
+                "pullPolicy": {
+                  "type": "string",
+                  "default": "IfNotPresent",
+                  "description": "Image pull policy"
+                }
+              },
+              "additionalProperties": true
+            },
+            "resources": {
+              "type": "object",
+              "description": "Validator resources: one JVM at a time, about 440 MB at the 50k-operation cap",
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": true
+        },
         "nameOverride": {
           "default": "",
           "description": "Overrides the default generated name by Helm"

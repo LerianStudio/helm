@@ -70,6 +70,9 @@ spec:
                 done;
                 echo "$svc is ready!";
               done;
+        {{- with (include "reporter.worker.validatorSidecar" . | trim) }}
+        {{- . | nindent 8 }}
+        {{- end }}
       containers:
         - name: {{ include "plugin-worker.fullname" . }}
           securityContext:
@@ -134,6 +137,10 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if .Values.worker.validator.enabled }}
+        - name: validator-tmp
+          emptyDir: {}
+        {{- end }}
       {{- with .Values.worker.extraVolumes }}
       {{- toYaml . | nindent 8 }}
       {{- end }}

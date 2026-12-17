@@ -183,20 +183,34 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 
 {{- /* 4a. Key mode: MASTER_KEY_PROVIDER blank or envvar wraps credentials under the master key;
-       aws-kms uses one KMS key per tenant and declarant (documents and declarant keysets),
-       needing KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN and no master key. */ -}}
+       aws-kms uses one KMS key per tenant and declarant, needing KMS_AWS_KEY_NAMESPACE,
+       KMS_AWS_KEY_ROLE_ARN, AWS_REGION, image 1.4.0+ and no master key. */ -}}
 {{- $provider := include "br-ccs.envValue" (dict "context" $ctx "key" "MASTER_KEY_PROVIDER") -}}
 {{- if not (has $provider (list "" "envvar" "aws-kms")) -}}
 {{- fail (printf "br-ccs: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q)." $provider) -}}
 {{- end -}}
 {{- if eq $provider "aws-kms" -}}
-{{- range $k := list "KMS_AWS_KEY_NAMESPACE" "KMS_AWS_KEY_ROLE_ARN" -}}
+{{- /* 1.4.0 is the first image that reads aws-kms; ">=1.4.0-0" admits its prereleases. */ -}}
+{{- $kmsTag := first (splitList "@" (include "br-ccs.defaultTag" .)) -}}
+{{- if not (semverCompare ">=1.4.0-0" $kmsTag) -}}
+{{- fail (printf "br-ccs: MASTER_KEY_PROVIDER=aws-kms needs br-ccs 1.4.0 or later; the image tag is %s (set brCcs.image.tag). 1.4.0 cannot read data 1.3.1 wrote: follow the br-ccs runbook before the cutover." $kmsTag) -}}
+{{- end -}}
+{{- range $k := list "KMS_AWS_KEY_NAMESPACE" "KMS_AWS_KEY_ROLE_ARN" "AWS_REGION" -}}
 {{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" $k)) -}}
 {{- fail (printf "br-ccs: %s is required with MASTER_KEY_PROVIDER=aws-kms (set brCcs.configmap.%s)." $k $k) -}}
 {{- end -}}
 {{- end -}}
+{{- if not (regexMatch "^[a-z0-9]{1,32}$" (include "br-ccs.envValue" (dict "context" $ctx "key" "KMS_AWS_KEY_NAMESPACE"))) -}}
+{{- fail "br-ccs: KMS_AWS_KEY_NAMESPACE must match ^[a-z0-9]{1,32}$ (lowercase letters and digits, no hyphen)." -}}
+{{- end -}}
 {{- if index (.Values.brCcs.secrets | default dict) "CCS_CRYPTO_MASTER_KEY" -}}
 {{- fail "br-ccs: brCcs.secrets.CCS_CRYPTO_MASTER_KEY must not be set with MASTER_KEY_PROVIDER=aws-kms (the KMS keys replace it)." -}}
+{{- end -}}
+{{- else -}}
+{{- range $k := list "KMS_AWS_KEY_NAMESPACE" "KMS_AWS_KEY_ROLE_ARN" -}}
+{{- if include "br-ccs.envValue" (dict "context" $ctx "key" $k) -}}
+{{- fail (printf "br-ccs: %s needs MASTER_KEY_PROVIDER=aws-kms (the image refuses it otherwise)." $k) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- if not $useExisting -}}

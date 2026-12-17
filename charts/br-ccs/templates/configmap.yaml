@@ -235,7 +235,7 @@ data:
   # secrets live in the Secret; multi-tenant reads each client's pair from AWS Secrets Manager.
   # =====================================================================
   {{- /* Region of the Secrets Manager holding each client's machine credentials
-     (multi-tenant only; the render requires it there). */}}
+     (required by multi-tenant and by aws-kms). */}}
   {{- if and $cm.AWS_REGION (not (hasKey $extra "AWS_REGION")) }}
   AWS_REGION: {{ $cm.AWS_REGION | quote }}
   {{- end }}

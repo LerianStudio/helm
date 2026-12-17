@@ -290,6 +290,7 @@ tests:
     template: templates/boot-contract.yaml
     set:
       brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
       brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
       brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
     asserts:
@@ -300,19 +301,39 @@ tests:
     template: templates/boot-contract.yaml
     set:
       brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
       brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
     asserts:
       - failedTemplate:
-          errorPattern: "KMS_AWS_KEY_ROLE_ARN is required with KMS_AWS_KEY_NAMESPACE"
+          errorPattern: "KMS_AWS_KEY_ROLE_ARN is required with MASTER_KEY_PROVIDER=aws-kms"
+
+  - it: refuses aws-kms without the namespace
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_NAMESPACE is required with MASTER_KEY_PROVIDER=aws-kms"
+
+  - it: refuses an unknown MASTER_KEY_PROVIDER
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.MASTER_KEY_PROVIDER: kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEY_PROVIDER must be envvar, aws-kms or blank"
 
   - it: refuses CCS_CRYPTO_MASTER_KEY with aws-kms
     template: templates/boot-contract.yaml
     set:
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
       brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
       brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
     asserts:
       - failedTemplate:
-          errorPattern: "CCS_CRYPTO_MASTER_KEY must not be set with KMS_AWS_KEY_NAMESPACE"
+          errorPattern: "CCS_CRYPTO_MASTER_KEY must not be set with MASTER_KEY_PROVIDER=aws-kms"
 
   - it: renders the aws-kms variables into the ConfigMap
     template: templates/configmap.yaml

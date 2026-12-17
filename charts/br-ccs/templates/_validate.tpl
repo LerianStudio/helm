@@ -182,9 +182,9 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- end -}}
 
-{{- /* 4a. Key mode, as the app resolves it (config_runtime.go KeyMode): MASTER_KEY_PROVIDER
-       blank or envvar wraps credentials under the master key; aws-kms under the KMS key
-       of each institution, needing both KMS_AWS_KEY_* and no master key. */ -}}
+{{- /* 4a. Key mode: MASTER_KEY_PROVIDER blank or envvar wraps credentials under the master key;
+       aws-kms uses one KMS key per tenant and declarant (documents and declarant keysets),
+       needing KMS_AWS_KEY_NAMESPACE and KMS_AWS_KEY_ROLE_ARN and no master key. */ -}}
 {{- $provider := include "br-ccs.envValue" (dict "context" $ctx "key" "MASTER_KEY_PROVIDER") -}}
 {{- if not (has $provider (list "" "envvar" "aws-kms")) -}}
 {{- fail (printf "br-ccs: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q)." $provider) -}}

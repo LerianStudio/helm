@@ -1,0 +1,34 @@
+apiVersion: v2
+name: charter-helm
+description: A Helm chart for the Charter, the service of the Lerian accounting module
+type: application
+annotations:
+  lerian.studio/chart-type: single-service
+home: https://github.com/LerianStudio/helm/tree/main/charts/charter
+sources:
+  - https://github.com/LerianStudio/helm/tree/main/charts/charter
+maintainers:
+  - name: "Lerian Studio"
+    email: "support@lerian.studio"
+version: 1.0.0
+appVersion: "1.0.0-beta.6"
+keywords:
+  - charter
+  - accounting
+  - lerian
+icon: https://avatars.githubusercontent.com/u/148895005?s=200&v=4
+# Bitnami subcharts are DECLARED (exact pins, condition-gated) so the chart can
+# optionally bundle its own datastores, but they default to DISABLED: Postgres
+# and Valkey are EXTERNAL and pre-provisioned unless enabled below.
+dependencies:
+  - name: lerian-common-helm
+    version: "2.7.0"
+    repository: "oci://ghcr.io/lerianstudio"
+  - name: postgresql
+    version: "16.3.5"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: postgresql.enabled
+  - name: valkey
+    version: "2.4.7"
+    repository: "oci://registry-1.docker.io/bitnamicharts"
+    condition: valkey.enabled

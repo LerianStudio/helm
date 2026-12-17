@@ -379,6 +379,19 @@ For implementation and configuration details, see the [README](https://charts.le
 | `1.5.0` | 1.3.0 |
 -----------------
 
+### Charter
+
+Charter, the service of the Lerian accounting module.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/charter).
+
+#### Application Version Mapping
+
+| Chart Version | Charter Version |
+| :---: | :---: |
+| `1.0.0` | 1.0.0-beta.1 |
+-----------------
+
 ### Lerian Consul
 
 Single-node Consul service-discovery backend for lib-service-discovery in BYOC deployments, wrapping the official HashiCorp Consul chart.

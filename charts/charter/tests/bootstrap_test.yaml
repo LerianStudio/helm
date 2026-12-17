@@ -58,3 +58,30 @@ tests:
       - notMatchRegex:
           path: spec.template.spec.containers[0].command[2]
           pattern: CREATEDB
+
+  - it: runs the Job as a pre-sync hook after its Secret, so the role and database precede the migrations
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+        template: templates/bootstrap-postgres.yaml
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+        template: templates/bootstrap-postgres.yaml
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-weight"]
+          value: "-1"
+        template: templates/bootstrap-postgres.yaml
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+        template: templates/bootstrap-secret.yaml
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+        template: templates/bootstrap-secret.yaml
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-2"
+        template: templates/bootstrap-secret.yaml

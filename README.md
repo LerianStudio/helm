@@ -63,7 +63,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `5.4.9` | 4.15.0 | 4.15.0 |
+| `5.5.0` | 4.15.0 | 4.15.0 |
 -----------------
 
 ### Plugin BR Bank Transfer 

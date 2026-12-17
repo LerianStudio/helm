@@ -628,6 +628,17 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "migrations.image.tag 1.4.2 is below the app image 1.5.0"
+  - it: refuses the default migrations image below a digest-pinned app image
+    set:
+      manager:
+        image:
+          tag: 1.7.0-beta.8@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      worker:
+        image:
+          tag: 1.7.0-beta.8@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - failedTemplate:
+          errorPattern: "migrations.image.tag 1.6.1 is below the app image 1.7.0-beta.8"
   - it: refuses a migrations image below the manager image
     set:
       manager:

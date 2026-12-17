@@ -1,5 +1,14 @@
 # Plugin-br-payments Changelog
 
+## [3.4.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.4.0)
+
+✨ Features:
+- The plugin now accepts receiver and payer keys for payments. (#3584, @arthurkz)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-payments-v3.3.0...plugin-br-payments-v3.4.0)
+
+---
+
 ## [3.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-payments-v3.3.0)
 
 ✨ Features:

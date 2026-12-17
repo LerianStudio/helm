@@ -1,0 +1,27 @@
+suite: streaming-hub pod dnsConfig keeps a lost DNS packet at 1 s
+templates:
+  - templates/all/deployment.yaml
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: hub
+  namespace: hub
+set:
+  streamingHub.configmap.STREAMING_HUB_KAFKA_TLS_ENABLED: "true"
+  streamingHub.configmap.STREAMING_HUB_KEK_REF: STREAMING_HUB_KEK
+tests:
+  - it: renders ndots 2 and timeout 1 by default
+    template: templates/all/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.dnsConfig.options
+          value:
+            - {name: ndots, value: "2"}
+            - {name: timeout, value: "1"}
+
+  - it: renders nothing when set null
+    template: templates/all/deployment.yaml
+    set:
+      streamingHub.dnsConfig: null
+    asserts:
+      - notExists: {path: spec.template.spec.dnsConfig}

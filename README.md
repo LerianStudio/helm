@@ -94,7 +94,7 @@ component that changed, so their tags may legitimately differ.
 
 | Chart Version | API Version | Worker Version |
 | :---: | :---: | :---: |
-| `0.9.5` | 1.9.0 | 1.9.0 |
+| `0.9.6` | 1.9.0 | 1.9.0 |
 -----------------
 
 ### BR JD Courier
@@ -145,7 +145,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `3.3.0` | 1.8.0 |
+| `3.4.0` | 1.8.0 |
 -----------------
 
 ### Fetcher
@@ -326,7 +326,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.3.0` | 3.11.1 |
+| `2.4.0` | 3.14.0 |
 -----------------
 
 ### Matcher
@@ -352,7 +352,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.3` | 1.11.0 |
+| `4.0.5` | 1.12.0 |
 -----------------
 
 ### Lerian Common (Library)
@@ -376,7 +376,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | System-Facts Version |
 | :---: | :---: |
-| `1.4.0` | 1.2.0 |
+| `1.5.0` | 1.3.0 |
 -----------------
 
 ### Charter

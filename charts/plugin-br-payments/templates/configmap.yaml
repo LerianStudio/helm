@@ -268,6 +268,21 @@ data:
   {{- if hasKey $cm "COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED" }}
   COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED: {{ index $cm "COLLECTIONS_PCR_RAIL_BUNDLE_ENABLED" | quote }}
   {{- end }}
+  {{- /* Read only when LERIAN is in ENABLED_PROVIDERS. "true" has the LERIAN provider
+     declare the bill-payment operation, so a BANKSLIP payment route may name LERIAN
+     and the collections module pays a boleto as Recebedora at the PCR. No chart
+     default (app default "false": a payment route to LERIAN is refused, 422
+     PBP-0702). */}}
+  {{- if hasKey $cm "COLLECTIONS_RECEIVER_PAYMENT_ENABLED" }}
+  COLLECTIONS_RECEIVER_PAYMENT_ENABLED: {{ index $cm "COLLECTIONS_RECEIVER_PAYMENT_ENABLED" | quote }}
+  {{- end }}
+  {{- /* Read only when LERIAN is in ENABLED_PROVIDERS. "true" has the LERIAN provider
+     declare the electronic payer (DDA payer) operation. No chart default (app
+     default "false": a new electronic payer route to LERIAN is refused, 422
+     PBP-0702). */}}
+  {{- if hasKey $cm "COLLECTIONS_ELECTRONIC_PAYER_ENABLED" }}
+  COLLECTIONS_ELECTRONIC_PAYER_ENABLED: {{ index $cm "COLLECTIONS_ELECTRONIC_PAYER_ENABLED" | quote }}
+  {{- end }}
   {{- if hasKey $cm "COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC" }}
   COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC: {{ index $cm "COLLECTIONS_QUEUE_WATCH_INTERVAL_SEC" | quote }}
   {{- end }}

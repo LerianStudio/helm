@@ -1,5 +1,53 @@
 # Streaming-hub Changelog
 
+## [2.4.0](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.4.0)
+
+⚠️ Breaking changes / action required:
+- This release brings new environment variables that may need configuration in your deployment. Review the configuration for this version and set any that apply to your setup before upgrading. The changes do not name the variables. (#3603, @lerian-studio-midaz-push-bot)
+
+🧰 Maintenance:
+- Updated streaming-hub to `3.14.0` through an automated Helm chart update. (#3603, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.3.4...streaming-hub-v2.4.0)
+
+---
+
+## [2.3.4](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.4)
+
+🧰 Maintenance:
+- Updated the streaming-hub Helm chart components through automated updates, first to `streaming-hub@3.13.1` and then to `streaming-hub@3.14.0`. (#3600, #3601, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.3.3...streaming-hub-v2.3.4)
+
+---
+
+## [2.3.3](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.3)
+
+🧰 Maintenance:
+- Automated update of the streaming-hub Helm chart components to `streaming-hub@3.13.0`. (#3598, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.3.2...streaming-hub-v2.3.3)
+
+---
+
+## [2.3.2](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.2)
+
+🧰 Maintenance:
+- Updated the Helm chart components to `streaming-hub@3.12.1` through an automated dependency update. (#3593, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.3.1...streaming-hub-v2.3.2)
+
+---
+
+## [2.3.1](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.1)
+
+🛠️ Fixes:
+- A lost DNS packet now delays a lookup by at most 1 second, because streaming-hub's pods set this limit through their `dnsConfig`. This avoids long stalls when a DNS packet is dropped. (#3589, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.3.0...streaming-hub-v2.3.1)
+
+---
+
 ## [2.3.0](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.3.0)
 
 ✨ Features:

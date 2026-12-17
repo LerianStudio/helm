@@ -69,6 +69,19 @@ spec:
             {{- if $licenseSecret }}
             {{- include "system-facts.licenseFileEnv" . | nindent 12 }}
             {{- end }}
+            {{- /* Node-local collector, as for the API: $(HOST_IP) expands only here, not in the
+                   ConfigMap. Container env wins over envFrom, so it is left out when the ConfigMap
+                   or the chart's Secret carries an endpoint, and ALLOW_INSECURE_OTEL is left to the
+                   Secret when only the Secret sets it. ENABLE_TELEMETRY is read like the worker
+                   reads it (strconv.ParseBool after TrimSpace). An existing Secret is not visible. */}}
+            {{- $cfg := include "system-facts.worker.configData" . | fromJson }}
+            {{- $ownSec := ternary dict (include "system-facts.worker.secretData" . | fromJson) (eq (toString $w.useExistingSecret) "true") }}
+            {{- $telemetry := has (trim (get $cfg "ENABLE_TELEMETRY")) (list "1" "t" "T" "TRUE" "true" "True") }}
+            {{- $endpoint := ternary (get $cfg "OTEL_EXPORTER_OTLP_ENDPOINT") (get $ownSec "OTEL_EXPORTER_OTLP_ENDPOINT") (hasKey $cfg "OTEL_EXPORTER_OTLP_ENDPOINT") }}
+            {{- if and $telemetry (not (trim $endpoint)) }}
+            {{- $secretAllow := and (hasKey $ownSec "ALLOW_INSECURE_OTEL") (not (hasKey $cfg "ALLOW_INSECURE_OTEL")) }}
+            {{- include "lerian-common.otel.podEnv" (dict "context" $ "configmap" $cfg "port" 4317 "allowInsecure" (not $secretAllow)) | nindent 12 }}
+            {{- end }}
             {{- if $raEnabled }}
             {{- include "lerian-common.rolesAnywhere.imdsEnv" (dict "aws" $w.aws) | nindent 12 }}
             {{- end }}

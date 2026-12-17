@@ -1012,34 +1012,35 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- end -}}
 {{- end -}}
 {{- /* Credential envelope encryption: envvar reads key material from MASTER_KEYS; aws-kms
-   takes it from the KMS key of each institution and reads no MASTER_KEYS. Each pod reads
-   common.configmap, then its own configmap (worker), then its explicit env: resolve per pod. */ -}}
-{{- $seen := list -}}
-{{- range $comp := ternary (list "manager" "worker") (list "manager") $.Values.worker.enabled -}}
-{{- $podEnv := include "br-sta.componentExtraEnv" (dict "root" $ "component" $comp) | fromYaml | default dict -}}
-{{- $own := ternary ($.Values.worker.configmap | default dict) dict (eq $comp "worker") -}}
-{{- $eff := mergeOverwrite (deepCopy ($c.configmap | default dict)) $own $podEnv -}}
-{{- $provider := toString (index $eff "MASTER_KEY_PROVIDER" | default "") -}}
+   takes it from the KMS key of each institution and reads no MASTER_KEYS. The manager and the
+   worker open the same stored credentials, so the provider keys have one source:
+   common.configmap. Every other source is refused. */ -}}
+{{- $kmsKeys := list "KMS_AWS_KEY_ROLE_ARN" "KMS_AWS_KEY_NAMESPACE" -}}
+{{- range $k := prepend $kmsKeys "MASTER_KEY_PROVIDER" -}}
+{{- range $src := list (list "worker.configmap" ($.Values.worker.configmap | default dict)) (list "common.secrets" $s) (list "common.secretRefs" ($c.secretRefs | default dict)) (list "manager extraEnvVars" (include "br-sta.componentExtraEnv" (dict "root" $ "component" "manager") | fromYaml | default dict)) (list "worker extraEnvVars" (include "br-sta.componentExtraEnv" (dict "root" $ "component" "worker") | fromYaml | default dict)) -}}
+{{- if hasKey (index $src 1) $k -}}
+{{- fail (printf "\n\nERROR: br-sta: %s is not accepted in %s.\n  set it in common.configmap\n" $k (index $src 0)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $provider := toString (index ($c.configmap | default dict) "MASTER_KEY_PROVIDER" | default "") -}}
 {{- if not (has $provider (list "" "envvar" "aws-kms")) -}}
-{{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q, %s pod).\n" $provider $comp) -}}
+{{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q).\n" $provider) -}}
 {{- end -}}
 {{- if eq $provider "aws-kms" -}}
-{{- range $k := list "KMS_AWS_KEY_ROLE_ARN" "KMS_AWS_KEY_NAMESPACE" -}}
-{{- if not (trim (toString (index $eff $k | default ""))) -}}
-{{- fail (printf "\n\nERROR: br-sta: %s is required with MASTER_KEY_PROVIDER=aws-kms (%s pod).\n  set: common.configmap.%s\n" $k $comp $k) -}}
+{{- range $k := $kmsKeys -}}
+{{- if not (trim (toString (index ($c.configmap | default dict) $k | default ""))) -}}
+{{- fail (printf "\n\nERROR: br-sta: %s is required with MASTER_KEY_PROVIDER=aws-kms.\n  set: common.configmap.%s\n" $k $k) -}}
 {{- end -}}
 {{- end -}}
+{{- range $comp := ternary (list "manager" "worker") (list "manager") $.Values.worker.enabled -}}
 {{- $tag := include (printf "br-sta.%sTag" $comp) $ -}}
 {{- if include "br-sta.tagBelow" (dict "tag" $tag "min" (include "br-sta.minKMSImage" $)) -}}
 {{- fail (printf "\n\nERROR: br-sta: the %s image %s refuses to boot with MASTER_KEY_PROVIDER=aws-kms below %s.\n  set: %s.image.tag, or MASTER_KEY_PROVIDER=envvar\n" $comp $tag (include "br-sta.minKMSImage" $) $comp) -}}
 {{- end -}}
 {{- end -}}
-{{- $seen = append $seen (ternary (printf "aws-kms %v %v" (index $eff "KMS_AWS_KEY_ROLE_ARN") (index $eff "KMS_AWS_KEY_NAMESPACE")) "envvar" (eq $provider "aws-kms")) -}}
 {{- end -}}
-{{- if gt (len (uniq $seen)) 1 -}}
-{{- fail "\n\nERROR: br-sta: the manager and the worker resolve different MASTER_KEY_PROVIDER, KMS_AWS_KEY_ROLE_ARN or KMS_AWS_KEY_NAMESPACE values; both open the same stored credentials.\n  set: these keys once, in common.configmap\n" -}}
-{{- end -}}
-{{- if eq (first $seen) "envvar" -}}
+{{- if ne $provider "aws-kms" -}}
 {{- $keyVersion := trim (toString (index $data "MASTER_KEY_VERSION")) -}}
 {{- if not $keyVersion -}}
 {{- fail "\n\nERROR: br-sta: MASTER_KEY_VERSION is required (the active version inside MASTER_KEYS).\n  set: common.credentials.masterKeyVersion\n" -}}

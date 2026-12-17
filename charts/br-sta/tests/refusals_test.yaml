@@ -212,56 +212,63 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "manager image 1.7.0-beta.7@sha256:0+ refuses to boot"
-  - it: refuses a worker whose key provider differs from the manager
+  - it: refuses MASTER_KEY_PROVIDER in worker.configmap
+    set:
+      worker:
+        configmap:
+          MASTER_KEY_PROVIDER: aws-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEY_PROVIDER is not accepted in worker.configmap"
+  - it: refuses a KMS key in worker.configmap
+    set:
+      worker:
+        configmap:
+          KMS_AWS_KEY_NAMESPACE: lerian
+    asserts:
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_NAMESPACE is not accepted in worker.configmap"
+  - it: refuses MASTER_KEY_PROVIDER in manager extraEnvVars
+    set:
+      manager:
+        extraEnvVars:
+          - {name: MASTER_KEY_PROVIDER, value: aws-kms}
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEY_PROVIDER is not accepted in manager extraEnvVars"
+  - it: refuses MASTER_KEY_PROVIDER in worker extraEnvVars from a Secret
+    set:
+      worker:
+        extraEnvVars:
+          - name: MASTER_KEY_PROVIDER
+            valueFrom: {secretKeyRef: {name: kms, key: provider}}
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEY_PROVIDER is not accepted in worker extraEnvVars"
+  - it: refuses MASTER_KEY_PROVIDER in common.secretRefs
+    set:
+      common:
+        secretRefs:
+          MASTER_KEY_PROVIDER: {name: kms, key: provider}
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEY_PROVIDER is not accepted in common.secretRefs"
+  - it: refuses MASTER_KEY_PROVIDER in common.secrets
     set:
       common:
         secrets:
-          MASTER_KEYS: null
-        configmap:
-          MASTER_KEY_PROVIDER: aws-kms
-          KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-sta-kms
-          KMS_AWS_KEY_NAMESPACE: lerian
-      migrations:
-        image:
-          tag: 1.7.0-beta.8
-      manager:
-        image:
-          tag: 1.7.0-beta.8
-      worker:
-        image:
-          tag: 1.7.0-beta.8
-        configmap:
           MASTER_KEY_PROVIDER: envvar
     asserts:
       - failedTemplate:
-          errorPattern: "the manager and the worker resolve different MASTER_KEY_PROVIDER"
-  - it: counts KMS variables given as extraEnvVars on a pod
-    template: templates/common/configmap.yaml
+          errorPattern: "MASTER_KEY_PROVIDER is not accepted in common.secrets"
+  - it: refuses a KMS key in common.secrets
     set:
       common:
         secrets:
-          MASTER_KEYS: null
-        configmap:
-          MASTER_KEY_PROVIDER: aws-kms
-      migrations:
-        image:
-          tag: 1.7.0-beta.8
-      manager:
-        image:
-          tag: 1.7.0-beta.8
-        extraEnvVars:
-          - {name: KMS_AWS_KEY_ROLE_ARN, value: "arn:aws:iam::111111111111:role/br-sta-kms"}
-          - {name: KMS_AWS_KEY_NAMESPACE, value: lerian}
-      worker:
-        image:
-          tag: 1.7.0-beta.8
-        extraEnvVars:
-          - {name: KMS_AWS_KEY_ROLE_ARN, value: "arn:aws:iam::111111111111:role/br-sta-kms"}
-          - {name: KMS_AWS_KEY_NAMESPACE, value: lerian}
+          KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-sta-kms
     asserts:
-      - equal:
-          path: data.MASTER_KEY_PROVIDER
-          value: aws-kms
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_ROLE_ARN is not accepted in common.secrets"
   - it: refuses missing MASTER_KEYS
     set:
       common:

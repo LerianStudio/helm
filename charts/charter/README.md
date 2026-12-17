@@ -37,7 +37,7 @@ helm upgrade --install charter ./charts/charter \
 The chart defaults `ENVIRONMENT_NAME` to `production`. In that posture the service refuses to start unless:
 
 1. `charter.trustedProxies` (`TRUSTED_PROXIES`) lists the CIDRs of the proxies in front of it, none broader than a /8.
-2. Postgres and Redis connections use TLS: set `global.datastores.postgres.ssl` (never `disable`) and `global.datastores.redis.tls`. The chart renders `require` for an external Postgres and `disable` only for the bundled one.
+2. Postgres and Redis connections use TLS: set `global.datastores.postgres.ssl` (never `disable`) and `global.datastores.redis.tls`. The chart renders `require` for an external Postgres and `disable` only for the bundled one. A Redis with a private CA takes its base64 PEM in `charter.configmap.REDIS_CA_CERT` (a certificate is public, so it is not a secret).
 3. `charter.secrets.POSTGRES_PASSWORD` is set.
 4. Access Manager auth stays on (`global.auth.enabled`, default `"true"`) and `global.auth.host` points at it. With auth off every route is open and, in multi-tenant mode, an unsigned token selects any tenant. Turn it off only in a development install.
 

@@ -36,10 +36,11 @@
 {{- /* lib-streaming reads no STREAMING_IMPORTANT_EMIT_TIMEOUT_MS. */}}
 {{- $_ = unset $out "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS" }}
 {{- /* Every other variable the service reads: charter.configmap wins; empty values and credentials are skipped.
+       A CA certificate is public and passes (as in the matcher and midaz charts); STREAMING_TLS_CA_CERT lives in the Secret.
        MULTI_TENANT_* and STREAMING_* (lib-streaming's, including STREAMING_TOPIC_*) pass only while their mode is on. */}}
 {{- range $key, $value := $cm }}
 {{- $v := toString $value }}
-{{- if and (ne $v "") (ne $v "<nil>") (not (regexMatch "(PASSWORD|API_KEY|SECRET|CA_CERT)$" $key)) (ne $key "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS") (or (not (hasPrefix "MULTI_TENANT_" $key)) (eq $mtEnabled "true")) (or (not (hasPrefix "STREAMING_" $key)) (eq $key "STREAMING_HEALTH_CHECK_TIMEOUT") (eq $streamEnabled "true")) }}
+{{- if and (ne $v "") (ne $v "<nil>") (not (regexMatch "(PASSWORD|API_KEY|SECRET)$" $key)) (ne $key "STREAMING_TLS_CA_CERT") (ne $key "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS") (or (not (hasPrefix "MULTI_TENANT_" $key)) (eq $mtEnabled "true")) (or (not (hasPrefix "STREAMING_" $key)) (eq $key "STREAMING_HEALTH_CHECK_TIMEOUT") (eq $streamEnabled "true")) }}
 {{- $_ = set $out $key $v }}
 {{- end }}
 {{- end }}

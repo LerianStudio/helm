@@ -98,3 +98,22 @@ tests:
       - equal:
           path: data.IDP_DECLARATION_ENABLED
           value: "false"
+
+  - it: renders REDIS_CA_CERT from charter.configmap into the pod environment (a CA certificate is public, not a credential)
+    template: templates/configmap.yaml
+    set:
+      charter.configmap.REDIS_CA_CERT: LS0tLS1CRUdJTg==
+    asserts:
+      - equal:
+          path: data.REDIS_CA_CERT
+          value: LS0tLS1CRUdJTg==
+
+  - it: keeps STREAMING_TLS_CA_CERT out of the ConfigMap, the streaming helper owns it in the Secret
+    template: templates/configmap.yaml
+    set:
+      global.streaming.brokers: broker:9092
+      charter.configmap.STREAMING_ENABLED: "true"
+      charter.configmap.STREAMING_TLS_CA_CERT: abc
+    asserts:
+      - notExists:
+          path: data.STREAMING_TLS_CA_CERT

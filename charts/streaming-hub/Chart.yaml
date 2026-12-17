@@ -9,7 +9,7 @@ type: application
 # chart version on merge — do NOT hand-pick a final number here.
 
 version: 2.3.3
-appVersion: "3.13.1"
+appVersion: "3.14.0"
 annotations:
   lerian.studio/chart-type: multi-component
 home: https://github.com/LerianStudio/helm/tree/main/charts/streaming-hub

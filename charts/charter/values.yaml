@@ -61,7 +61,7 @@ charter:
     repository: ghcr.io/lerianstudio/charter
     pullPolicy: IfNotPresent
     # -- Defaults to appVersion when empty; the chart refuses tags below 1.0.0-beta.1
-    tag: "1.0.0-beta.1"
+    tag: "1.0.0-beta.6"
   # -- Pull secrets for a private registry (the image is public: leave empty)
   imagePullSecrets: []
   podAnnotations: {}
@@ -246,7 +246,7 @@ migrations:
     # -- Runner image. Never the service image: it has no `migrate` binary. The Job refuses an empty value.
     repository: ghcr.io/lerianstudio/charter-migrations
     # -- Defaults to appVersion when empty; the Charter release writes it to .migrations.image.tag
-    tag: "1.0.0-beta.1"
+    tag: "1.0.0-beta.6"
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   # -- Extra annotations merged onto the Job (the ArgoCD and helm hook annotations are always emitted)

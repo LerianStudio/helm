@@ -13,7 +13,7 @@ tests:
           of: Job
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/lerianstudio/charter-migrations:1.0.0-beta.1
+          value: ghcr.io/lerianstudio/charter-migrations:1.0.0-beta.6
 
   - it: renders nothing when disabled
     set:

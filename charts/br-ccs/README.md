@@ -90,8 +90,30 @@ and point the app at external infrastructure (see `values-template.yaml`).
 
 Non-secret configuration lives under `brCcs.configmap`; credentials and keys
 under `brCcs.secrets`. Optional knobs not modeled explicitly can be set via
-`brCcs.extraEnvVars`. `LICENSE_FILE_PATH` is not modeled: the chart mounts no
-license file, so use `LICENSE_KEY`.
+`brCcs.extraEnvVars`.
+
+### License
+
+The app refuses to boot without a license, in every environment. Give it one of:
+
+- `brCcs.secrets.LICENSE_KEY` (or the key in the existing Secret): the app fetches
+  and refreshes a signed license file from the Lerian license gateway.
+- `brCcs.licenseFile.existingSecret`: the name of a Secret that holds a signed
+  license file under the key `license`. Use it when the installation cannot reach
+  the license gateway. The chart mounts the Secret as a directory at
+  `/etc/lerian/license` (never a `subPath`, so a rotated Secret reaches the pod)
+  and sets `LICENSE_FILE_PATH=/etc/lerian/license/license`. The file wins over
+  `LICENSE_KEY`.
+
+```bash
+kubectl -n br-ccs create secret generic br-ccs-license --from-file=license=./br-ccs.lic
+```
+
+```yaml
+brCcs:
+  licenseFile:
+    existingSecret: br-ccs-license
+```
 
 ### Boot contract
 
@@ -112,7 +134,7 @@ render, because `extraEnvVars` is rendered into the ConfigMap in plaintext. Put 
 | `PLUGIN_AUTH_HOST` (or `global.auth.host`) | Required with auth on. |
 | `REPORTER_CLIENT_ID/SECRET`, `STA_CLIENT_ID/SECRET` | Required with auth on in single-tenant mode, even with `STA_ENABLED=false`. |
 | `OBJECT_STORAGE_{STA,CCS}_SSE_ALGORITHM` | Required: both buckets are always bound. `AES256` (recommended) or `none` in development only; `aws:kms` is refused. |
-| `LICENSE_KEY` | Required in every environment. The chart mounts no license file, so `LICENSE_FILE_PATH` does not count. |
+| `LICENSE_KEY` | Required in every environment, unless `brCcs.licenseFile.existingSecret` is set. A `LICENSE_FILE_PATH` set only in `brCcs.extraEnvVars` does not count: the chart mounts nothing there. |
 | `CCS_CRYPTO_MASTER_KEY` | Required, 64 hex chars. An argocd-vault-plugin placeholder (`<path:...>`) passes the shape check; the plugin replaces it after the render. |
 | `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS` | Required with `ENV_NAME=production`; no `0.0.0.0/0` or `*`. |
 | `REPORTER_TEMPLATE_{NAME,ID}_<t>` | One per template: `CCS0002`, `CCS0004` and `ACCS005`; only `ACCS005` with `CCS_DETAIL_MESSAGE_EMIT_ENABLED=false`. |
@@ -135,7 +157,7 @@ placeholder `00000000` in the BACEN envelope. Set it to the real value.
 | `POSTGRES_PASSWORD` | Single-tenant | Single-sourced from the bundled subchart Secret when `postgresql.enabled=true`; supply here for external Postgres. |
 | `REDIS_PASSWORD` | Yes | Single-sourced from the bundled valkey Secret when `valkey.enabled=true`; supply here for external Redis. |
 | `CCS_CRYPTO_MASTER_KEY` | Yes | AES-256-GCM master key, 64 hex chars (`openssl rand -hex 32`). The render fails without it. |
-| `LICENSE_KEY` | Yes | Lerian license key, checked at boot in every environment. |
+| `LICENSE_KEY` | Yes, unless `brCcs.licenseFile.existingSecret` is set | Lerian license key, checked at boot in every environment. |
 | `REPORTER_CLIENT_ID` / `REPORTER_CLIENT_SECRET` | With auth on, single-tenant | M2M credentials for the Reporter. |
 | `STA_CLIENT_ID` / `STA_CLIENT_SECRET` | With auth on, single-tenant | M2M credentials for STA, required even with `STA_ENABLED=false`. |
 | `MULTI_TENANT_SERVICE_API_KEY` | Multi-tenant | Tenant Manager service API key. |

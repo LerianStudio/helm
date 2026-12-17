@@ -522,6 +522,18 @@
           "type": "string",
           "default": "",
           "description": "Name of a Secret holding the Valkey CA (PEM) under the key valkey-ca.pem"
+        },
+        "licenseFile": {
+          "type": "object",
+          "description": "Signed license file, the alternative to LICENSE_KEY. existingSecret names a Secret holding it under the key license, mounted at /etc/lerian/license.",
+          "properties": {
+            "existingSecret": {
+              "type": "string",
+              "default": "",
+              "description": "Name of a Secret holding the signed license file under the key license"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": true

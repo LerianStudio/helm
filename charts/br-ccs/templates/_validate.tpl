@@ -183,11 +183,12 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 
 {{- if not $useExisting -}}
-{{- /* 4. License, in every environment (config_validation.go:130-139). The chart
-       mounts no license file, so a LICENSE_FILE_PATH set through extraEnvVars
-       points at nothing: LICENSE_KEY is the only route it can deliver. */ -}}
-{{- if not (include "br-ccs.secretValue" (dict "context" $ctx "key" "LICENSE_KEY")) -}}
-{{- fail "br-ccs: brCcs.secrets.LICENSE_KEY is required in every environment (the app refuses to boot without a license)." -}}
+{{- /* 4. License, in every environment (config_validation.go validateLicenseConfig):
+       LICENSE_KEY, or a signed file from brCcs.licenseFile.existingSecret, which
+       the chart mounts. A LICENSE_FILE_PATH set only through extraEnvVars points
+       at nothing the chart mounts, so it does not count. */ -}}
+{{- if not (or (include "br-ccs.licenseFileSecret" $ctx) (include "br-ccs.secretValue" (dict "context" $ctx "key" "LICENSE_KEY"))) -}}
+{{- fail "br-ccs: brCcs.secrets.LICENSE_KEY is required in every environment (the app refuses to boot without a license). For an installation without access to the license gateway, set brCcs.licenseFile.existingSecret to a Secret holding the signed license file under the key license." -}}
 {{- end -}}
 {{- /* 5. Crypto master key: hex AES-256, 64 chars (factory_crypto.go:70-77).
        The shape check skips an argocd-vault-plugin placeholder (<path:...>):

@@ -74,7 +74,8 @@ brCcs:
   secrets:
     # -- Crypto master key. REQUIRED; 64 hex chars: openssl rand -hex 32
     CCS_CRYPTO_MASTER_KEY: "CHANGE_ME"
-    # -- Lerian license key. REQUIRED in every environment.
+    # -- Lerian license key. REQUIRED in every environment, unless
+    # brCcs.licenseFile.existingSecret names a Secret with a signed license file.
     LICENSE_KEY: "CHANGE_ME"
     # -- M2M client credentials for the Reporter and STA. REQUIRED with auth on,
     #    even with STA_ENABLED=false.

@@ -109,6 +109,13 @@ brCcs:
   # at /etc/br-ccs/tls/valkey-ca.pem, which the app uses when it exists. Leave empty for
   # system trust. The bundled valkey subchart serves no TLS and needs none.
   valkeyCaSecret: ""
+  # -- Signed license file (LICENSE_FILE_PATH), the alternative to LICENSE_KEY for an
+  # installation that cannot reach the Lerian license gateway. existingSecret names a
+  # Secret holding the file under the key `license`; it is mounted as a directory at
+  # /etc/lerian/license (never a subPath, so a rotation propagates) and the app reads
+  # it in place of LICENSE_KEY.
+  licenseFile:
+    existingSecret: ""
   # -- Service name
   name: br-ccs
   # -- Enable or disable the br-ccs service
@@ -298,7 +305,7 @@ brCcs:
     CCS_CRYPTO_MASTER_KEY: ""
     # License (lib-license-go) — validated at boot against the Lerian license
     # gateway (fail-closed). Held as a Secret; wire via a secrets manager or
-    # existing Secret.
+    # existing Secret. Required unless brCcs.licenseFile.existingSecret is set.
     # LICENSE_KEY: ""
 
     # Object storage credentials (per bucket)

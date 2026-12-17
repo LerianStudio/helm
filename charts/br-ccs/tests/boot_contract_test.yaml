@@ -253,7 +253,7 @@ tests:
       - failedTemplate:
           errorPattern: "brCcs.secrets.LICENSE_KEY is required in every environment"
 
-  - it: does not take LICENSE_FILE_PATH for the license, the chart mounts no license file
+  - it: does not take a LICENSE_FILE_PATH in extraEnvVars for the license, the chart mounts nothing there
     template: templates/boot-contract.yaml
     set:
       brCcs.secrets.LICENSE_KEY: ""
@@ -261,6 +261,41 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "brCcs.secrets.LICENSE_KEY is required in every environment"
+
+  - it: accepts a license file from licenseFile.existingSecret without LICENSE_KEY
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.LICENSE_KEY: ""
+      brCcs.licenseFile.existingSecret: br-ccs-license
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: points LICENSE_FILE_PATH at the mounted license file
+    template: templates/configmap.yaml
+    set:
+      brCcs.secrets.LICENSE_KEY: ""
+      brCcs.licenseFile.existingSecret: br-ccs-license
+    asserts:
+      - equal:
+          path: data.LICENSE_FILE_PATH
+          value: /etc/lerian/license/license
+
+  - it: renders no LICENSE_FILE_PATH without licenseFile.existingSecret
+    template: templates/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.LICENSE_FILE_PATH
+
+  - it: keeps a LICENSE_FILE_PATH from extraEnvVars over the chart default
+    template: templates/configmap.yaml
+    set:
+      brCcs.licenseFile.existingSecret: br-ccs-license
+      brCcs.extraEnvVars.LICENSE_FILE_PATH: /etc/lerian/license/custom
+    asserts:
+      - equal:
+          path: data.LICENSE_FILE_PATH
+          value: /etc/lerian/license/custom
 
   - it: requires CCS_CRYPTO_MASTER_KEY
     template: templates/boot-contract.yaml

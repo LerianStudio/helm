@@ -200,3 +200,13 @@ and rollout keys are refused instead of silently ignored.
 {{- $_ := set $c.image "tag" (default .Chart.AppVersion $c.image.tag) -}}
 {{- include "lerian-common.health" (dict "name" (include "br-ccs.fullname" .) "component" $c "health" $c.health "port" $c.service.port "minImage" (include "br-ccs.minImage" .) "replicas" $c.replicaCount "autoscaling" $c.autoscaling) -}}
 {{- end -}}
+
+{{/*
+br-ccs.licenseFileSecret — the Secret holding a signed license file under the key
+`license`, "" when unset. Mounted as a directory (never subPath, so a rotation
+propagates) at /etc/lerian/license; LICENSE_FILE_PATH points at its `license` key
+and the app reads it in place of LICENSE_KEY.
+*/}}
+{{- define "br-ccs.licenseFileSecret" -}}
+{{- ((.Values.brCcs.licenseFile | default dict).existingSecret) | default "" -}}
+{{- end -}}

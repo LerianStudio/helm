@@ -152,6 +152,15 @@ streamingHub:
   podAnnotations: {}
   # -- Pod-level security context. Empty by default (the hub needs no fsGroup).
   podSecurityContext: {}
+  # -- Pod dnsConfig for every Deployment and the migrations Job. A lost DNS packet
+  #    costs `timeout` seconds, not the resolver's 5 s default; ndots 2 sends a name
+  #    with 2+ dots (a public receiver host) absolute first. Set `null` to render nothing.
+  dnsConfig:
+    options:
+      - name: ndots
+        value: "2"
+      - name: timeout
+        value: "1"
   # -- Container-level security context (distroless:nonroot, uid/gid 65532).
   securityContext:
     # -- Group ID for the process inside the container.

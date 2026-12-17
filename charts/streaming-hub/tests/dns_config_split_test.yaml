@@ -1,0 +1,43 @@
+suite: streaming-hub dnsConfig in split mode and the migrations job
+templates:
+  - templates/ingest/deployment.yaml
+  - templates/delivery/deployment.yaml
+  - templates/migrations.yaml
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+  - templates/migration-secret.yaml
+release:
+  name: hub
+  namespace: hub
+set:
+  streamingHub.configmap.STREAMING_HUB_KAFKA_TLS_ENABLED: "true"
+  streamingHub.configmap.STREAMING_HUB_KEK_REF: STREAMING_HUB_KEK
+  streamingHub.mode: split
+  streamingHub.migrations.enabled: true
+  streamingHub.secrets.STREAMING_HUB_POSTGRES_DSN: "postgres://u:p@db.example.com:5432/hub"
+tests:
+  - it: renders in ingest, delivery and the migrations job by default
+    asserts:
+      - equal:
+          path: spec.template.spec.dnsConfig.options[0].value
+          value: "2"
+        template: templates/ingest/deployment.yaml
+      - equal:
+          path: spec.template.spec.dnsConfig.options[0].value
+          value: "2"
+        template: templates/delivery/deployment.yaml
+      - equal:
+          path: spec.template.spec.dnsConfig.options[1].value
+          value: "1"
+        template: templates/migrations.yaml
+
+  - it: renders nothing when set null
+    set:
+      streamingHub.dnsConfig: null
+    asserts:
+      - notExists: {path: spec.template.spec.dnsConfig}
+        template: templates/ingest/deployment.yaml
+      - notExists: {path: spec.template.spec.dnsConfig}
+        template: templates/delivery/deployment.yaml
+      - notExists: {path: spec.template.spec.dnsConfig}
+        template: templates/migrations.yaml

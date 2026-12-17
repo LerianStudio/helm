@@ -392,6 +392,7 @@ and a stale value earns one WARN per boot.
 | `streamingHub.ingress.enabled` | `false` | Control-plane API ingress (opt-in per env). |
 | `streamingHub.serviceAccount.create` | `true` | |
 | `streamingHub.health.drainSeconds` / `shutdownSeconds` | `15` / `30` | Shutdown must stay below `35`. The grace period is derived: drain + shutdown + 10. |
+| `streamingHub.dnsConfig` | `options: ndots 2, timeout 1` | Pod `dnsConfig` on every Deployment and the migrations Job: a lost DNS packet costs `timeout` seconds, not 5. `null` renders nothing. With an unreachable upstream resolver, an in-cluster name with 2 to 4 dots that is not a full FQDN (for example `redpanda.ns.svc`) can take up to 2 s to fall back to the search list; use the full `.svc.cluster.local` name or set `null`. |
 | `streamingHub.securityContext` | nonroot 65532, drop ALL, RO rootfs, RuntimeDefault | Distroless:nonroot. |
 | `streamingHub.useExistingSecret` | `false` | `true` = Vault/gitops path. |
 | `streamingHub.existingSecretName` | `""` | Required when `useExistingSecret`. |

@@ -100,7 +100,7 @@ secret values are skipped and the app stays the last gate for them.
        renders (templates/secrets.yaml and the lerian-common streaming and
        multi-tenant blocks it includes): passwords, keys, tokens, client
        secrets. Ids, access-key ids and CA certificates are not credentials. */ -}}
-{{- $secretKeys := list "LICENSE_KEY" "CCS_CRYPTO_MASTER_KEY" "POSTGRES_PASSWORD" "POSTGRES_REPLICA_PASSWORD" "REDIS_PASSWORD" "MULTI_TENANT_REDIS_PASSWORD" "STREAMING_SASL_PASSWORD" "MULTI_TENANT_SERVICE_API_KEY" "OBJECT_STORAGE_STA_SECRET_KEY" "OBJECT_STORAGE_CCS_SECRET_KEY" "REPORTER_CLIENT_SECRET" "STA_CLIENT_SECRET" "CRM_CLIENT_SECRET" "IDP_M2M_CLIENT_SECRET" -}}
+{{- $secretKeys := list "LICENSE_KEY" "CCS_CRYPTO_MASTER_KEY" "POSTGRES_PASSWORD" "POSTGRES_REPLICA_PASSWORD" "REDIS_PASSWORD" "MULTI_TENANT_REDIS_PASSWORD" "STREAMING_SASL_PASSWORD" "MULTI_TENANT_SERVICE_API_KEY" "OBJECT_STORAGE_STA_SECRET_KEY" "OBJECT_STORAGE_CCS_SECRET_KEY" "REPORTER_CLIENT_SECRET" "STA_CLIENT_SECRET" "CRM_CLIENT_SECRET" "IDP_M2M_CLIENT_SECRET" "MES_GATEWAY_CLIENT_SECRET" "MES_WEBHOOK_SECRET" "MES_WEBHOOK_SECRET_PREVIOUS" -}}
 {{- range $k := $secretKeys -}}
 {{- if hasKey $extra $k -}}
 {{- fail (printf "br-ccs: %s is a secret: set it in brCcs.secrets, not brCcs.extraEnvVars (extraEnvVars renders into the ConfigMap in plaintext)." $k) -}}

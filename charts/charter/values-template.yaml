@@ -56,6 +56,8 @@ charter:
     enabled: false
   configmap:
     ENVIRONMENT_NAME: "production"
+    # Required in every environment: the Midaz ledger the Charter reads.
+    MIDAZ_LEDGER_URL: "http://midaz-ledger:3002"
   # Fill from your secret store; never commit real values.
   secrets:
     POSTGRES_PASSWORD: ""

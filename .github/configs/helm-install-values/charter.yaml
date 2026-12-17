@@ -18,6 +18,8 @@ charter:
     PLUGIN_AUTH_ENABLED: "false"
     # the bundled Postgres and Valkey speak no TLS; the libs refuse that connection without this
     ALLOW_INSECURE_TLS: "true"
+    # the service refuses to boot without it; readiness never calls Midaz, so nothing has to answer
+    MIDAZ_LEDGER_URL: "http://midaz-ledger.it-charter.svc.cluster.local:3002"
 postgresql:
   enabled: true
   external: false

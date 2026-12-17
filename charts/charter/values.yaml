@@ -158,6 +158,8 @@ charter:
     IDEMPOTENCY_RETRY_WINDOW_SEC: "300"
     MAX_PAGINATION_LIMIT: "100"
     MAX_PAGINATION_MONTH_DATE_RANGE: "3"
+    # --- Midaz ledger base URL, read on every comparison; the service refuses to boot without it
+    MIDAZ_LEDGER_URL: ""
     # --- PostgreSQL (host/port/user/sslmode come from global.datastores.postgres)
     POSTGRES_NAME: "charter"
     POSTGRES_MAX_OPEN_CONNS: "25"

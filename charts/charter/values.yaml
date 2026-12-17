@@ -62,7 +62,7 @@ charter:
     pullPolicy: IfNotPresent
     # -- Defaults to appVersion when empty; the chart refuses tags below 1.0.0-beta.1
     tag: "1.0.0-beta.6"
-  # -- Pull secrets for a private registry (the image is public: leave empty)
+  # -- Pull secrets for ghcr.io: the charter images are internal, so an install needs one
   imagePullSecrets: []
   podAnnotations: {}
   podSecurityContext: {}

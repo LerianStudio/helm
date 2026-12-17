@@ -104,6 +104,7 @@ Manager client needs it set.
       "ENV_NAME" ($mt.env | default "")
       "M2M_APPLICATION_NAME" ($mt.m2mApplicationName | default "")
       "M2M_TARGET_SERVICE" ($mt.m2mTargetService | default "")
+      "MULTI_TENANT_URL" ($mt.tenantManagerUrl | default "")
       "STREAMING_CONSUMER_ENABLED" "true"
       "STREAMING_CONSUMER_BROKERS" ($st.brokers | default "")
       "STREAMING_CLOUDEVENTS_SOURCE" ($st.cloudeventsSource | default "")
@@ -138,7 +139,7 @@ Manager client needs it set.
 
 {{/*
 system-facts.worker.secretData — the worker Secret as a dict (JSON). Only the
-four keys the worker reads from a secret; empty ones are not emitted.
+keys of worker.secrets; empty ones are not emitted.
 */}}
 {{- define "system-facts.worker.secretData" -}}
 {{- $s := .Values.worker.secrets | default dict -}}
@@ -234,7 +235,28 @@ leaving an operator to read a CrashLoopBackOff.
 {{- fail (printf "system-facts: worker SYSTEM_FACTS_ALLOW_INSECURE_HTTP is %q: not a boolean (use true/false/1/0). Set worker.systemFacts.allowInsecureHttp to true or false." $v) -}}
 {{- end -}}
 {{- $insecure := has $v $trueSet -}}
-{{- range $k := list "SYSTEM_FACTS_URL" "SYSTEM_FACTS_AUTH_URL" -}}
+{{- $urls := list "SYSTEM_FACTS_URL" "SYSTEM_FACTS_AUTH_URL" -}}
+{{- /* Tenant Manager lookup (system-facts #158), read by the binary in multi-tenant mode only: URL and key together or neither. */ -}}
+{{- if has (trim (get $cfg "MULTI_TENANT_ENABLED")) $trueSet -}}
+{{- /* As in the pod, the ConfigMap wins over the Secret. An existing Secret is opaque: check only what is set outside it. */ -}}
+{{- $own := ternary dict $sec (eq (toString $w.useExistingSecret) "true") -}}
+{{- $tmUrl := trim (ternary (get $cfg "MULTI_TENANT_URL") (get $own "MULTI_TENANT_URL") (hasKey $cfg "MULTI_TENANT_URL")) -}}
+{{- $tmKey := trim (ternary (get $cfg "MULTI_TENANT_SERVICE_API_KEY") (get $own "MULTI_TENANT_SERVICE_API_KEY") (hasKey $cfg "MULTI_TENANT_SERVICE_API_KEY")) -}}
+{{- /* Before the plain http check, which prints the origin: these messages never print the URL, it may hold a password. */ -}}
+{{- if and $tmUrl (not (regexMatch "^(?i:https?)://(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9._-]+)(:[0-9]*)?([/?#].*)?$" $tmUrl)) -}}
+{{- fail "system-facts: worker MULTI_TENANT_URL (worker.multiTenant.tenantManagerUrl) must be an absolute http(s) URL without a user or password." -}}
+{{- end -}}
+{{- if and $tmUrl (not $tmKey) (or (not $w.useExistingSecret) (hasKey $cfg "MULTI_TENANT_SERVICE_API_KEY")) -}}
+{{- fail "system-facts: worker.multiTenant.tenantManagerUrl needs worker.secrets.MULTI_TENANT_SERVICE_API_KEY: the worker refuses to boot with only one of the two. Set both to skip tenants that are not linked to System Facts, or neither." -}}
+{{- end -}}
+{{- if and $tmKey (not $tmUrl) (or (not $w.useExistingSecret) (hasKey $cfg "MULTI_TENANT_URL")) -}}
+{{- fail "system-facts: worker.secrets.MULTI_TENANT_SERVICE_API_KEY needs worker.multiTenant.tenantManagerUrl: the worker refuses to boot with only one of the two. Set both to skip tenants that are not linked to System Facts, or neither." -}}
+{{- end -}}
+{{- if get $cfg "MULTI_TENANT_URL" -}}
+{{- $urls = append $urls "MULTI_TENANT_URL" -}}
+{{- end -}}
+{{- end -}}
+{{- range $k := $urls -}}
 {{- $v := get $cfg $k -}}
 {{- if and (not $insecure) (hasPrefix "http://" (lower (trim $v))) -}}
 {{- /* Mask userinfo so a password never reaches helm, ArgoCD or CI output. */ -}}

@@ -548,7 +548,7 @@ worker:
     url: ""
     # -- SYSTEM_FACTS_AUTH_URL: Access Manager address for client_credentials (required)
     authUrl: ""
-    # -- SYSTEM_FACTS_ALLOW_INSECURE_HTTP: true admits plain http:// for url and authUrl. Only inside a namespace whose pod-to-pod traffic is already encrypted (istio ambient); the worker logs a WARN at every boot.
+    # -- SYSTEM_FACTS_ALLOW_INSECURE_HTTP: true admits plain http:// for url, authUrl and multiTenant.tenantManagerUrl. Only inside a namespace whose pod-to-pod traffic is already encrypted (istio ambient); the worker logs a WARN at every boot.
     allowInsecureHttp: false
   # --- Tenancy ---
   multiTenant:
@@ -562,6 +562,10 @@ worker:
     m2mApplicationName: ""
     # -- M2M_TARGET_SERVICE (binary default: system-facts)
     m2mTargetService: ""
+    # -- MULTI_TENANT_URL: Tenant Manager address. With secrets.MULTI_TENANT_SERVICE_API_KEY it turns on
+    # skipping the events of a tenant that has no credential and is not linked to System Facts. Empty = off:
+    # those events go to the DLQ. Both or neither. Not inherited from global.multiTenant.url. Needs worker 1.3.0+.
+    tenantManagerUrl: ""
   # --- Broker (the CONSUMER; the producer variables STREAMING_ENABLED / STREAMING_BROKERS do nothing here) ---
   streaming:
     # -- STREAMING_CONSUMER_BROKERS (required)
@@ -602,12 +606,16 @@ worker:
   # base64 PEM; empty means the system pool.
   # LICENSE_KEY: the worker's licence key, the same product key as the service
   # (optional when licenseFile.existingSecret is set).
+  # MULTI_TENANT_SERVICE_API_KEY: the Tenant Manager key of the service system-facts, the same the API
+  # uses, issued for this worker's environment (multiTenant.env). Set it if and only if
+  # multiTenant.tenantManagerUrl is set; the same holds for a key in existingSecretName.
   secrets:
     SYSTEM_FACTS_CLIENT_ID: ""
     SYSTEM_FACTS_CLIENT_SECRET: ""
     STREAMING_SASL_PASSWORD: ""
     STREAMING_TLS_CA_CERT: ""
     LICENSE_KEY: ""
+    MULTI_TENANT_SERVICE_API_KEY: ""
   useExistingSecret: false
   existingSecretName: ""
   licenseFile:

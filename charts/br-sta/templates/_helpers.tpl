@@ -1007,11 +1007,20 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- fail (printf "\n\nERROR: br-sta: %s=none is only accepted in a development-class environment; ENV_NAME=%q.\n  set: %s=AES256\n" (index $p 0) $envName (index $p 1)) -}}
 {{- end -}}
 {{- end -}}
-{{- /* Credential envelope encryption: key material from MASTER_KEYS, always required. */ -}}
-{{- $provider := toString (index ($c.configmap | default dict) "MASTER_KEY_PROVIDER" | default "") -}}
-{{- if not (has $provider (list "" "envvar")) -}}
-{{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_PROVIDER must be envvar or blank (got %q); the image reads MASTER_KEYS only.\n" $provider) -}}
+{{- /* Credential envelope encryption: envvar reads key material from MASTER_KEYS; aws-kms
+   takes it from the KMS key of each institution and reads no MASTER_KEYS. */ -}}
+{{- $cmx := $c.configmap | default dict -}}
+{{- $provider := toString (index $cmx "MASTER_KEY_PROVIDER" | default "") -}}
+{{- if not (has $provider (list "" "envvar" "aws-kms")) -}}
+{{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q).\n" $provider) -}}
 {{- end -}}
+{{- if eq $provider "aws-kms" -}}
+{{- range $k := list "KMS_AWS_KEY_ROLE_ARN" "KMS_AWS_KEY_NAMESPACE" -}}
+{{- if not (trim (toString (index $cmx $k | default ""))) -}}
+{{- fail (printf "\n\nERROR: br-sta: %s is required with MASTER_KEY_PROVIDER=aws-kms.\n  set: common.configmap.%s\n" $k $k) -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
 {{- $keyVersion := trim (toString (index $data "MASTER_KEY_VERSION")) -}}
 {{- if not $keyVersion -}}
 {{- fail "\n\nERROR: br-sta: MASTER_KEY_VERSION is required (the active version inside MASTER_KEYS).\n  set: common.credentials.masterKeyVersion\n" -}}
@@ -1038,6 +1047,7 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- end -}}
 {{- if not (has $keyVersion $versions) -}}
 {{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_VERSION=%q must reference a key present in MASTER_KEYS (versions: %s).\n  set: common.credentials.masterKeyVersion or common.secrets.MASTER_KEYS\n" $keyVersion (join ", " $versions)) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- /* The installation's Postgres, in both tenancy modes. */ -}}

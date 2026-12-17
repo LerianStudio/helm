@@ -5,7 +5,7 @@
 ## Chart Contract
 
 - Chart type: `multi-component`
-- Required secrets: `common.secrets.MASTER_KEYS` always (credential envelope-encryption key material; the manager aborts boot without it). `REDIS_PASSWORD` always. `LICENSE_KEY` (or a signed license file in `common.licenseFile.existingSecret`) in every environment: the app refuses to boot without a license and there is no unlicensed mode. In `production` (the default environment): `POSTGRES_PASSWORD` (external Postgres). `STREAMING_SASL_PASSWORD` when a SASL mechanism is set (required outside development); `IDP_M2M_CLIENT_SECRET` when the access-manager declaration publisher is on; `MULTI_TENANT_SERVICE_API_KEY` when multi-tenancy is on. The chart fails the render with the exact key to set when one is missing. With `common.useExistingSecret`, the operator Secret must carry them. With the bundled `postgresql` / `valkey` subcharts, their passwords are single-sourced from the subchart Secrets (`secretKeyRef`). No credential is ever placed in a ConfigMap: the render refuses it.
+- Required secrets: `common.secrets.MASTER_KEYS` when `MASTER_KEY_PROVIDER` is `envvar` or blank (credential envelope-encryption key material; the manager aborts boot without it; `aws-kms` needs none). `REDIS_PASSWORD` always. `LICENSE_KEY` (or a signed license file in `common.licenseFile.existingSecret`) in every environment: the app refuses to boot without a license and there is no unlicensed mode. In `production` (the default environment): `POSTGRES_PASSWORD` (external Postgres). `STREAMING_SASL_PASSWORD` when a SASL mechanism is set (required outside development); `IDP_M2M_CLIENT_SECRET` when the access-manager declaration publisher is on; `MULTI_TENANT_SERVICE_API_KEY` when multi-tenancy is on. The chart fails the render with the exact key to set when one is missing. With `common.useExistingSecret`, the operator Secret must carry them. With the bundled `postgresql` / `valkey` subcharts, their passwords are single-sourced from the subchart Secrets (`secretKeyRef`). No credential is ever placed in a ConfigMap: the render refuses it.
 - Dependency notes: `lerian-common-helm` (library, env contracts and masks). Bundled `postgresql` (16.3.5), `valkey` (2.4.7), `seaweedfs` (4.0.393) and `redpanda` (26.2.4, dev only) subcharts, plus an optional mock STA server (dev only), are declared but **disabled by default** (`values-dev.yaml` turns them all on). Bundled infrastructure is for development and quickstart only. Production installs must use external, managed infrastructure. External PostgreSQL, Valkey, S3 and Kafka are the production path; Redpanda and the mock STA are refused outside a development-class environment. plugin-access-manager, the tenant manager and BACEN STA itself are external services.
 - Production overrides: `global.datastores` (postgres, redis), `global.objectStorage` (sta, staAuditExports, reporter), `global.auth`, `global.streaming`, `global.env`, the Secret keys above (or per-key `common.secretRefs`, `common.useExistingSecret`/`existingSecretName`, and `migrations.useExistingSecret`), `common.cors.allowedOrigins`, `common.bacen.environment`, ingress, resources and autoscaling.
 - Source/license: Source is in `github.com/LerianStudio/helm`; chart license is Elastic License 2.0. The br-sta service itself is proprietary (Lerian Studio); its images are public on GHCR.
@@ -215,7 +215,7 @@ A key the image does not read is not modeled. The `common.configmap`, `common.se
 
 | Key | Required when |
 |-----|---------------|
-| `MASTER_KEYS` | Always. Comma-separated `version:<hex AES key>` (32 bytes: `openssl rand -hex 32`). `MASTER_KEY_VERSION` must name one of the versions. Replacing a key makes every stored credential undecryptable: add a new version instead |
+| `MASTER_KEYS` | With `MASTER_KEY_PROVIDER` `envvar` or blank (not `aws-kms`). Comma-separated `version:<hex AES key>` (32 bytes: `openssl rand -hex 32`). `MASTER_KEY_VERSION` must name one of the versions. Replacing a key makes every stored credential undecryptable: add a new version instead |
 | `POSTGRES_PASSWORD` | External Postgres in production, and always for the migrations Job |
 | `POSTGRES_REPLICA_PASSWORD` | Optional (replica with its own password) |
 | `REDIS_PASSWORD` | Always (the installation's Valkey; the image refuses a blank password) |
@@ -234,7 +234,7 @@ To take a single key from a Secret the chart does not manage (ESO/Vault), use `c
 
 The render fails with the exact value to set (mirroring the image's boot validation) when:
 
-- `MASTER_KEYS` is missing, malformed (not `version:key`, or not hex), or `MASTER_KEY_VERSION` is not one of its versions; `MASTER_KEY_PROVIDER` is set to anything but `envvar`;
+- `MASTER_KEYS` is missing, malformed (not `version:key`, or not hex), or `MASTER_KEY_VERSION` is not one of its versions; `MASTER_KEY_PROVIDER` is set to anything but `envvar`, `aws-kms` or blank; with `aws-kms`, `KMS_AWS_KEY_ROLE_ARN` or `KMS_AWS_KEY_NAMESPACE` is missing (set them, and `AWS_REGION`, in `common.configmap`);
 - `PLUGIN_AUTH_ENABLED` is `false` outside a development-class environment, or `true` without `PLUGIN_AUTH_HOST`;
 - `POSTGRES_HOST`, `REDIS_HOST` or `REDIS_PASSWORD` are empty (both tenancy modes: the installation's Postgres and Valkey);
 - neither `LICENSE_KEY` nor `common.licenseFile.existingSecret` is set (every environment);

@@ -103,14 +103,58 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "AUDIT_EXPORT_GENERATOR_S3_SSE_ALGORITHM must be AES256 or none"
-  - it: refuses a key provider other than envvar
+  - it: refuses a key provider other than envvar or aws-kms
+    set:
+      common:
+        configmap:
+          MASTER_KEY_PROVIDER: vault
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEY_PROVIDER must be envvar, aws-kms or blank"
+  - it: aws-kms renders its variables and needs no MASTER_KEYS
+    template: templates/common/configmap.yaml
+    set:
+      common:
+        secrets:
+          MASTER_KEYS: null
+        configmap:
+          MASTER_KEY_PROVIDER: aws-kms
+          KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-sta-kms
+          KMS_AWS_KEY_NAMESPACE: lerian
+          AWS_REGION: us-east-2
+    asserts:
+      - equal:
+          path: data.MASTER_KEY_PROVIDER
+          value: aws-kms
+      - equal:
+          path: data.KMS_AWS_KEY_ROLE_ARN
+          value: arn:aws:iam::111111111111:role/br-sta-kms
+      - equal:
+          path: data.KMS_AWS_KEY_NAMESPACE
+          value: lerian
+      - equal:
+          path: data.AWS_REGION
+          value: us-east-2
+  - it: refuses aws-kms without the role ARN
+    set:
+      common:
+        secrets:
+          MASTER_KEYS: null
+        configmap:
+          MASTER_KEY_PROVIDER: aws-kms
+          KMS_AWS_KEY_NAMESPACE: lerian
+    asserts:
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_ROLE_ARN is required with MASTER_KEY_PROVIDER=aws-kms"
+  - it: refuses aws-kms without the key namespace
     set:
       common:
         configmap:
           MASTER_KEY_PROVIDER: aws-kms
+          KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-sta-kms
     asserts:
       - failedTemplate:
-          errorPattern: "MASTER_KEY_PROVIDER must be envvar"
+          errorPattern: "KMS_AWS_KEY_NAMESPACE is required with MASTER_KEY_PROVIDER=aws-kms"
   - it: refuses missing MASTER_KEYS
     set:
       common:

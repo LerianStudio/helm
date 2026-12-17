@@ -1011,13 +1011,13 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- fail (printf "\n\nERROR: br-sta: %s=none is only accepted in a development-class environment; ENV_NAME=%q.\n  set: %s=AES256\n" (index $p 0) $envName (index $p 1)) -}}
 {{- end -}}
 {{- end -}}
-{{- /* Credential envelope encryption: envvar reads key material from MASTER_KEYS; aws-kms
-   takes it from the KMS key of each institution and reads no MASTER_KEYS. The manager and the
-   worker open the same stored credentials, so the provider keys have one source:
-   common.configmap. Every other source is refused. */ -}}
+{{- /* Credential envelope encryption: envvar reads MASTER_KEYS; aws-kms takes the key from KMS.
+   The manager and the worker open the same stored credentials, so the provider keys
+   have one source: common.configmap. */ -}}
 {{- $kmsKeys := list "KMS_AWS_KEY_ROLE_ARN" "KMS_AWS_KEY_NAMESPACE" -}}
+{{- $srcs := list (list "worker.configmap" ($.Values.worker.configmap | default dict)) (list "common.secrets" $s) (list "common.secretRefs" ($c.secretRefs | default dict)) (list "manager extraEnvVars" (include "br-sta.componentExtraEnv" (dict "root" $ "component" "manager") | fromYaml | default dict)) (list "worker extraEnvVars" (include "br-sta.componentExtraEnv" (dict "root" $ "component" "worker") | fromYaml | default dict)) -}}
 {{- range $k := prepend $kmsKeys "MASTER_KEY_PROVIDER" -}}
-{{- range $src := list (list "worker.configmap" ($.Values.worker.configmap | default dict)) (list "common.secrets" $s) (list "common.secretRefs" ($c.secretRefs | default dict)) (list "manager extraEnvVars" (include "br-sta.componentExtraEnv" (dict "root" $ "component" "manager") | fromYaml | default dict)) (list "worker extraEnvVars" (include "br-sta.componentExtraEnv" (dict "root" $ "component" "worker") | fromYaml | default dict)) -}}
+{{- range $src := $srcs -}}
 {{- if hasKey (index $src 1) $k -}}
 {{- fail (printf "\n\nERROR: br-sta: %s is not accepted in %s.\n  set it in common.configmap\n" $k (index $src 0)) -}}
 {{- end -}}

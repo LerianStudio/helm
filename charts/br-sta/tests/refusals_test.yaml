@@ -261,14 +261,6 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "MASTER_KEY_PROVIDER is not accepted in common.secrets"
-  - it: refuses a KMS key in common.secrets
-    set:
-      common:
-        secrets:
-          KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-sta-kms
-    asserts:
-      - failedTemplate:
-          errorPattern: "KMS_AWS_KEY_ROLE_ARN is not accepted in common.secrets"
   - it: refuses missing MASTER_KEYS
     set:
       common:

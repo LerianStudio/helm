@@ -226,8 +226,10 @@ It renders a Deployment, ConfigMap, Secret and ServiceAccount, and **no** Servic
 | `worker.streaming.requireSecurity` | `REQUIRE_BROKER_SECURITY` | default `true`: refuses to boot without TLS+SASL, and on a missing or ungranted topic |
 | `worker.secrets.SYSTEM_FACTS_CLIENT_ID/_SECRET` | same | required. A service credential with source `internal-facts-worker` and target `system-facts`. Only a service credential holds `catalog:reserved`, which registers the reserved `lerian` prefix. A plain M2M Application gets `403` SF-0014 on that registration. In single-tenant mode the Access Manager issues it only after System Facts publishes its declaration (`IDP_DECLARATION_ENABLED`, see [Permission declaration (RI)](#permission-declaration-ri)) |
 | `worker.multiTenant.enabled`, `.env` | `MULTI_TENANT_ENABLED`, `ENV_NAME` | `env` required when enabled |
+| `worker.multiTenant.tenantManagerUrl`, `worker.secrets.MULTI_TENANT_SERVICE_API_KEY` | `MULTI_TENANT_URL`, `MULTI_TENANT_SERVICE_API_KEY` | default empty: off. Both or neither. See [Tenants without System Facts](#tenants-without-system-facts) |
 | `worker.products` | `WORKER_PRODUCTS` | default `[]`: every product. System Facts producer names `midaz`, `plugin-br-pix-jd`; `plugin-br-pix-jd` requires `midaz`. Rendered comma-joined in the given order |
-| `worker.systemFacts.allowInsecureHttp` | `SYSTEM_FACTS_ALLOW_INSECURE_HTTP` | default `false`, always rendered. `true` admits plain `http://` for `url` and `authUrl`; only inside a namespace whose pod-to-pod traffic is already encrypted (istio ambient). The worker logs a WARN at every boot |
+| `worker.otel.enabled`, `.endpoint` | `ENABLE_TELEMETRY`, `OTEL_EXPORTER_OTLP_ENDPOINT` | default `false`. With no endpoint, the pod ships to the collector on its own node, see [Worker telemetry](#worker-telemetry) |
+| `worker.systemFacts.allowInsecureHttp` | `SYSTEM_FACTS_ALLOW_INSECURE_HTTP` | default `false`, always rendered. `true` admits plain `http://` for `url`, `authUrl` and `worker.multiTenant.tenantManagerUrl`; only inside a namespace whose pod-to-pod traffic is already encrypted (istio ambient). The worker logs a WARN at every boot |
 
 The consumer switch (`STREAMING_CONSUMER_ENABLED=true`) is always rendered. The chart **refuses to render** when:
 
@@ -239,7 +241,8 @@ The consumer switch (`STREAMING_CONSUMER_ENABLED=true`) is always rendered. The 
 - `WORKER_PRODUCTS` (from `worker.products`, `worker.configmap` or `worker.extraEnvVars`) has an empty entry, a duplicate, an unknown product, or `plugin-br-pix-jd` without `midaz` (its manifest mirrors `lerian.midaz.transaction_id`);
 - `SYSTEM_FACTS_URL` or `SYSTEM_FACTS_AUTH_URL` is plain `http://` while `SYSTEM_FACTS_ALLOW_INSECURE_HTTP` is not `true`. There is no loopback exception: a pod never reaches the API on its own loopback;
 - `SYSTEM_FACTS_ALLOW_INSECURE_HTTP` (through `worker.configmap` or `worker.extraEnvVars`) is not a Go boolean (`true`/`false`, `1`/`0`, `t`/`f`, `T`/`F`, `TRUE`/`FALSE`, `True`/`False`): the binary refuses it at boot;
-- `worker.aws.rolesAnywhere.enabled` is `true` without `trustAnchorArn`, `profileArn` or `roleArn`.
+- `worker.aws.rolesAnywhere.enabled` is `true` without `trustAnchorArn`, `profileArn` or `roleArn`;
+- in multi-tenant mode, only one of `worker.multiTenant.tenantManagerUrl` and `worker.secrets.MULTI_TENANT_SERVICE_API_KEY` is set, or the URL is not absolute, carries a user or password, or is plain `http://` without `worker.systemFacts.allowInsecureHttp`. With `worker.useExistingSecret` the chart cannot see the key and cannot check the pair.
 
 The image tag tracks `appVersion` when `worker.image.tag` is empty; the app release writes `.worker.image.tag`. The chart refuses a tag below `1.2.0-beta.4`, the first image that serves the health port.
 
@@ -250,6 +253,39 @@ The image tag tracks `appVersion` when `worker.image.tag` is empty; the app rele
 `worker.systemFacts.allowInsecureHttp` is for cluster-local URLs inside a namespace whose pod-to-pod traffic is already encrypted (for example `istio.io/dataplane-mode: ambient`) only. The worker logs it as a WARN at every boot, production included.
 
 Both values need a worker image that carries the matching binary change. An older image ignores the unknown variables: it still refuses to boot on a plain `http://` URL and still consumes every product.
+
+### Tenants without System Facts
+
+In multi-tenant mode the worker reads the events of every tenant, including tenants that do not use System Facts. By default, an event of a tenant without a credential is logged as an ERROR and goes to the DLQ.
+
+Set these two values to have the worker ask the Tenant Manager about a tenant without a credential:
+
+```yaml
+worker:
+  multiTenant:
+    enabled: true
+    env: "production"
+    tenantManagerUrl: "https://tenant-manager.example.com"
+  secrets:
+    MULTI_TENANT_SERVICE_API_KEY: "<key>"   # or a key of the existing Secret
+```
+
+| Tenant without a credential | Worker |
+|---|---|
+| Not linked to `system-facts`, or unknown to the Tenant Manager | Skips the event and logs a WARN, at most once an hour per tenant |
+| Linked or suspended, or the Tenant Manager gave no clear answer | ERROR and DLQ, as by default |
+
+- **The key** is the one the API uses: issued for the service `system-facts`, in the worker's own environment. With a key of another environment every tenant looks unknown, so the events of a customer whose credential is missing would be skipped instead of going to the DLQ.
+- **A skipped event is not in the DLQ**, so a replay cannot bring it back. The answer about a tenant is remembered for one minute: after linking a tenant to System Facts, wait one minute before it transacts.
+- **With `worker.useExistingSecret`**, the Secret must hold `MULTI_TENANT_SERVICE_API_KEY` if and only if `tenantManagerUrl` is set. A Secret shared with the API already holds the key: without the URL, worker `1.3.0` refuses to boot.
+- `global.multiTenant.url` is not inherited: the URL alone would stop the worker from booting.
+- It needs worker `1.3.0` or later. An older image ignores both values.
+
+### Worker telemetry
+
+With `worker.otel.enabled: true` and no endpoint, the worker ships metrics and traces to the collector on its own node at `http://$(HOST_IP):4317`, like the API. The chart sets `HOST_IP`, `OTEL_EXPORTER_OTLP_ENDPOINT` and `ALLOW_INSECURE_OTEL` on the container. An endpoint in `worker.otel.endpoint`, `worker.configmap`, `worker.extraEnvVars` or `worker.secrets` is kept, and the chart then adds none of the three: a plaintext endpoint in production needs its own `ALLOW_INSECURE_OTEL`. An `ALLOW_INSECURE_OTEL` only in `worker.secrets` is kept too. The chart cannot see inside `worker.existingSecretName`: do not keep either key there with telemetry on, or the chart's values win over it.
+
+The `ALLOW_INSECURE_OTEL` value is the worker's own (`worker.configmap` or `worker.extraEnvVars`), else `global.observability.allowInsecureOtel`, else `node-local collector on the pod's own node`. `global.observability.enabled` and `.otlpEndpoint` do not apply to the worker.
 
 ### AWS credentials for the worker (IAM Roles Anywhere)
 

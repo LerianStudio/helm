@@ -748,3 +748,207 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "needs worker.aws.rolesAnywhere.trustAnchorArn"
+
+  # Tenant Manager lookup (system-facts #158): opt-in, URL and key together.
+  - it: renders no Tenant Manager setting by default in multi-tenant mode
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      global.multiTenant.url: https://tenant-manager.example.com
+    asserts:
+      - notExists:
+          path: data.MULTI_TENANT_URL
+        template: templates/worker-configmap.yaml
+      - notExists:
+          path: stringData.MULTI_TENANT_SERVICE_API_KEY
+        template: templates/worker-secret.yaml
+
+  - it: renders the Tenant Manager URL in the ConfigMap and the key in the Secret
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: https://tenant-manager.example.com
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: https://tenant-manager.example.com
+        template: templates/worker-configmap.yaml
+      - notExists:
+          path: data.MULTI_TENANT_SERVICE_API_KEY
+        template: templates/worker-configmap.yaml
+      - equal:
+          path: stringData.MULTI_TENANT_SERVICE_API_KEY
+          value: tmkey
+        template: templates/worker-secret.yaml
+
+  - it: keeps accepting the raw configmap URL with the key
+    template: templates/worker-configmap.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.configmap.MULTI_TENANT_URL: https://tenant-manager.example.com/
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: https://tenant-manager.example.com/
+
+  - it: accepts the Tenant Manager URL alone with an existing Secret
+    template: templates/worker-configmap.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: https://tenant-manager.example.com
+      worker.useExistingSecret: true
+      worker.existingSecretName: my-secret
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: https://tenant-manager.example.com
+
+  - it: refuses the Tenant Manager URL without the key
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: https://tenant-manager.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "tenantManagerUrl needs worker.secrets.MULTI_TENANT_SERVICE_API_KEY"
+
+  - it: refuses the Tenant Manager key without the URL
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_SERVICE_API_KEY needs worker.multiTenant.tenantManagerUrl"
+
+  - it: refuses a Tenant Manager URL that is not absolute
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: tenant-manager.example.com
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be an absolute http\\(s\\) URL without a user or password"
+
+  - it: refuses a Tenant Manager URL with a password and does not print it
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: https://user:hunter2@tenant-manager.example.com
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be an absolute http\\(s\\) URL without a user or password\\.$"
+
+  - it: refuses a plain http Tenant Manager URL
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: http://tenant-manager:4003
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_URL is .*plain http is not allowed"
+
+  - it: accepts a plain http Tenant Manager URL with allowInsecureHttp true
+    template: templates/worker-configmap.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: http://tenant-manager:4003
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+      worker.systemFacts.allowInsecureHttp: true
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: http://tenant-manager:4003
+
+  # The binary ignores both settings outside multi-tenant mode.
+  - it: does not check the Tenant Manager settings in single-tenant mode
+    template: templates/worker-configmap.yaml
+    set:
+      worker.configmap.MULTI_TENANT_URL: http://tenant-manager:4003
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: http://tenant-manager:4003
+
+  - it: refuses a Tenant Manager URL whose password holds a slash
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: https://user:hun/ter2@tenant-manager.example.com
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be an absolute http\\(s\\) URL without a user or password\\.$"
+
+  - it: does not print the password of a plain http Tenant Manager URL
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: "http://user:hun\nter2@tenant-manager.example.com"
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be an absolute http\\(s\\) URL without a user or password\\.$"
+
+  - it: accepts a Tenant Manager URL with an IPv6 host, a port and an at sign in the path
+    template: templates/worker-configmap.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: https://[fd00::1]:4003/a@b
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: https://[fd00::1]:4003/a@b
+
+  - it: keeps accepting both Tenant Manager settings in the Secret
+    template: templates/worker-secret.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.secrets.MULTI_TENANT_URL: https://tenant-manager.example.com
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - equal:
+          path: stringData.MULTI_TENANT_URL
+          value: https://tenant-manager.example.com
+
+  - it: refuses a plain http Tenant Manager URL set in the Secret
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.secrets.MULTI_TENANT_URL: http://tenant-manager:4003
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "MULTI_TENANT_URL is .*plain http is not allowed"
+
+  # The ConfigMap wins over the Secret in envFrom, so a blank override removes the key.
+  - it: refuses a blank key override in the configmap
+    template: templates/worker-deployment.yaml
+    set:
+      worker.multiTenant.enabled: true
+      worker.multiTenant.env: staging
+      worker.multiTenant.tenantManagerUrl: https://tenant-manager.example.com
+      worker.secrets.MULTI_TENANT_SERVICE_API_KEY: tmkey
+      worker.configmap.MULTI_TENANT_SERVICE_API_KEY: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "tenantManagerUrl needs worker.secrets.MULTI_TENANT_SERVICE_API_KEY"

@@ -1,0 +1,203 @@
+# The worker's telemetry reaches the node-local collector through the pod env,
+# like the API's: $(HOST_IP) is only expanded there, never in a ConfigMap.
+suite: internal-facts-worker telemetry
+template: templates/worker-deployment.yaml
+templates:
+  - templates/worker-deployment.yaml
+release:
+  name: system-facts
+  namespace: system-facts
+set:
+  worker.enabled: true
+  worker.systemFacts.url: https://system-facts:8080
+  worker.systemFacts.authUrl: https://am-auth:4000
+  worker.streaming.brokers: redpanda:9092
+  worker.secrets.SYSTEM_FACTS_CLIENT_ID: cid
+  worker.secrets.SYSTEM_FACTS_CLIENT_SECRET: csecret
+tests:
+  - it: adds no collector env with telemetry off
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: HOST_IP
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: ALLOW_INSECURE_OTEL
+
+  - it: points at the node-local collector with telemetry on
+    set:
+      worker.otel.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HOST_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://$(HOST_IP):4317
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOW_INSECURE_OTEL
+            value: node-local collector on the pod's own node
+
+  - it: follows ENABLE_TELEMETRY set through extraEnvVars
+    set:
+      worker.extraEnvVars:
+        - name: ENABLE_TELEMETRY
+          value: "true"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://$(HOST_IP):4317
+
+  - it: ENABLE_TELEMETRY=false in the raw configmap wins over otel.enabled
+    set:
+      worker.otel.enabled: true
+      worker.configmap.ENABLE_TELEMETRY: "false"
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+
+  # env wins over envFrom, so the pod env must stay out when an endpoint is set.
+  - it: keeps an explicit worker.otel.endpoint
+    set:
+      worker.otel.enabled: true
+      worker.otel.endpoint: https://otel.example:4317
+    asserts: &keepsTheEndpoint
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: ALLOW_INSECURE_OTEL
+
+  - it: keeps an endpoint from the raw configmap
+    set:
+      worker.otel.enabled: true
+      worker.configmap.OTEL_EXPORTER_OTLP_ENDPOINT: https://otel.example:4317
+    asserts: *keepsTheEndpoint
+
+  - it: keeps an endpoint from extraEnvVars
+    set:
+      worker.otel.enabled: true
+      worker.extraEnvVars:
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: https://otel.example:4317
+    asserts: *keepsTheEndpoint
+
+  - it: takes the plaintext reason from the worker, then from the environment
+    set:
+      worker.otel.enabled: true
+      worker.extraEnvVars:
+        - name: ALLOW_INSECURE_OTEL
+          value: worker reason
+      global.observability.allowInsecureOtel: env-wide reason
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOW_INSECURE_OTEL
+            value: worker reason
+
+  - it: takes the environment's plaintext reason when the worker sets none
+    set:
+      worker.otel.enabled: true
+      global.observability.allowInsecureOtel: env-wide reason
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOW_INSECURE_OTEL
+            value: env-wide reason
+
+  # Kubernetes refuses nothing here, but the last duplicate would win silently.
+  - it: emits each telemetry variable once next to the other pod env
+    set:
+      worker.otel.enabled: true
+      worker.aws.rolesAnywhere.enabled: true
+      worker.aws.rolesAnywhere.trustAnchorArn: arn:ta
+      worker.aws.rolesAnywhere.profileArn: arn:p
+      worker.aws.rolesAnywhere.roleArn: arn:r
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          count: 1
+          any: true
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+      - contains:
+          path: spec.template.spec.containers[0].env
+          count: 1
+          any: true
+          content:
+            name: ALLOW_INSECURE_OTEL
+
+  # The worker reads ENABLE_TELEMETRY with strconv.ParseBool after TrimSpace.
+  - it: follows every spelling of true the worker accepts
+    set:
+      worker.configmap.ENABLE_TELEMETRY: " 1"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://$(HOST_IP):4317
+
+  - it: keeps an endpoint from the chart Secret
+    set:
+      worker.otel.enabled: true
+      worker.secrets.OTEL_EXPORTER_OTLP_ENDPOINT: https://otel.example:4317
+    asserts: *keepsTheEndpoint
+
+  - it: leaves ALLOW_INSECURE_OTEL to the chart Secret when only the Secret sets it
+    set:
+      worker.otel.enabled: true
+      worker.secrets.ALLOW_INSECURE_OTEL: "false"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://$(HOST_IP):4317
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: ALLOW_INSECURE_OTEL
+
+  # The ConfigMap wins over the Secret in envFrom: a blank endpoint there removes the Secret's.
+  - it: uses the node-local collector when the configmap blanks the Secret endpoint
+    set:
+      worker.otel.enabled: true
+      worker.secrets.OTEL_EXPORTER_OTLP_ENDPOINT: https://otel.example:4317
+      worker.configmap.OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://$(HOST_IP):4317

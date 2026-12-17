@@ -37,6 +37,10 @@ spec:
         securityContext:
           fsGroup: 65532
         {{- end }}
+        {{- with (include "reporter.worker.validatorSidecar" . | trim) }}
+        initContainers:
+          {{- . | nindent 10 }}
+        {{- end }}
         containers:
         - name: {{ include "plugin-worker.fullname" . }}
           image: "{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag | default (include "plugin.version" .) }}"
@@ -100,6 +104,10 @@ spec:
         volumes:
           - name: tmp
             emptyDir: {}
+          {{- if .Values.worker.validator.enabled }}
+          - name: validator-tmp
+            emptyDir: {}
+          {{- end }}
         {{- with .Values.worker.extraVolumes }}
         {{- toYaml . | nindent 10 }}
         {{- end }}

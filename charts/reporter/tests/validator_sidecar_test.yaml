@@ -1,0 +1,62 @@
+suite: BCB validator sidecar of the worker
+templates:
+  - templates/worker/deployment.yaml
+  - templates/worker/keda-scaled-job.yaml
+  - templates/worker/configmap.yaml
+  - templates/worker/secrets.yaml
+release:
+  name: reporter
+  namespace: reporter
+set:
+  rabbitmq.enabled: false
+  secrets.RABBITMQ_DEFAULT_PASS: x
+  secrets.DATASOURCE_ONBOARDING_PASSWORD: x
+  secrets.DATASOURCE_CRED_ENC_KEY: "46071cab3c0a47d43400741cb2a1aab25951f0d3509f373d150e96860ace057a"
+  secrets.LICENSE_KEY: x
+tests:
+  - it: "off by default: the Deployment has no validator"
+    template: templates/worker/deployment.yaml
+    set:
+      keda.enabled: false
+    asserts:
+      - lengthEqual: {path: spec.template.spec.initContainers, count: 1}
+      - lengthEqual: {path: spec.template.spec.volumes, count: 1}
+
+  - it: "off by default: the ScaledJob has no validator"
+    template: templates/worker/keda-scaled-job.yaml
+    asserts:
+      - notExists: {path: spec.jobTargetRef.template.spec.initContainers}
+      - lengthEqual: {path: spec.jobTargetRef.template.spec.volumes, count: 1}
+
+  - it: "on: the Deployment runs it as a native sidecar with the given tag"
+    template: templates/worker/deployment.yaml
+    set:
+      keda.enabled: false
+      worker.validator.enabled: true
+      worker.validator.image.tag: 4.16.0-beta.2
+    asserts:
+      - equal: {path: "spec.template.spec.initContainers[1].name", value: validator}
+      - equal: {path: "spec.template.spec.initContainers[1].image", value: "ghcr.io/lerianstudio/reporter-validator:4.16.0-beta.2"}
+      - equal: {path: "spec.template.spec.initContainers[1].restartPolicy", value: Always}
+      - equal: {path: "spec.template.spec.initContainers[1].securityContext.runAsUser", value: 10001}
+      - equal: {path: "spec.template.spec.initContainers[1].volumeMounts[0]", value: {name: validator-tmp, mountPath: /tmp}}
+      - contains: {path: spec.template.spec.volumes, content: {name: validator-tmp, emptyDir: {}}}
+
+  - it: "on: the ScaledJob runs it as a native sidecar with the given tag"
+    template: templates/worker/keda-scaled-job.yaml
+    set:
+      worker.validator.enabled: true
+      worker.validator.image.tag: 4.16.0-beta.2
+    asserts:
+      - equal: {path: "spec.jobTargetRef.template.spec.initContainers[0].name", value: validator}
+      - equal: {path: "spec.jobTargetRef.template.spec.initContainers[0].image", value: "ghcr.io/lerianstudio/reporter-validator:4.16.0-beta.2"}
+      - equal: {path: "spec.jobTargetRef.template.spec.initContainers[0].restartPolicy", value: Always}
+      - contains: {path: spec.jobTargetRef.template.spec.volumes, content: {name: validator-tmp, emptyDir: {}}}
+
+  - it: "on without a tag: the render fails naming the key"
+    template: templates/worker/keda-scaled-job.yaml
+    set:
+      worker.validator.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: worker.validator.image.tag

@@ -459,6 +459,9 @@ it outside development, rc.10 binds each client's database and streaming.
 */}}
 {{- define "br-sta.minMultiTenantImage" -}}1.5.0-rc.10{{- end -}}
 
+{{/* br-sta.minKMSImage — the first image that accepts MASTER_KEY_PROVIDER=aws-kms (1.6.x refuses any provider but envvar at boot). */}}
+{{- define "br-sta.minKMSImage" -}}1.7.0-beta.8{{- end -}}
+
 {{/* br-sta.managerTag / br-sta.workerTag — the image tag each component runs (root context). */}}
 {{- define "br-sta.managerTag" -}}{{ .Values.manager.image.tag | default .Chart.AppVersion }}{{- end -}}
 {{- define "br-sta.workerTag" -}}{{ .Values.worker.image.tag | default .Values.manager.image.tag | default .Chart.AppVersion }}{{- end -}}
@@ -466,9 +469,10 @@ it outside development, rc.10 binds each client's database and streaming.
 {{/* br-sta.isSemver — "true" when the tag (a string) is SemVer. */}}
 {{- define "br-sta.isSemver" -}}{{- if regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" (toString .) -}}true{{- end -}}{{- end -}}
 
-{{/* br-sta.tagBelow — "true" when dict tag is SemVer and sorts below dict min; a non-SemVer tag never is. */}}
+{{/* br-sta.tagBelow — "true" when dict tag is SemVer and sorts below dict min; a non-SemVer tag never is. A "@digest" suffix is ignored. */}}
 {{- define "br-sta.tagBelow" -}}
-{{- if and (include "br-sta.isSemver" .tag) (lt ((semver (toString .tag)).Compare (semver .min)) 0) -}}true{{- end -}}
+{{- $t := first (splitList "@" (toString .tag)) -}}
+{{- if and (include "br-sta.isSemver" $t) (lt ((semver $t).Compare (semver .min)) 0) -}}true{{- end -}}
 {{- end -}}
 
 {{/*
@@ -1007,11 +1011,36 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- fail (printf "\n\nERROR: br-sta: %s=none is only accepted in a development-class environment; ENV_NAME=%q.\n  set: %s=AES256\n" (index $p 0) $envName (index $p 1)) -}}
 {{- end -}}
 {{- end -}}
-{{- /* Credential envelope encryption: key material from MASTER_KEYS, always required. */ -}}
-{{- $provider := toString (index ($c.configmap | default dict) "MASTER_KEY_PROVIDER" | default "") -}}
-{{- if not (has $provider (list "" "envvar")) -}}
-{{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_PROVIDER must be envvar or blank (got %q); the image reads MASTER_KEYS only.\n" $provider) -}}
+{{- /* Credential envelope encryption: envvar reads MASTER_KEYS; aws-kms takes the key from KMS.
+   The manager and the worker open the same stored credentials, so the provider keys
+   have one source: common.configmap. */ -}}
+{{- $kmsKeys := list "KMS_AWS_KEY_ROLE_ARN" "KMS_AWS_KEY_NAMESPACE" -}}
+{{- $srcs := list (list "worker.configmap" ($.Values.worker.configmap | default dict)) (list "common.secrets" $s) (list "common.secretRefs" ($c.secretRefs | default dict)) (list "manager extraEnvVars" (include "br-sta.componentExtraEnv" (dict "root" $ "component" "manager") | fromYaml | default dict)) (list "worker extraEnvVars" (include "br-sta.componentExtraEnv" (dict "root" $ "component" "worker") | fromYaml | default dict)) -}}
+{{- range $k := prepend $kmsKeys "MASTER_KEY_PROVIDER" -}}
+{{- range $src := $srcs -}}
+{{- if hasKey (index $src 1) $k -}}
+{{- fail (printf "\n\nERROR: br-sta: %s is not accepted in %s.\n  set: common.configmap.%s\n" $k (index $src 0) $k) -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $provider := toString (index ($c.configmap | default dict) "MASTER_KEY_PROVIDER" | default "") -}}
+{{- if not (has $provider (list "" "envvar" "aws-kms")) -}}
+{{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q).\n" $provider) -}}
+{{- end -}}
+{{- if eq $provider "aws-kms" -}}
+{{- range $k := $kmsKeys -}}
+{{- if not (trim (toString (index ($c.configmap | default dict) $k | default ""))) -}}
+{{- fail (printf "\n\nERROR: br-sta: %s is required with MASTER_KEY_PROVIDER=aws-kms.\n  set: common.configmap.%s\n" $k $k) -}}
+{{- end -}}
+{{- end -}}
+{{- range $comp := ternary (list "manager" "worker") (list "manager") $.Values.worker.enabled -}}
+{{- $tag := include (printf "br-sta.%sTag" $comp) $ -}}
+{{- if include "br-sta.tagBelow" (dict "tag" $tag "min" (include "br-sta.minKMSImage" $)) -}}
+{{- fail (printf "\n\nERROR: br-sta: the %s image %s refuses to boot with MASTER_KEY_PROVIDER=aws-kms below %s.\n  set: %s.image.tag, or MASTER_KEY_PROVIDER=envvar\n" $comp $tag (include "br-sta.minKMSImage" $) $comp) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if ne $provider "aws-kms" -}}
 {{- $keyVersion := trim (toString (index $data "MASTER_KEY_VERSION")) -}}
 {{- if not $keyVersion -}}
 {{- fail "\n\nERROR: br-sta: MASTER_KEY_VERSION is required (the active version inside MASTER_KEYS).\n  set: common.credentials.masterKeyVersion\n" -}}
@@ -1038,6 +1067,7 @@ CrashLooping the pods. Invoked from the shared ConfigMap.
 {{- end -}}
 {{- if not (has $keyVersion $versions) -}}
 {{- fail (printf "\n\nERROR: br-sta: MASTER_KEY_VERSION=%q must reference a key present in MASTER_KEYS (versions: %s).\n  set: common.credentials.masterKeyVersion or common.secrets.MASTER_KEYS\n" $keyVersion (join ", " $versions)) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- /* The installation's Postgres, in both tenancy modes. */ -}}

@@ -261,7 +261,9 @@ brCcs:
   # CCS_{DETAIL_PII_RETENTION_BUSINESS_DAYS,MOVEMENT_*,NON_SUBMISSION_SCAN_INTERVAL_SEC,OUTBOX_OVERRIDES_ENABLED},
   # IDEMPOTENCY_KEY_TTL_HRS,
   # OBJECT_STORAGE_{CCS,STA}_{MAX_OBJECT_BYTES,SSE_ALGORITHM},
-  # SWAGGER_{HOST,SCHEMES}, AWS_REGION, ENVIRONMENT_NAME.
+  # SWAGGER_{HOST,SCHEMES}, AWS_REGION, ENVIRONMENT_NAME,
+  # MASTER_KEY_PROVIDER/KMS_AWS_KEY_{NAMESPACE,ROLE_ARN} (aws-kms: no master key,
+  # needs AWS_REGION and image 1.4.0-beta.20+).
   # @default -- templates/configmap.yaml
   configmap: {}
   # ALLOW_INSECURE_OTEL: with ENABLE_TELEMETRY "true" above, the pod ships OTLP in
@@ -293,7 +295,7 @@ brCcs:
     # MULTI_TENANT_REDIS_PASSWORD: ""
     # MULTI_TENANT_REDIS_CA_CERT: ""
 
-    # Crypto key (REQUIRED)
+    # Crypto key (REQUIRED unless MASTER_KEY_PROVIDER=aws-kms, which refuses it)
     # CCS_CRYPTO_MASTER_KEY — AES-256-GCM master key, 64 hex chars (openssl rand -hex 32).
     CCS_CRYPTO_MASTER_KEY: ""
     # License (lib-license-go) — validated at boot against the Lerian license

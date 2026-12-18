@@ -235,7 +235,7 @@ data:
   # secrets live in the Secret; multi-tenant reads each client's pair from AWS Secrets Manager.
   # =====================================================================
   {{- /* Region of the Secrets Manager holding each client's machine credentials
-     (multi-tenant only; the render requires it there). */}}
+     (required by multi-tenant and by aws-kms). */}}
   {{- if and $cm.AWS_REGION (not (hasKey $extra "AWS_REGION")) }}
   AWS_REGION: {{ $cm.AWS_REGION | quote }}
   {{- end }}
@@ -325,7 +325,7 @@ data:
   {{- end }}
   {{- end }}
   {{- /* IDEMPOTENCY / OBJECT STORAGE LIMITS + SSE / SWAGGER HOST (optional) */}}
-  {{- range $k := (list "ALLOW_INSECURE_TLS" "IDEMPOTENCY_KEY_TTL_HRS" "OBJECT_STORAGE_CCS_MAX_OBJECT_BYTES" "OBJECT_STORAGE_STA_MAX_OBJECT_BYTES" "OBJECT_STORAGE_CCS_SSE_ALGORITHM" "OBJECT_STORAGE_STA_SSE_ALGORITHM" "SWAGGER_HOST" "SWAGGER_SCHEMES") }}
+  {{- range $k := (list "ALLOW_INSECURE_TLS" "MASTER_KEY_PROVIDER" "KMS_AWS_KEY_NAMESPACE" "KMS_AWS_KEY_ROLE_ARN" "IDEMPOTENCY_KEY_TTL_HRS" "OBJECT_STORAGE_CCS_MAX_OBJECT_BYTES" "OBJECT_STORAGE_STA_MAX_OBJECT_BYTES" "OBJECT_STORAGE_CCS_SSE_ALGORITHM" "OBJECT_STORAGE_STA_SSE_ALGORITHM" "SWAGGER_HOST" "SWAGGER_SCHEMES") }}
   {{- if and (hasKey $cm $k) (ne (toString (index $cm $k)) "") (not (hasKey $extra $k)) }}
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}

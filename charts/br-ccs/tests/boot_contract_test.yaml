@@ -286,6 +286,154 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: renders aws-kms on 1.4.0-beta.20+ with the region, namespace and role ARN, no master key
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.image.tag: 1.4.0-beta.20
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses aws-kms without the role ARN
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.image.tag: 1.4.0-beta.20
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+    asserts:
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_ROLE_ARN is required with MASTER_KEY_PROVIDER=aws-kms"
+
+  - it: refuses aws-kms without the namespace
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.image.tag: 1.4.0-beta.20
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_NAMESPACE is required with MASTER_KEY_PROVIDER=aws-kms"
+
+  - it: refuses aws-kms on the default image
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs br-ccs 1.4.0-beta.20 or later; the image tag is 1.3.1"
+
+  - it: refuses aws-kms on a 1.4.0 prerelease older than beta.20
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.image.tag: 1.4.0-beta.19
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs br-ccs 1.4.0-beta.20 or later; the image tag is 1.4.0-beta.19"
+
+  - it: renders aws-kms on a digest-pinned 1.4.0 prerelease
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.image.tag: 1.4.0-beta.20@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an aws-kms namespace with a hyphen
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.image.tag: 1.4.0-beta.20
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: lerian-stg
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_NAMESPACE must match"
+
+  - it: refuses KMS keys without aws-kms
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+    asserts:
+      - failedTemplate:
+          errorPattern: "KMS_AWS_KEY_NAMESPACE needs MASTER_KEY_PROVIDER=aws-kms"
+
+  - it: refuses aws-kms without AWS_REGION
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.image.tag: 1.4.0-beta.20
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "AWS_REGION is required with MASTER_KEY_PROVIDER=aws-kms"
+
+  - it: refuses an unknown MASTER_KEY_PROVIDER
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.MASTER_KEY_PROVIDER: kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "MASTER_KEY_PROVIDER must be envvar, aws-kms or blank"
+
+  - it: refuses CCS_CRYPTO_MASTER_KEY with aws-kms
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.image.tag: 1.4.0-beta.20
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "CCS_CRYPTO_MASTER_KEY must not be set with MASTER_KEY_PROVIDER=aws-kms"
+
+  - it: renders the aws-kms variables into the ConfigMap
+    template: templates/configmap.yaml
+    set:
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.image.tag: 1.4.0-beta.20
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - equal:
+          path: data.MASTER_KEY_PROVIDER
+          value: aws-kms
+      - equal:
+          path: data.KMS_AWS_KEY_NAMESPACE
+          value: staging
+      - equal:
+          path: data.KMS_AWS_KEY_ROLE_ARN
+          value: arn:aws:iam::111111111111:role/br-ccs-kms
+
   - it: refuses a secret key in extraEnvVars
     template: templates/boot-contract.yaml
     set:

@@ -13,7 +13,7 @@ below.
 ## Chart Contract
 
 - Chart type: `single-service`
-- Required secrets: `brCcs.secrets.CCS_CRYPTO_MASTER_KEY` (AES-256-GCM, 64 hex chars), `brCcs.secrets.LICENSE_KEY` and, with auth on (the default), the Reporter and STA M2M client credentials. The chart refuses to render without them (see [Boot contract](#boot-contract)). The master key is a deploy secret in both modes: it reaches the container through the chart Secret, or through the Secret named by `brCcs.existingSecretName` with `brCcs.useExistingSecret: true`, never through the ConfigMap. `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are single-sourced from the bundled `<release>-{postgresql,valkey}` Secrets via `secretKeyRef` when those subcharts are enabled; supply them (or `<subchart>.auth.existingSecret`) for external infra. See `docs/helm-chart-standard.md`.
+- Required secrets: `brCcs.secrets.CCS_CRYPTO_MASTER_KEY` (AES-256-GCM, 64 hex chars; refused with `MASTER_KEY_PROVIDER=aws-kms`), `brCcs.secrets.LICENSE_KEY` and, with auth on (the default), the Reporter and STA M2M client credentials. The chart refuses to render without them (see [Boot contract](#boot-contract)). The master key is a deploy secret in both modes: it reaches the container through the chart Secret, or through the Secret named by `brCcs.existingSecretName` with `brCcs.useExistingSecret: true`, never through the ConfigMap. `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are single-sourced from the bundled `<release>-{postgresql,valkey}` Secrets via `secretKeyRef` when those subcharts are enabled; supply them (or `<subchart>.auth.existingSecret`) for external infra. See `docs/helm-chart-standard.md`.
 - Dependency notes: Bundled PostgreSQL and Valkey subcharts are used unless external services are configured. No MongoDB.
 - Production overrides: Disable the bundled subcharts (`<subchart>.enabled=false`, `.external=true`), set `POSTGRES_HOST`/`REDIS_HOST`, and supply secrets via a secrets manager or `brCcs.useExistingSecret`; override image tags, ingress, resources, and integration endpoints (STA/Reporter).
 - Source/license: Source is in `github.com/LerianStudio/helm`; chart license is Elastic License 2.0. The br-ccs service itself is proprietary (Lerian Studio).
@@ -113,7 +113,7 @@ render, because `extraEnvVars` is rendered into the ConfigMap in plaintext. Put 
 | `REPORTER_CLIENT_ID/SECRET`, `STA_CLIENT_ID/SECRET` | Required with auth on in single-tenant mode, even with `STA_ENABLED=false`. |
 | `OBJECT_STORAGE_{STA,CCS}_SSE_ALGORITHM` | Required: both buckets are always bound. `AES256` (recommended) or `none` in development only; `aws:kms` is refused. |
 | `LICENSE_KEY` | Required in every environment. The chart mounts no license file, so `LICENSE_FILE_PATH` does not count. |
-| `CCS_CRYPTO_MASTER_KEY` | Required, 64 hex chars. An argocd-vault-plugin placeholder (`<path:...>`) passes the shape check; the plugin replaces it after the render. |
+| `CCS_CRYPTO_MASTER_KEY` | Required without `MASTER_KEY_PROVIDER=aws-kms`, 64 hex chars. An argocd-vault-plugin placeholder (`<path:...>`) passes the shape check; the plugin replaces it after the render. With `MASTER_KEY_PROVIDER=aws-kms` the render requires `KMS_AWS_KEY_NAMESPACE` (`[a-z0-9]{1,32}`), `KMS_AWS_KEY_ROLE_ARN`, `AWS_REGION` and image 1.4.0 or later (the default is 1.3.1; 1.4.0 cannot read data 1.3.1 wrote), and refuses the master key. |
 | `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS` | Required with `ENV_NAME=production`; no `0.0.0.0/0` or `*`. |
 | `REPORTER_TEMPLATE_{NAME,ID}_<t>` | One per template: `CCS0002`, `CCS0004` and `ACCS005`; only `ACCS005` with `CCS_DETAIL_MESSAGE_EMIT_ENABLED=false`. |
 | `ALLOW_INSECURE_REDIS` | The app refuses plaintext Valkey unless it is `"true"`. The chart sets it only for the bundled valkey (it serves no TLS: `REDIS_HOST` empty or exactly its Service name), `"false"` for any other `REDIS_HOST`, a short Service name included, unless you set it yourself. The app reads only `REDIS_HOST` and `REDIS_PASSWORD`. A private CA mounts from the Secret named by `brCcs.valkeyCaSecret` (key `valkey-ca.pem`). |
@@ -134,7 +134,7 @@ placeholder `00000000` in the BACEN envelope. Set it to the real value.
 |-----|----------|-------|
 | `POSTGRES_PASSWORD` | Single-tenant | Single-sourced from the bundled subchart Secret when `postgresql.enabled=true`; supply here for external Postgres. |
 | `REDIS_PASSWORD` | Yes | Single-sourced from the bundled valkey Secret when `valkey.enabled=true`; supply here for external Redis. |
-| `CCS_CRYPTO_MASTER_KEY` | Yes | AES-256-GCM master key, 64 hex chars (`openssl rand -hex 32`). The render fails without it. |
+| `CCS_CRYPTO_MASTER_KEY` | Without `MASTER_KEY_PROVIDER=aws-kms` | AES-256-GCM master key, 64 hex chars (`openssl rand -hex 32`). The render fails without it, and refuses it with `aws-kms`. |
 | `LICENSE_KEY` | Yes | Lerian license key, checked at boot in every environment. |
 | `REPORTER_CLIENT_ID` / `REPORTER_CLIENT_SECRET` | With auth on, single-tenant | M2M credentials for the Reporter. |
 | `STA_CLIENT_ID` / `STA_CLIENT_SECRET` | With auth on, single-tenant | M2M credentials for STA, required even with `STA_ENABLED=false`. |

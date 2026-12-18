@@ -160,6 +160,8 @@ charter:
     MAX_PAGINATION_MONTH_DATE_RANGE: "3"
     # --- Midaz ledger base URL, read on every comparison; the service refuses to boot without it
     MIDAZ_LEDGER_URL: ""
+    # --- Tracer base URL, read on every comparison and written for a confirmed tracer-binding item; the service refuses to boot without it
+    MIDAZ_TRACER_URL: ""
     # --- PostgreSQL (host/port/user/sslmode come from global.datastores.postgres)
     POSTGRES_NAME: "charter"
     POSTGRES_MAX_OPEN_CONNS: "25"

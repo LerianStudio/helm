@@ -20,6 +20,8 @@ charter:
     ALLOW_INSECURE_TLS: "true"
     # the service refuses to boot without it; readiness never calls Midaz, so nothing has to answer
     MIDAZ_LEDGER_URL: "http://midaz-ledger.it-charter.svc.cluster.local:3002"
+    # same: the service refuses to boot without it, and readiness never calls the Tracer
+    MIDAZ_TRACER_URL: "http://midaz-tracer.it-charter.svc.cluster.local:4020"
 postgresql:
   enabled: true
   external: false

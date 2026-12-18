@@ -52,6 +52,7 @@ The v1.0.0 release introduces several **mandatory** configuration values that mu
 | `charter.trustedProxies` | `ENVIRONMENT_NAME=production` | Service refuses to boot |
 | `charter.secrets.POSTGRES_PASSWORD` | Always (production) | Service refuses to boot |
 | `charter.configmap.MIDAZ_LEDGER_URL` | Always | Service refuses to boot |
+| `charter.configmap.MIDAZ_TRACER_URL` | Always | Service refuses to boot |
 | `charter.secrets.IDP_M2M_CLIENT_ID` and `IDP_M2M_CLIENT_SECRET` | `global.idp.declarationEnabled=true` | Service refuses to boot |
 | `charter.secrets.MULTI_TENANT_SERVICE_API_KEY` | `charter.multiTenant.enabled=true` | Service refuses to boot |
 
@@ -785,6 +786,7 @@ The following environment variables are introduced in v1.0.0:
 | `REQUEST_TIMEOUT_SEC` | `"30"` | HTTP request timeout |
 | `TRUSTED_PROXIES` | `""` | Trusted proxy CIDRs (required in production) |
 | `MIDAZ_LEDGER_URL` | `""` | Midaz ledger base URL (required) |
+| `MIDAZ_TRACER_URL` | `""` | Tracer base URL (required) |
 | `MULTI_TENANT_ENABLED` | `false` | Enable multi-tenant mode |
 | `STREAMING_ENABLED` | `false` | Enable event streaming |
 | `OUTBOX_ENABLED` | `"false"` | Enable transactional outbox |

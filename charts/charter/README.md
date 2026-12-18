@@ -41,7 +41,7 @@ The chart defaults `ENVIRONMENT_NAME` to `production`. In that posture the servi
 3. `charter.secrets.POSTGRES_PASSWORD` is set.
 4. Access Manager auth stays on (`global.auth.enabled`, default `"true"`) and `global.auth.host` points at it. With auth off every route is open and, in multi-tenant mode, an unsigned token selects any tenant. Turn it off only in a development install.
 
-In every environment the service also refuses to start without `charter.configmap.MIDAZ_LEDGER_URL`, the absolute http(s) base URL of the Midaz ledger it reads.
+In every environment the service also refuses to start without `charter.configmap.MIDAZ_LEDGER_URL` and `charter.configmap.MIDAZ_TRACER_URL`, the absolute http(s) base URLs of the Midaz ledger and of the Tracer it reads. Where the service enforces TLS (the SaaS deployment mode), both must be `https://` unless `ALLOW_INSECURE_TLS` is `true`.
 
 The chart does not repeat these checks: the service names the missing one in its log and the pod does not become Ready.
 

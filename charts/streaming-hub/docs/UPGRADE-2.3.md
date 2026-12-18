@@ -40,7 +40,7 @@ streamingHub:
 
 **Migration required:** None for the chart upgrade itself. With neither key set, nothing changes. Setting either key changes the ConfigMap, so every Deployment rolls.
 
-**Moving the image to 3.12.0 or later needs that image's database migrations.** Application `3.12.0` requires database schema 54 (`3.11.1` required 53), and a pod turns ready only once the schema is at or above the version its image requires. The chart default `streamingHub.migrations.enabled=false` applies no migrations, so new pods stay not ready until you apply them: enable the migrations Job (`streamingHub.migrations.enabled=true`; its image tag follows `streamingHub.image.tag`) or run the migrations yourself before the rollout. Upgrading to chart 2.3.2 or later is an image change too (2.3.2 defaults to `3.12.1`, later charts to newer images) and needs the same step for the image it ships.
+**Moving the image to 3.12.0 or later needs that image's database migrations.** Application `3.12.0` requires database schema 54 (`3.11.1` required 53), and a pod turns ready only once the schema is at or above the version its image requires. The chart default `streamingHub.migrations.enabled=false` applies no migrations, so new pods stay not ready until you apply them: enable the migrations Job (`streamingHub.migrations.enabled=true`; its image tag follows `streamingHub.image.tag`) or run the migrations yourself before the rollout (see the Migrations entry in the README's [Chart Contract](../README.md#chart-contract) for the Job's DSN source). Upgrading to chart 2.3.2 or later is an image change too (2.3.2 defaults to `3.12.1`, later charts to newer images) and needs the same step for the image it ships.
 
 ---
 

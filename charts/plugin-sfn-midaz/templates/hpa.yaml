@@ -1,0 +1,9 @@
+{{- $h := include "plugin-sfn-midaz.health" . | fromYaml }}
+{{- if and (index .Values "plugin-sfn-midaz").enabled $h.autoscaling }}
+{{- include "lerian-common.hpa" (dict
+      "autoscaling" $h.autoscaling
+      "name" (include "plugin-sfn-midaz.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "plugin-sfn-midaz.labels" (dict "context" . "component" (index .Values "plugin-sfn-midaz").name "name" (index .Values "plugin-sfn-midaz").name))
+    ) }}
+{{- end }}

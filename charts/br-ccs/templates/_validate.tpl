@@ -184,16 +184,16 @@ secret values are skipped and the app stays the last gate for them.
 
 {{- /* 4a. Key mode: MASTER_KEY_PROVIDER blank or envvar wraps credentials under the master key;
        aws-kms uses one KMS key per tenant and declarant, needing KMS_AWS_KEY_NAMESPACE,
-       KMS_AWS_KEY_ROLE_ARN, AWS_REGION, image 1.4.0+ and no master key. */ -}}
+       KMS_AWS_KEY_ROLE_ARN, AWS_REGION, image 1.4.0-beta.20+ and no master key. */ -}}
 {{- $provider := include "br-ccs.envValue" (dict "context" $ctx "key" "MASTER_KEY_PROVIDER") -}}
 {{- if not (has $provider (list "" "envvar" "aws-kms")) -}}
 {{- fail (printf "br-ccs: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q)." $provider) -}}
 {{- end -}}
 {{- if eq $provider "aws-kms" -}}
-{{- /* 1.4.0 is the first image that reads aws-kms; ">=1.4.0-0" admits its prereleases. */ -}}
+{{- /* 1.4.0-beta.20 is the first image that reads aws-kms; later prereleases and 1.4.0 pass. */ -}}
 {{- $kmsTag := first (splitList "@" (include "br-ccs.defaultTag" .)) -}}
-{{- if not (semverCompare ">=1.4.0-0" $kmsTag) -}}
-{{- fail (printf "br-ccs: MASTER_KEY_PROVIDER=aws-kms needs br-ccs 1.4.0 or later; the image tag is %s (set brCcs.image.tag). 1.4.0 cannot read data 1.3.1 wrote: follow the br-ccs runbook before the cutover." $kmsTag) -}}
+{{- if not (semverCompare ">=1.4.0-beta.20" $kmsTag) -}}
+{{- fail (printf "br-ccs: MASTER_KEY_PROVIDER=aws-kms needs br-ccs 1.4.0-beta.20 or later; the image tag is %s (set brCcs.image.tag). 1.4.0 cannot read data 1.3.1 wrote: follow the br-ccs runbook before the cutover." $kmsTag) -}}
 {{- end -}}
 {{- range $k := list "KMS_AWS_KEY_NAMESPACE" "KMS_AWS_KEY_ROLE_ARN" "AWS_REGION" -}}
 {{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" $k)) -}}

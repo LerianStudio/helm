@@ -286,7 +286,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders aws-kms on 1.4.0+ with the region, namespace and role ARN, no master key
+  - it: renders aws-kms on 1.4.0-beta.20+ with the region, namespace and role ARN, no master key
     template: templates/boot-contract.yaml
     set:
       brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
@@ -333,7 +333,20 @@ tests:
       brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
     asserts:
       - failedTemplate:
-          errorPattern: "needs br-ccs 1.4.0 or later; the image tag is 1.3.1"
+          errorPattern: "needs br-ccs 1.4.0-beta.20 or later; the image tag is 1.3.1"
+
+  - it: refuses aws-kms on a 1.4.0 prerelease older than beta.20
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.image.tag: 1.4.0-beta.19
+      brCcs.secrets.CCS_CRYPTO_MASTER_KEY: ""
+      brCcs.configmap.MASTER_KEY_PROVIDER: aws-kms
+      brCcs.configmap.AWS_REGION: us-east-1
+      brCcs.configmap.KMS_AWS_KEY_NAMESPACE: staging
+      brCcs.configmap.KMS_AWS_KEY_ROLE_ARN: arn:aws:iam::111111111111:role/br-ccs-kms
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs br-ccs 1.4.0-beta.20 or later; the image tag is 1.4.0-beta.19"
 
   - it: renders aws-kms on a digest-pinned 1.4.0 prerelease
     template: templates/boot-contract.yaml

@@ -436,8 +436,8 @@ and a stale value earns one WARN per boot.
 | `global.externalPostgresDefinitions.enabled` | `false` | Bootstrap Job for the hub's one DB/role (PreSync, sync-wave -10). |
 | `streamingHub.migrations.enabled` | `false` | Out-of-band schema migration Job (PreSync, sync-wave -1). |
 | `streamingHub.migrations.image.repository` | `ghcr.io/lerianstudio/streaming-hub-migrations` | Migrations image (`FROM migrate/migrate` + the hub's `migrations/`). |
-| `streamingHub.migrations.image.tag` | `""` | Empty falls back to `streamingHub.image.tag`, then `Chart.appVersion`. |
-| `streamingHub.migrations.image.digest` | `""` | Pin by digest; wins over tag. |
+| `streamingHub.migrations.image.tag` | `""` | Empty falls back to `streamingHub.image.tag` (any `@sha256:...` suffix stripped), then `Chart.appVersion`. |
+| `streamingHub.migrations.image.digest` | `""` | Pin the migrations image by digest; wins over tag. An app digest is never inherited. |
 | `streamingHub.migrations.useExistingSecret` | `false` | `true` = Job reads `STREAMING_HUB_POSTGRES_DSN` from `existingSecretName`. |
 | `streamingHub.migrations.existingSecretName` | `""` | Required when `migrations.useExistingSecret`. Must already exist before the PreSync phase — not the main-Sync app Secret. |
 | `streamingHub.migrations.backoffLimit` | `3` | Job retry cap. |

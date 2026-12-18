@@ -1,0 +1,66 @@
+suite: migrations image resolution
+templates:
+- templates/migrations.yaml
+set:
+  streamingHub:
+    configmap:
+      STREAMING_HUB_KAFKA_TLS_ENABLED: 'true'
+      STREAMING_HUB_KEK_REF: STREAMING_HUB_KEK
+    secrets:
+      STREAMING_HUB_POSTGRES_DSN: postgres://ci-only@postgresql:5432/streaming_hub?sslmode=disable
+    migrations:
+      enabled: true
+tests:
+- it: plain app tag is inherited unchanged
+  set:
+    streamingHub.image.tag: "3.9.0"
+  documentSelector:
+    path: kind
+    value: Job
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[0].image
+      value: ghcr.io/lerianstudio/streaming-hub-migrations:3.9.0
+- it: app tag with digest inherits only the version tag
+  set:
+    streamingHub.image.tag: "3.9.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  documentSelector:
+    path: kind
+    value: Job
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[0].image
+      value: ghcr.io/lerianstudio/streaming-hub-migrations:3.9.0
+- it: explicit migrations tag wins over app tag with digest
+  set:
+    streamingHub.image.tag: "3.9.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    streamingHub.migrations.image.tag: "3.8.0"
+  documentSelector:
+    path: kind
+    value: Job
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[0].image
+      value: ghcr.io/lerianstudio/streaming-hub-migrations:3.8.0
+- it: explicit migrations digest wins over app tag with digest
+  set:
+    streamingHub.image.tag: "3.9.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    streamingHub.migrations.image.digest: "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+  documentSelector:
+    path: kind
+    value: Job
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[0].image
+      value: ghcr.io/lerianstudio/streaming-hub-migrations@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+
+- it: falls back to appVersion when the app tag is only a digest
+  set:
+    streamingHub.image.tag: "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  documentSelector:
+    path: kind
+    value: Job
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: "streaming-hub-migrations:[0-9]+\\.[0-9]+\\.[0-9]+$"

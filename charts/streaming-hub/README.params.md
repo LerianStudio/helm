@@ -78,8 +78,8 @@
 | `streamingHub.migrations.useExistingSecret` | bool | `false` | Optional. When true, the Job reads STREAMING_HUB_POSTGRES_DSN from a pre-existing Secret (existingSecretName) instead of the chart-managed migration-secret hook. Independent of streamingHub.useExistingSecret; set this to point migrations at the app's existing (e.g. Vault) Secret. |
 | `streamingHub.migrations.existingSecretName` | string | `""` | Name of the pre-existing Secret holding STREAMING_HUB_POSTGRES_DSN (only used when migrations.useExistingSecret=true). |
 | `streamingHub.migrations.image.repository` | string | `ghcr.io/lerianstudio/streaming-hub-migrations` | Migrations image (FROM migrate/migrate + COPY migrations/ /migrations/). |
-| `streamingHub.migrations.image.tag` | string | `""` | Tag for the migrations image. Empty falls back to the app image tag (streamingHub.image.tag, or the chart appVersion). An explicit tag or digest overrides this. |
-| `streamingHub.migrations.image.digest` | string | `""` | Pin by digest (sha256:...) instead of tag. Wins over tag when set. |
+| `streamingHub.migrations.image.tag` | string | `""` | Tag for the migrations image. Empty falls back to the app image tag (streamingHub.image.tag, or the chart appVersion) with any "@sha256:..." suffix stripped. An explicit tag or digest overrides this. |
+| `streamingHub.migrations.image.digest` | string | `""` | Pin the migrations image by digest (sha256:...) instead of tag. Wins over tag when set. An app digest (streamingHub.image.tag "x.y.z@sha256:...") is never inherited; set this to pin by digest. |
 | `streamingHub.migrations.image.pullPolicy` | string | `IfNotPresent` | Image pull policy. |
 | `streamingHub.migrations.backoffLimit` | int | `3` | Maximum retries before the Job is considered failed. |
 | `streamingHub.migrations.activeDeadlineSeconds` | int | `600` | Hard wall-clock cap on the Job (seconds). |

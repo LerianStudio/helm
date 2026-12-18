@@ -1,0 +1,9 @@
+# Present-but-null override values (loaded as `-f`), the shape that triggers #2503:
+# `hasKey` sees the field, `index` yields nil → the default must still win.
+global:
+  auth:
+    enabled:
+app:
+  ledger:
+    audit:
+      enabled:

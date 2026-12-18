@@ -738,6 +738,10 @@ STREAMING_ENABLED: {{ $streamingRaw | quote }}
 {{ include $kv (dict "cm" $cm "p" $b.streaming "f" "topicPartitions" "k" "STREAMING_TOPIC_PARTITIONS" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $b.streaming "f" "topicReplicationFactor" "k" "STREAMING_TOPIC_REPLICATION_FACTOR" "opt" true) }}
 {{ include "lerian-common.streaming.env" (dict "context" (dict "Values" (dict "global" (dict "streaming" (include "br-sisbajud.streamingGlobal" . | fromYaml)))) "enabled" $streamingOn "configmap" $cm) }}
+{{- /* License: LICENSE_KEY lives in the Secret. LICENSE_FILE_PATH is set only with
+   brSisbajud.licenseFile.existingSecret (mounted at /etc/lerian/license);
+   configmap.LICENSE_FILE_PATH wins. */}}
+{{ include $kv (dict "cm" $cm "p" (dict) "f" "path" "k" "LICENSE_FILE_PATH" "d" (include "br-sisbajud.licenseFileMountFile" .) "opt" true) }}
 # --- Inbound auth (lerian-common.auth.env) -------------------------------------
 {{ include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_HOST" "hostDefault" "") }}
 {{ include $kv (dict "cm" $cm "p" $b.auth "f" "trustedProxies" "k" "TRUSTED_PROXIES" "d" "") }}
@@ -867,8 +871,12 @@ instead of CrashLooping the pod. Invoked from configmap.yaml.
 {{- if and $prodLike (ne (include "br-sisbajud.postgresInternal" .) "true") (not $pgAuth.existingSecret) -}}
 {{- include $req (dict "context" $ "key" "POSTGRES_PASSWORD" "secret" true "why" (printf "in a production-like environment (ENVIRONMENT_NAME=%q) with external Postgres" $envName) "set" "brSisbajud.secrets.POSTGRES_PASSWORD") -}}
 {{- end -}}
-{{- /* License (validateLicenseConfig): required in every environment, no unlicensed mode. */ -}}
-{{- include $req (dict "context" $ "key" "LICENSE_KEY" "secret" true "why" (printf "(the app refuses to boot unlicensed in every environment; ENVIRONMENT_NAME=%q)" $envName) "set" "brSisbajud.secrets.LICENSE_KEY") -}}
+{{- /* License (validateLicenseConfig): required in every environment, no unlicensed mode.
+   LICENSE_FILE_PATH (brSisbajud.licenseFile.existingSecret, or your own mount plus
+   configmap/extraEnvVars) replaces LICENSE_KEY. */ -}}
+{{- if not (include "br-sisbajud.provided" (dict "context" $ "key" "LICENSE_FILE_PATH" "value" (index $data "LICENSE_FILE_PATH"))) -}}
+{{- include $req (dict "context" $ "key" "LICENSE_KEY" "secret" true "why" (printf "(the app refuses to boot unlicensed in every environment; ENVIRONMENT_NAME=%q)" $envName) "set" "brSisbajud.secrets.LICENSE_KEY, or brSisbajud.licenseFile.existingSecret for a signed license file") -}}
+{{- end -}}
 {{- /* KMS backend. */ -}}
 {{- $kms := index $data "KMS_PROVIDER" -}}
 {{- if not (has $kms (list "vault" "aws")) -}}
@@ -1293,6 +1301,20 @@ caFile: {{ printf "%s/ca.crt" $caMount | quote }}
 br-sisbajud.jwtVerifyCertMountFile — the in-pod path of the Access Manager
 verification PEM when brSisbajud.auth.jwtVerifyCertSecret is set, else "".
 */}}
+{{/*
+br-sisbajud.licenseFileSecret — the Secret holding a signed license file under the
+key `license`, "" when unset. Mounted as a directory (never subPath, so a rotation
+propagates) at /etc/lerian/license; br-sisbajud.licenseFileMountFile is the path
+LICENSE_FILE_PATH gets, and the app reads it in place of LICENSE_KEY.
+*/}}
+{{- define "br-sisbajud.licenseFileSecret" -}}
+{{- ((.Values.brSisbajud.licenseFile | default dict).existingSecret) | default "" -}}
+{{- end -}}
+
+{{- define "br-sisbajud.licenseFileMountFile" -}}
+{{- if include "br-sisbajud.licenseFileSecret" . -}}/etc/lerian/license/license{{- end -}}
+{{- end -}}
+
 {{- define "br-sisbajud.jwtVerifyCertMountFile" -}}
 {{- $ref := ((.Values.brSisbajud.auth | default dict).jwtVerifyCertSecret) | default dict -}}
 {{- if and $ref.name $ref.key -}}/etc/sisbajud/auth/jwt-verify.pem{{- end -}}
@@ -1319,6 +1341,9 @@ in the ConfigMap point at exactly these files.
 {{- if and $jwt.name $jwt.key -}}
 {{- $out = append $out (dict "name" "jwt-verify" "secret" (dict "secretName" $jwt.name "defaultMode" 288 "items" (list (dict "key" $jwt.key "path" "jwt-verify.pem")))) -}}
 {{- end -}}
+{{- with include "br-sisbajud.licenseFileSecret" . -}}
+{{- $out = append $out (dict "name" "license-file" "secret" (dict "secretName" . "defaultMode" 288 "items" (list (dict "key" "license" "path" "license")))) -}}
+{{- end -}}
 {{- toYaml (concat $out (.Values.brSisbajud.extraVolumes | default list)) -}}
 {{- end -}}
 
@@ -1333,6 +1358,9 @@ in the ConfigMap point at exactly these files.
 {{- end -}}
 {{- if include "br-sisbajud.jwtVerifyCertMountFile" . -}}
 {{- $out = append $out (dict "name" "jwt-verify" "mountPath" "/etc/sisbajud/auth" "readOnly" true) -}}
+{{- end -}}
+{{- if include "br-sisbajud.licenseFileSecret" . -}}
+{{- $out = append $out (dict "name" "license-file" "mountPath" "/etc/lerian/license" "readOnly" true) -}}
 {{- end -}}
 {{- toYaml (concat $out (.Values.brSisbajud.extraVolumeMounts | default list)) -}}
 {{- end -}}

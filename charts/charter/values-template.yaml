@@ -58,6 +58,8 @@ charter:
     ENVIRONMENT_NAME: "production"
     # Required in every environment: the Midaz ledger the Charter reads.
     MIDAZ_LEDGER_URL: "http://midaz-ledger:3002"
+    # Required in every environment: the Tracer the Charter reads and writes bindings on (Midaz 4.7.0 or later).
+    MIDAZ_TRACER_URL: "http://midaz-tracer:4020"
   # Fill from your secret store; never commit real values.
   secrets:
     POSTGRES_PASSWORD: ""

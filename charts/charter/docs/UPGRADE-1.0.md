@@ -52,6 +52,7 @@ The v1.0.0 release introduces several **mandatory** configuration values that mu
 | `charter.trustedProxies` | `ENVIRONMENT_NAME=production` | Service refuses to boot |
 | `charter.secrets.POSTGRES_PASSWORD` | Always (production) | Service refuses to boot |
 | `charter.configmap.MIDAZ_LEDGER_URL` | Always | Service refuses to boot |
+| `charter.configmap.MIDAZ_TRACER_URL` | Always | Service refuses to boot |
 | `charter.secrets.IDP_M2M_CLIENT_ID` and `IDP_M2M_CLIENT_SECRET` | `global.idp.declarationEnabled=true` | Service refuses to boot |
 | `charter.secrets.MULTI_TENANT_SERVICE_API_KEY` | `charter.multiTenant.enabled=true` | Service refuses to boot |
 
@@ -64,6 +65,7 @@ charter:
   trustedProxies: "10.0.0.0/8"
   configmap:
     MIDAZ_LEDGER_URL: "https://midaz.example.com"
+    MIDAZ_TRACER_URL: "https://tracer.example.com"
   secrets:
     POSTGRES_PASSWORD: "your-secure-password"
 ```
@@ -454,6 +456,7 @@ charter:
   configmap:
     ENVIRONMENT_NAME: "production"
     MIDAZ_LEDGER_URL: "https://midaz.example.com"
+    MIDAZ_TRACER_URL: "https://tracer.example.com"
   useExistingSecret: true
   existingSecretName: "charter-secrets"
   ingress:
@@ -508,6 +511,7 @@ charter:
   configmap:
     ENVIRONMENT_NAME: "development"
     MIDAZ_LEDGER_URL: "http://midaz:8080"
+    MIDAZ_TRACER_URL: "http://midaz-tracer:4020"
   secrets:
     POSTGRES_PASSWORD: "dev-password"
     REDIS_PASSWORD: "dev-password"
@@ -573,6 +577,7 @@ charter:
   configmap:
     ENVIRONMENT_NAME: "production"
     MIDAZ_LEDGER_URL: "https://midaz.example.com"
+    MIDAZ_TRACER_URL: "https://tracer.example.com"
   secrets:
     POSTGRES_PASSWORD: "your-postgres-password"
     REDIS_PASSWORD: "your-redis-password"
@@ -785,6 +790,7 @@ The following environment variables are introduced in v1.0.0:
 | `REQUEST_TIMEOUT_SEC` | `"30"` | HTTP request timeout |
 | `TRUSTED_PROXIES` | `""` | Trusted proxy CIDRs (required in production) |
 | `MIDAZ_LEDGER_URL` | `""` | Midaz ledger base URL (required) |
+| `MIDAZ_TRACER_URL` | `""` | Tracer base URL (required) |
 | `MULTI_TENANT_ENABLED` | `false` | Enable multi-tenant mode |
 | `STREAMING_ENABLED` | `false` | Enable event streaming |
 | `OUTBOX_ENABLED` | `"false"` | Enable transactional outbox |

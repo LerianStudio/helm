@@ -352,7 +352,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.5` | 1.12.0 |
+| `4.0.6` | 1.12.1 |
 -----------------
 
 ### Lerian Common (Library)

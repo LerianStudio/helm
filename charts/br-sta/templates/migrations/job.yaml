@@ -35,15 +35,16 @@ upgrade, under Helm and ArgoCD alike.
 {{- fail "\n\nERROR: br-sta: the migrations Job needs a Postgres host.\n  set: global.datastores.postgres.host (or migrations.postgres.host), or disable it with migrations.enabled=false\n" -}}
 {{- end -}}
 {{- /* The schema never lags the app: the migrations tag is never below the app tag. */ -}}
-{{- $mTag := toString (.Values.migrations.image.tag | default "") -}}
+{{- $mTag := toString (.Values.migrations.image.tag | default .Chart.AppVersion) -}}
 {{- $ref := "" -}}
 {{- /* $ref: the higher SemVer tag of the manager and the (enabled) worker, else the AppVersion. */ -}}
-{{- range $t := list (include "br-sta.managerTag" .) (ternary (include "br-sta.workerTag" .) "" .Values.worker.enabled) -}}
+{{- range $raw := list (include "br-sta.managerTag" .) (ternary (include "br-sta.workerTag" .) "" .Values.worker.enabled) -}}
+{{- $t := first (splitList "@" $raw) -}}
 {{- if and (include "br-sta.isSemver" $t) (or (not $ref) (include "br-sta.tagBelow" (dict "tag" $ref "min" $t))) -}}{{- $ref = $t -}}{{- end -}}
 {{- end -}}
 {{- $ref = $ref | default .Chart.AppVersion -}}
 {{- if include "br-sta.tagBelow" (dict "tag" $mTag "min" $ref) -}}
-{{- fail (printf "\n\nERROR: br-sta: migrations.image.tag %s is below the app image %s: the schema must not lag the app.\n  delete migrations.image.tag, or raise it to %s or later\n" $mTag $ref $ref) -}}
+{{- fail (printf "\n\nERROR: br-sta: migrations.image.tag %s is below the app image %s: the schema must not lag the app.\n  raise migrations.image.tag to %s or later\n" $mTag $ref $ref) -}}
 {{- end -}}
 {{- if and .Values.migrations.useExistingSecret (not .Values.migrations.existingSecretName) -}}
 {{- fail "\n\nERROR: br-sta: migrations.existingSecretName is required when migrations.useExistingSecret is true.\n" -}}

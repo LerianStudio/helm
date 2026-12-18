@@ -182,6 +182,37 @@ secret values are skipped and the app stays the last gate for them.
 {{- end -}}
 {{- end -}}
 
+{{- /* 4a. Key mode: MASTER_KEY_PROVIDER blank or envvar wraps credentials under the master key;
+       aws-kms uses one KMS key per tenant and declarant, needing KMS_AWS_KEY_NAMESPACE,
+       KMS_AWS_KEY_ROLE_ARN, AWS_REGION, image 1.4.0-beta.20+ and no master key. */ -}}
+{{- $provider := include "br-ccs.envValue" (dict "context" $ctx "key" "MASTER_KEY_PROVIDER") -}}
+{{- if not (has $provider (list "" "envvar" "aws-kms")) -}}
+{{- fail (printf "br-ccs: MASTER_KEY_PROVIDER must be envvar, aws-kms or blank (got %q)." $provider) -}}
+{{- end -}}
+{{- if eq $provider "aws-kms" -}}
+{{- /* 1.4.0-beta.20 is the first image that reads aws-kms; later prereleases and 1.4.0 pass. */ -}}
+{{- $kmsTag := first (splitList "@" (include "br-ccs.defaultTag" .)) -}}
+{{- if not (semverCompare ">=1.4.0-beta.20" $kmsTag) -}}
+{{- fail (printf "br-ccs: MASTER_KEY_PROVIDER=aws-kms needs br-ccs 1.4.0-beta.20 or later; the image tag is %s (set brCcs.image.tag). 1.4.0 cannot read data 1.3.1 wrote: follow the br-ccs runbook before the cutover." $kmsTag) -}}
+{{- end -}}
+{{- range $k := list "KMS_AWS_KEY_NAMESPACE" "KMS_AWS_KEY_ROLE_ARN" "AWS_REGION" -}}
+{{- if not (include "br-ccs.envValue" (dict "context" $ctx "key" $k)) -}}
+{{- fail (printf "br-ccs: %s is required with MASTER_KEY_PROVIDER=aws-kms (set brCcs.configmap.%s)." $k $k) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]{1,32}$" (include "br-ccs.envValue" (dict "context" $ctx "key" "KMS_AWS_KEY_NAMESPACE"))) -}}
+{{- fail "br-ccs: KMS_AWS_KEY_NAMESPACE must match ^[a-z0-9]{1,32}$ (lowercase letters and digits, no hyphen)." -}}
+{{- end -}}
+{{- if index (.Values.brCcs.secrets | default dict) "CCS_CRYPTO_MASTER_KEY" -}}
+{{- fail "br-ccs: brCcs.secrets.CCS_CRYPTO_MASTER_KEY must not be set with MASTER_KEY_PROVIDER=aws-kms (the KMS keys replace it)." -}}
+{{- end -}}
+{{- else -}}
+{{- range $k := list "KMS_AWS_KEY_NAMESPACE" "KMS_AWS_KEY_ROLE_ARN" -}}
+{{- if include "br-ccs.envValue" (dict "context" $ctx "key" $k) -}}
+{{- fail (printf "br-ccs: %s needs MASTER_KEY_PROVIDER=aws-kms (the image refuses it otherwise)." $k) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if not $useExisting -}}
 {{- /* 4. License, in every environment (config_validation.go:130-139). The chart
        mounts no license file, so a LICENSE_FILE_PATH set through extraEnvVars
@@ -189,14 +220,14 @@ secret values are skipped and the app stays the last gate for them.
 {{- if not (include "br-ccs.secretValue" (dict "context" $ctx "key" "LICENSE_KEY")) -}}
 {{- fail "br-ccs: brCcs.secrets.LICENSE_KEY is required in every environment (the app refuses to boot without a license)." -}}
 {{- end -}}
-{{- /* 5. Crypto master key: hex AES-256, 64 chars (factory_crypto.go:70-77).
+{{- /* 5. Crypto master key (only without MASTER_KEY_PROVIDER=aws-kms): hex AES-256, 64 chars (factory_crypto.go:70-77).
        The shape check skips an argocd-vault-plugin placeholder (<path:...>):
        the plugin replaces it after the render, and the app sees the key. */ -}}
 {{- $masterKey := include "br-ccs.secretValue" (dict "context" $ctx "key" "CCS_CRYPTO_MASTER_KEY") -}}
-{{- if not $masterKey -}}
+{{- if and (ne $provider "aws-kms") (not $masterKey) -}}
 {{- fail "br-ccs: brCcs.secrets.CCS_CRYPTO_MASTER_KEY is required: AES-256 key, 64 hex chars (openssl rand -hex 32)." -}}
 {{- end -}}
-{{- if and (not (hasPrefix "<path:" $masterKey)) (not (regexMatch "^[0-9a-fA-F]{64}$" $masterKey)) -}}
+{{- if and $masterKey (not (hasPrefix "<path:" $masterKey)) (not (regexMatch "^[0-9a-fA-F]{64}$" $masterKey)) -}}
 {{- fail (printf "br-ccs: brCcs.secrets.CCS_CRYPTO_MASTER_KEY must be 64 hex chars (openssl rand -hex 32); got %d chars or a non-hex value." (len $masterKey)) -}}
 {{- end -}}
 {{- end -}}

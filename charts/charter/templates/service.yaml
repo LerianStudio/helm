@@ -1,0 +1,10 @@
+{{- if .Values.charter.enabled }}
+{{- include "lerian-common.service" (dict
+      "service" .Values.charter.service
+      "name" (include "charter.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "charter.labels" (dict "context" . "component" .Values.charter.name "name" .Values.charter.name))
+      "selector" (include "charter.selectorLabels" (dict "context" . "component" .Values.charter.name "name" .Values.charter.name))
+      "ports" (include "charter.api.health" . | fromYaml).servicePorts
+    ) }}
+{{- end }}

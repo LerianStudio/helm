@@ -40,6 +40,7 @@
 | `streamingHub.annotations` | object | `{}` | Annotations applied to every Deployment resource. |
 | `streamingHub.podAnnotations` | object | `{}` | Annotations applied to every pod. |
 | `streamingHub.podSecurityContext` | object | `{}` | Pod-level security context. Empty by default (the hub needs no fsGroup). |
+| `streamingHub.dnsConfig` | object | `options: ndots 2, timeout 1` | Pod dnsConfig for every Deployment and the migrations Job. A lost DNS packet costs timeout seconds, not 5. `null` renders nothing. |
 | `streamingHub.securityContext` | object | `{}` | Container-level security context (distroless:nonroot, uid/gid 65532). |
 | `streamingHub.securityContext.runAsGroup` | int | `65532` | Group ID for the process inside the container. |
 | `streamingHub.securityContext.runAsUser` | int | `65532` | User ID for the process inside the container. |

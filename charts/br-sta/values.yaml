@@ -211,8 +211,10 @@ common:
   # -- Swagger: enabled, host, schemes.
   swagger: {}
   # -- Credential envelope encryption: masterKeyVersion (MASTER_KEY_VERSION, the
-  # active version inside MASTER_KEYS). MASTER_KEYS is ALWAYS required (the
-  # manager aborts boot without it); the image reads hex key material only.
+  # active version inside MASTER_KEYS). Two modes, chosen by
+  # common.configmap.MASTER_KEY_PROVIDER: envvar (default) requires MASTER_KEYS
+  # (hex key material); aws-kms requires common.configmap.KMS_AWS_KEY_ROLE_ARN and
+  # KMS_AWS_KEY_NAMESPACE (and sets AWS_REGION), and needs no MASTER_KEYS.
   credentials: {}
   # -- BACEN upstream: environment (homologation | production). Selects the real
   # BACEN STA host; unrecognised values fall back to homologation.

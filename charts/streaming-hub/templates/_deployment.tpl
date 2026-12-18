@@ -74,6 +74,10 @@ spec:
       serviceAccountName: {{ include "streaming-hub.serviceAccountName" $ }}
       automountServiceAccountToken: {{ $sh.serviceAccount.automountServiceAccountToken | default false }}
       terminationGracePeriodSeconds: {{ $h.terminationGracePeriodSeconds }}
+      {{- with $sh.dnsConfig }}
+      dnsConfig:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if $rolesAnywhere }}
       # IAM Roles Anywhere: fsGroup lets the sidecar's non-root user (65532) read the
       # 0440 iam-certs projection. MERGED into the chart's podSecurityContext — fsGroup

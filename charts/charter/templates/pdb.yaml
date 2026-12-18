@@ -1,0 +1,10 @@
+{{- if and .Values.charter.enabled .Values.charter.pdb.enabled }}
+{{- include "lerian-common.pdb" (dict
+      "pdb" (merge (dict "annotations" .Values.charter.pdb.annotations) (include "charter.api.health" . | fromYaml).pdb)
+      "name" (include "charter.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "charter.labels" (dict "context" . "component" .Values.charter.name "name" .Values.charter.name))
+      "selector" (include "charter.selectorLabels" (dict "context" . "component" .Values.charter.name "name" .Values.charter.name))
+      "minAvailableDefault" 1
+    ) }}
+{{- end }}

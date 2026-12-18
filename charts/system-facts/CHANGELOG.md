@@ -1,5 +1,23 @@
 # System-facts Changelog
 
+## [1.5.0](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.5.0)
+
+⚠️ Breaking changes / action required:
+- Background processing now reads the new environment variables `MULTI_TENANT_URL` and `MULTI_TENANT_SERVICE_API_KEY`. Set `MULTI_TENANT_URL` in your deployment; `MULTI_TENANT_SERVICE_API_KEY` is optional. (#3588, @lerian-studio-midaz-push-bot)
+
+✨ Features:
+- Background processing now emits OpenTelemetry telemetry, so you can observe it in your existing monitoring tools. (#3588, @lerian-studio-midaz-push-bot)
+
+🔄 Behavior changes:
+- Background processing now skips tenants that are not linked to System Facts instead of handling them. (#3588, @lerian-studio-midaz-push-bot)
+
+🧰 Maintenance:
+- Updated the system-facts release to version `1.3.0`. (#3588, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/system-facts-v1.4.0...system-facts-v1.5.0)
+
+---
+
 ## [1.4.0](https://github.com/LerianStudio/helm/releases/tag/system-facts-v1.4.0)
 
 ✨ Features:

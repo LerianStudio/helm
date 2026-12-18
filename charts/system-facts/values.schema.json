@@ -76,6 +76,15 @@
             "enum": ["midaz", "plugin-br-pix-jd"]
           }
         },
+        "multiTenant": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "tenantManagerUrl": {
+              "type": "string"
+            }
+          }
+        },
         "systemFacts": {
           "type": "object",
           "additionalProperties": true,

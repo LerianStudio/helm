@@ -1,0 +1,65 @@
+suite: charter multi-tenant wiring
+templates:
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: charter
+  namespace: charter
+set:
+  global.datastores.postgres.host: pg.example
+  global.datastores.redis.host: redis.example
+  charter.multiTenant.enabled: true
+  global.multiTenant.url: https://tenant-manager.example
+  global.multiTenant.redisHost: tm-redis.example
+  charter.secrets.MULTI_TENANT_SERVICE_API_KEY: fixture-key
+  charter.secrets.MULTI_TENANT_REDIS_PASSWORD: fixture-redis-password
+tests:
+  - it: keeps the service key and the events Redis password in the Secret
+    template: templates/secrets.yaml
+    asserts:
+      - equal:
+          path: stringData.MULTI_TENANT_SERVICE_API_KEY
+          value: fixture-key
+      - equal:
+          path: stringData.MULTI_TENANT_REDIS_PASSWORD
+          value: fixture-redis-password
+
+  - it: keeps the URL and the knobs in the ConfigMap
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.MULTI_TENANT_ENABLED
+          value: "true"
+      - equal:
+          path: data.MULTI_TENANT_URL
+          value: https://tenant-manager.example
+      - equal:
+          path: data.MULTI_TENANT_REDIS_HOST
+          value: tm-redis.example
+
+  - it: puts no credential key in the ConfigMap
+    template: templates/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.MULTI_TENANT_SERVICE_API_KEY
+      - notExists:
+          path: data.MULTI_TENANT_REDIS_PASSWORD
+      - notExists:
+          path: data.POSTGRES_PASSWORD
+      - notExists:
+          path: data.REDIS_PASSWORD
+
+  - it: refuses multi-tenant mode without the Tenant Manager URL
+    template: templates/configmap.yaml
+    set:
+      global.multiTenant.url: ""
+    asserts:
+      - failedTemplate: {}
+
+  - it: emits no multi-tenant key when the mode is off
+    template: templates/secrets.yaml
+    set:
+      charter.multiTenant.enabled: false
+    asserts:
+      - notExists:
+          path: stringData.MULTI_TENANT_SERVICE_API_KEY

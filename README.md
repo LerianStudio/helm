@@ -63,7 +63,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `5.4.9` | 4.15.0 | 4.15.0 |
+| `5.5.0` | 4.15.0 | 4.15.0 |
 -----------------
 
 ### Plugin BR Bank Transfer 
@@ -145,7 +145,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `3.3.0` | 1.8.0 |
+| `3.4.0` | 1.8.0 |
 -----------------
 
 ### Fetcher
@@ -213,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.22` | 3.19.0 |
+| `4.5.23` | 3.20.0 |
 -----------------
 
 ### Plugin BC Correios
@@ -287,7 +287,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version | Migrations Version |
 | :---: | :---: | :---: | :---: |
-| `1.2.2` | 1.6.1 | 1.6.1 | 1.6.1 |
+| `1.3.0` | 1.6.1 | 1.6.1 | 1.6.1 |
 -----------------
 
 ### BR CCS
@@ -300,7 +300,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Br-Ccs Version |
 | :---: | :---: |
-| `1.1.2` | 1.3.1 |
+| `1.2.0` | 1.3.1 |
 -----------------
 
 ### Agent
@@ -326,7 +326,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.3.0` | 3.11.1 |
+| `2.4.0` | 3.14.0 |
 -----------------
 
 ### Matcher
@@ -352,7 +352,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.4` | 1.11.1 |
+| `4.0.5` | 1.12.0 |
 -----------------
 
 ### Lerian Common (Library)
@@ -376,7 +376,20 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | System-Facts Version |
 | :---: | :---: |
-| `1.4.0` | 1.2.0 |
+| `1.5.0` | 1.3.0 |
+-----------------
+
+### Charter
+
+Charter, the service of the Lerian accounting module.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/charter).
+
+#### Application Version Mapping
+
+| Chart Version | Charter Version |
+| :---: | :---: |
+| `1.0.0` | 1.0.0-beta.6 |
 -----------------
 
 ### Lerian Consul

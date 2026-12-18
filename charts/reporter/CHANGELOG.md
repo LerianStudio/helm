@@ -1,5 +1,14 @@
 # Reporter Changelog
 
+## [5.5.0](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.5.0)
+
+✨ Features:
+- The bcb validator now runs as a sidecar of the reporter worker. (#3607, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/reporter-v5.4.9...reporter-v5.5.0)
+
+---
+
 ## [5.4.9](https://github.com/LerianStudio/helm/releases/tag/reporter-v5.4.9)
 
 🧰 Maintenance:

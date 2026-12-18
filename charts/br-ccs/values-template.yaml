@@ -185,7 +185,7 @@ brCcs:
     REDIS_PASSWORD: ""  # REQUIRED - Redis/Valkey password
 
     # Crypto keys
-    CCS_CRYPTO_MASTER_KEY: ""  # REQUIRED - AES-256-GCM master key, 64 hex chars (openssl rand -hex 32)
+    CCS_CRYPTO_MASTER_KEY: ""  # REQUIRED unless MASTER_KEY_PROVIDER=aws-kms - AES-256-GCM master key, 64 hex chars (openssl rand -hex 32)
 
     # License (lib-license-go; validated at boot in every environment, fail-closed)
     LICENSE_KEY: ""  # REQUIRED - Lerian license key

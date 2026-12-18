@@ -42,6 +42,7 @@ jobs:
         br-sisbajud
         br-slc
         br-sta
+        charter
         charts
         common
         dependencies

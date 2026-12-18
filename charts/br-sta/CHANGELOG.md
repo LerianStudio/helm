@@ -1,5 +1,14 @@
 # Br-sta Changelog
 
+## [1.3.0](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.3.0)
+
+✨ Features:
+- br-sta now accepts `aws-kms` as a master key provider. (#3592, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sta-v1.2.2...br-sta-v1.3.0)
+
+---
+
 ## [1.2.2](https://github.com/LerianStudio/helm/releases/tag/br-sta-v1.2.2)
 
 🧰 Maintenance:

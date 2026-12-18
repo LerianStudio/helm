@@ -6,11 +6,11 @@
 {{- /* Every key goes through one dict so a charter.configmap key set by the operator wins over a chart default
        and nothing renders twice. */}}
 {{- $out := dict }}
-{{- $_ := set $out "POSTGRES_HOST" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" (default "localhost" $d.pgHost))) }}
+{{- $_ := set $out "POSTGRES_HOST" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" (default "localhost" $d.pgHost)) | default $d.pgHost) }}
 {{- $_ = set $out "POSTGRES_PORT" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "port" "nativeKey" "POSTGRES_PORT" "default" "5432")) }}
 {{- $_ = set $out "POSTGRES_USER" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "user" "nativeKey" "POSTGRES_USER" "default" "charter")) }}
 {{- $_ = set $out "POSTGRES_SSLMODE" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "ssl" "nativeKey" "POSTGRES_SSLMODE" "default" $d.pgSsl)) }}
-{{- $_ = set $out "REDIS_HOST" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "redis" "field" "host" "nativeKey" "REDIS_HOST" "default" $d.redisHost)) }}
+{{- $_ = set $out "REDIS_HOST" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "redis" "field" "host" "nativeKey" "REDIS_HOST" "default" $d.redisHost) | default $d.redisHost) }}
 {{- with (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "redis" "field" "tls" "nativeKey" "REDIS_TLS" "default" "")) }}{{ $_ = set $out "REDIS_TLS" . }}{{- end }}
 {{- with .Values.charter.trustedProxies }}{{ $_ = set $out "TRUSTED_PROXIES" . }}{{- end }}
 {{- $_ = merge $out (include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_HOST" "hostDefault" "http://plugin-access-manager-auth:4000") | fromYaml) }}

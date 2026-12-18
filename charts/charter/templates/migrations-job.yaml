@@ -13,7 +13,7 @@
 {{- $pg := .Values.postgresql | default dict -}}
 {{- $pgInternal := and (ne (toString $pg.enabled) "false") (not $pg.external) -}}
 {{- $d := include "charter.datastoreDefaults" . | fromYaml -}}
-{{- $host := (dig "postgres" "host" "" $m) | default (include "lerian-common.datastore.value" (dict "context" . "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" $d.pgHost)) -}}
+{{- $host := (dig "postgres" "host" "" $m) | default (include "lerian-common.datastore.value" (dict "context" . "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" $d.pgHost) | default $d.pgHost) -}}
 {{- $port := (dig "postgres" "port" "" $m) | default (include "lerian-common.datastore.value" (dict "context" . "configmap" $cm "type" "postgres" "field" "port" "nativeKey" "POSTGRES_PORT" "default" "5432")) -}}
 {{- $user := (dig "postgres" "user" "" $m) | default (include "lerian-common.datastore.value" (dict "context" . "configmap" $cm "type" "postgres" "field" "user" "nativeKey" "POSTGRES_USER" "default" "charter")) -}}
 {{- $database := (dig "postgres" "database" "" $m) | default (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "POSTGRES_NAME" "params" (dict) "field" "name" "default" "charter")) -}}

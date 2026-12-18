@@ -65,6 +65,7 @@ charter:
   trustedProxies: "10.0.0.0/8"
   configmap:
     MIDAZ_LEDGER_URL: "https://midaz.example.com"
+    MIDAZ_TRACER_URL: "https://tracer.example.com"
   secrets:
     POSTGRES_PASSWORD: "your-secure-password"
 ```
@@ -455,6 +456,7 @@ charter:
   configmap:
     ENVIRONMENT_NAME: "production"
     MIDAZ_LEDGER_URL: "https://midaz.example.com"
+    MIDAZ_TRACER_URL: "https://tracer.example.com"
   useExistingSecret: true
   existingSecretName: "charter-secrets"
   ingress:
@@ -509,6 +511,7 @@ charter:
   configmap:
     ENVIRONMENT_NAME: "development"
     MIDAZ_LEDGER_URL: "http://midaz:8080"
+    MIDAZ_TRACER_URL: "http://midaz-tracer:4020"
   secrets:
     POSTGRES_PASSWORD: "dev-password"
     REDIS_PASSWORD: "dev-password"
@@ -574,6 +577,7 @@ charter:
   configmap:
     ENVIRONMENT_NAME: "production"
     MIDAZ_LEDGER_URL: "https://midaz.example.com"
+    MIDAZ_TRACER_URL: "https://tracer.example.com"
   secrets:
     POSTGRES_PASSWORD: "your-postgres-password"
     REDIS_PASSWORD: "your-redis-password"

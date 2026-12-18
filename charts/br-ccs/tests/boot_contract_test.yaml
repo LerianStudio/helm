@@ -452,6 +452,30 @@ tests:
       - failedTemplate:
           errorPattern: "LICENSE_KEY is a secret: set it in brCcs.secrets"
 
+  - it: refuses the MES secret MES_GATEWAY_CLIENT_SECRET in extraEnvVars
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.extraEnvVars.MES_GATEWAY_CLIENT_SECRET: placeholder
+    asserts:
+      - failedTemplate:
+          errorPattern: "MES_GATEWAY_CLIENT_SECRET is a secret: set it in brCcs.secrets"
+
+  - it: refuses the MES secret MES_WEBHOOK_SECRET in extraEnvVars
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.extraEnvVars.MES_WEBHOOK_SECRET: placeholder
+    asserts:
+      - failedTemplate:
+          errorPattern: "MES_WEBHOOK_SECRET is a secret: set it in brCcs.secrets"
+
+  - it: refuses the MES secret MES_WEBHOOK_SECRET_PREVIOUS in extraEnvVars
+    template: templates/boot-contract.yaml
+    set:
+      brCcs.extraEnvVars.MES_WEBHOOK_SECRET_PREVIOUS: placeholder
+    asserts:
+      - failedTemplate:
+          errorPattern: "MES_WEBHOOK_SECRET_PREVIOUS is a secret: set it in brCcs.secrets"
+
   - it: refuses the streaming SASL password in extraEnvVars
     template: templates/boot-contract.yaml
     set:

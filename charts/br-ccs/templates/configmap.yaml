@@ -318,6 +318,20 @@ data:
   {{ $k }}: {{ index $cm $k | quote }}
   {{- end }}
   {{- end }}
+  {{- /* MES GATEWAY (br-mes, SINGLE-CLIENT mode only; multi-client reads each client's
+     Tenant Manager External Connection br-mes instead and ignores these). Blank = gateway
+     not configured. The base URL, institution, client id, client secret and current
+     webhook secret are all set or all blank (the app refuses a partial boot). The secrets
+     (MES_GATEWAY_CLIENT_SECRET, MES_WEBHOOK_SECRET, MES_WEBHOOK_SECRET_PREVIOUS) live in
+     templates/secrets.yaml. */}}
+  {{- range $k := (list "MES_GATEWAY_BASE_URL" "MES_GATEWAY_INSTITUTION_CNPJ_BASE" "MES_GATEWAY_CLIENT_ID") }}
+  {{- if and (hasKey $cm $k) (ne (toString (index $cm $k)) "") (not (hasKey $extra $k)) }}
+  {{ $k }}: {{ index $cm $k | quote }}
+  {{- end }}
+  {{- end }}
+  {{- if not (hasKey $extra "MES_WEBHOOK_RATE_LIMIT_PER_MINUTE") }}
+  MES_WEBHOOK_RATE_LIMIT_PER_MINUTE: {{ $cm.MES_WEBHOOK_RATE_LIMIT_PER_MINUTE | default "3000" | quote }}
+  {{- end }}
   {{- /* CCS RUNTIME KNOBS (optional — unset = app defaults) */}}
   {{- range $k := (list "CCS_DETAIL_PII_RETENTION_BUSINESS_DAYS" "CCS_MOVEMENT_MAX_BUSINESS_DAYS_PAST" "CCS_MOVEMENT_SUBMIT_WINDOW_ALWAYS_OPEN" "CCS_NON_SUBMISSION_SCAN_INTERVAL_SEC" "CCS_OUTBOX_OVERRIDES_ENABLED") }}
   {{- if and (hasKey $cm $k) (ne (toString (index $cm $k)) "") (not (hasKey $extra $k)) }}

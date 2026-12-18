@@ -248,3 +248,63 @@ tests:
           value: br-ccs
       - notExists:
           path: data.STREAMING_ENABLED
+
+  # --- MES gateway (single-client): secrets in the Secret, plain keys in the ConfigMap
+  - it: puts the MES gateway secrets in the Secret when set and never in the ConfigMap
+    template: templates/secrets.yaml
+    set:
+      brCcs.secrets.MES_GATEWAY_CLIENT_SECRET: mes-secret
+      brCcs.secrets.MES_WEBHOOK_SECRET: wh-secret
+      brCcs.secrets.MES_WEBHOOK_SECRET_PREVIOUS: wh-prev
+    asserts:
+      - equal:
+          path: stringData.MES_GATEWAY_CLIENT_SECRET
+          value: mes-secret
+      - equal:
+          path: stringData.MES_WEBHOOK_SECRET
+          value: wh-secret
+      - equal:
+          path: stringData.MES_WEBHOOK_SECRET_PREVIOUS
+          value: wh-prev
+
+  - it: renders no MES secret when none is set
+    template: templates/secrets.yaml
+    asserts:
+      - notExists:
+          path: stringData.MES_GATEWAY_CLIENT_SECRET
+      - notExists:
+          path: stringData.MES_WEBHOOK_SECRET
+      - notExists:
+          path: stringData.MES_WEBHOOK_SECRET_PREVIOUS
+
+  - it: renders the MES plain keys only when set and the rate limit default always
+    template: templates/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.MES_GATEWAY_BASE_URL
+      - notExists:
+          path: data.MES_GATEWAY_CLIENT_ID
+      - equal:
+          path: data.MES_WEBHOOK_RATE_LIMIT_PER_MINUTE
+          value: "3000"
+
+  - it: delivers the MES plain keys from brCcs.configmap
+    template: templates/configmap.yaml
+    set:
+      brCcs.configmap.MES_GATEWAY_BASE_URL: https://mes.example.com
+      brCcs.configmap.MES_GATEWAY_INSTITUTION_CNPJ_BASE: "12345678"
+      brCcs.configmap.MES_GATEWAY_CLIENT_ID: br-ccs
+      brCcs.configmap.MES_WEBHOOK_RATE_LIMIT_PER_MINUTE: "600"
+    asserts:
+      - equal:
+          path: data.MES_GATEWAY_BASE_URL
+          value: https://mes.example.com
+      - equal:
+          path: data.MES_GATEWAY_INSTITUTION_CNPJ_BASE
+          value: "12345678"
+      - equal:
+          path: data.MES_GATEWAY_CLIENT_ID
+          value: br-ccs
+      - equal:
+          path: data.MES_WEBHOOK_RATE_LIMIT_PER_MINUTE
+          value: "600"

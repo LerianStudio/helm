@@ -72,3 +72,18 @@ tests:
               secretKeyRef:
                 name: charter-postgresql
                 key: password
+
+  - it: derives the bundled hosts from the release name when the host mask is empty
+    release:
+      name: charter-base
+    set:
+      global.datastores.postgres.host: ""
+      global.datastores.redis.host: ""
+      postgresql.enabled: true
+      postgresql.external: false
+      valkey.enabled: true
+      valkey.external: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="POSTGRES_HOST")].value
+          value: charter-base-postgresql.charter.svc.cluster.local

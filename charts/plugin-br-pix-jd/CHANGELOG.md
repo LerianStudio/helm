@@ -1,5 +1,14 @@
 # Plugin-br-pix-jd Changelog
 
+## [0.9.7](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.7)
+
+🧰 Maintenance:
+- Updated the `plugin-br-pix-jd` Helm chart component to `1.9.1` through an automated update, and corrected the workaround steps in the `0.9.6` guide. (#3627, @lerian-studio-midaz-push-bot; #3583, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.9.6...plugin-br-pix-jd-v0.9.7)
+
+---
+
 ## [0.9.6](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.6)
 
 🛠️ Fixes:

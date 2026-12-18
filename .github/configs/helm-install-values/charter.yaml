@@ -1,16 +1,16 @@
 # The chart defaults describe a production install, and the service refuses to boot with them
 # on a cluster that has nothing behind it, so the gate installs the other supported topology:
 # bundled Postgres and Valkey, with the workload running as a development-class environment.
-# The render fixture points the datastores at hosts that do not exist, and a mask key that is
-# set always wins over the bundled default (null does not delete it across layered files), so
-# the hosts are pointed at the bundled subchart Services of the release `charter`.
+# The render fixture points the datastores at hosts that do not exist, and a set mask key always
+# wins, so the hosts are set to "": the chart then derives the bundled Services from the release
+# name, whichever release the gate installs (charter, charter-base).
 namespaceOverride: "it-charter"
 global:
   datastores:
     postgres:
-      host: "charter-postgresql.it-charter.svc.cluster.local"
+      host: ""
     redis:
-      host: "charter-valkey-primary.it-charter.svc.cluster.local:6379"
+      host: ""
 charter:
   configmap:
     ENVIRONMENT_NAME: "development"

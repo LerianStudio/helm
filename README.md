@@ -63,7 +63,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `5.5.0` | 4.15.0 | 4.15.0 |
+| `5.5.1` | 4.15.1 | 4.15.1 |
 -----------------
 
 ### Plugin BR Bank Transfer 
@@ -94,7 +94,7 @@ component that changed, so their tags may legitimately differ.
 
 | Chart Version | API Version | Worker Version |
 | :---: | :---: | :---: |
-| `0.9.6` | 1.9.0 | 1.9.0 |
+| `0.9.7` | 1.9.1 | 1.9.1 |
 -----------------
 
 ### BR JD Courier
@@ -352,7 +352,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.5` | 1.12.0 |
+| `4.0.6` | 1.12.1 |
 -----------------
 
 ### Lerian Common (Library)

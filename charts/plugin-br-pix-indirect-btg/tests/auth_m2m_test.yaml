@@ -38,3 +38,24 @@ tests:
       - equal:
           path: data.AUTH_M2M_INVERSION_ENABLED
           value: "false"
+  - it: lets extraEnvVars win for the product forward switch
+    set:
+      pix.configmap.AUTH_M2M_PRODUCT_FORWARD_ENABLED: "true"
+      pix.extraEnvVars.AUTH_M2M_PRODUCT_FORWARD_ENABLED: "false"
+    asserts:
+      - equal:
+          path: data.AUTH_M2M_PRODUCT_FORWARD_ENABLED
+          value: "false"
+  - it: renders an unquoted boolean true as the string true
+    set:
+      pix.configmap.AUTH_M2M_INVERSION_ENABLED: true
+    asserts:
+      - equal:
+          path: data.AUTH_M2M_INVERSION_ENABLED
+          value: "true"
+  - it: renders nothing for an unquoted boolean false
+    set:
+      pix.configmap.AUTH_M2M_INVERSION_ENABLED: false
+    asserts:
+      - notExists:
+          path: data.AUTH_M2M_INVERSION_ENABLED

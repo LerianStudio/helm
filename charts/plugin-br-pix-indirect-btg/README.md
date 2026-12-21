@@ -118,6 +118,8 @@ The Plugin BR PIX Indirect BTG system consists of five components: the PIX servi
 | `pix.configmap.ANTIFRAUD_SECRETS_BACKEND` | Store of the partner antifraud credentials: `aws` or `vault`. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. | `""` |
 | `pix.configmap.ANTIFRAUD_PARTNER_HOSTS` | App v2.2.0-beta.14+: approved hosts of a route's `endpoint` and `feedbackEndpoint`, comma-separated. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. | `""` |
 | `pix.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS` | App v2.2.0-beta.14+: approved `tokenUrl` values, matched exactly, comma-separated. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. | `""` |
+| `pix.configmap.AUTH_M2M_INVERSION_ENABLED` | lib-auth M2M switch. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. Product forwarding takes effect only with inversion also `"true"`. | `""` |
+| `pix.configmap.AUTH_M2M_PRODUCT_FORWARD_ENABLED` | lib-auth M2M switch. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. Product forwarding takes effect only with inversion also `"true"`. | `""` |
 | `pix.serviceAccount.create` | Creates a service account for the pix pod only, so a grant for the antifraud credential reaches no other component. Off, the pod runs on the namespace `default` account like the other four components. | `false` |
 | `pix.serviceAccount.name` | Name of the account; with `create: false` it names an existing one. | `""` |
 | `pix.serviceAccount.annotations` | Annotations of the created account, e.g. an IRSA or Roles Anywhere role ARN. | `{}` |

@@ -1,0 +1,40 @@
+suite: lib-auth M2M switches on the pix configmap
+templates:
+  - templates/pix/configmap.yaml
+set:
+  pix.configmap.BTG_BASE_URL: https://btg.example.test
+  pix.configmap.PIX_ISPB: "12345678"
+  pix.configmap.MIDAZ_ORGANIZATION_ID: org
+  pix.configmap.MIDAZ_LEDGER_ID: ledger
+  pix.secrets.BTG_CLIENT_ID: x
+  pix.secrets.BTG_CLIENT_SECRET: x
+  pix.secrets.INTERNAL_WEBHOOK_SECRET: "0123456789abcdef0123456789abcdef"
+  pix.secrets.MIDAZ_CLIENT_ID: x
+  pix.secrets.MIDAZ_CLIENT_SECRET: x
+  pix.secrets.LICENSE_KEY: x
+tests:
+  - it: renders neither switch by default
+    asserts:
+      - notExists:
+          path: data.AUTH_M2M_INVERSION_ENABLED
+      - notExists:
+          path: data.AUTH_M2M_PRODUCT_FORWARD_ENABLED
+  - it: renders both switches when set under configmap
+    set:
+      pix.configmap.AUTH_M2M_INVERSION_ENABLED: "true"
+      pix.configmap.AUTH_M2M_PRODUCT_FORWARD_ENABLED: "true"
+    asserts:
+      - equal:
+          path: data.AUTH_M2M_INVERSION_ENABLED
+          value: "true"
+      - equal:
+          path: data.AUTH_M2M_PRODUCT_FORWARD_ENABLED
+          value: "true"
+  - it: lets extraEnvVars win without a duplicate key
+    set:
+      pix.configmap.AUTH_M2M_INVERSION_ENABLED: "true"
+      pix.extraEnvVars.AUTH_M2M_INVERSION_ENABLED: "false"
+    asserts:
+      - equal:
+          path: data.AUTH_M2M_INVERSION_ENABLED
+          value: "false"

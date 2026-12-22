@@ -842,17 +842,28 @@ class StartupContract(unittest.TestCase):
         self.assertIsNone(env)
         self.assertEqual(list(secret['data']), ['redisEndpoint'])
 
+    def caradhras_docs(self, patch):
+        docs = self.succeeds(patch)
+        deployment = next(d for d in docs if d['kind'] == 'Deployment' and d['metadata']['name'].endswith('-caradhras'))
+        config = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'].endswith('-caradhras'))
+        return docs, deployment, config
+
     def caradhras_config(self, patch):
-        return next(d for d in self.succeeds(patch) if d['kind'] == 'ConfigMap' and d['metadata']['name'].endswith('-caradhras'))
+        return self.caradhras_docs(patch)[2]
 
     FLOOR = {'image': {'tag': '2.9.0-beta.7'}, 'migrations': {'image': {'tag': '2.9.0-beta.7'}}}
     ACCESS_KEYS = ('accessLock', 'accessKeyOnly', 'accessAllowlist', 'accessRailguard', 'accessMode',
-                   'accessBootstrapKeys', 'accessIsolatedMigration')
+                   'accessBootstrapKeys', 'accessIsolatedMigration', 'accessMdsFile')
+    MDS = '{\n  "legalHeader": "synthetic",\n  "no": 1,\n  "nextUpdate": "2030-01-01",\n  "entries": []\n}\n'
+    MDS_FLOOR = {'image': {'tag': '2.9.0-beta.10'}, 'migrations': {'image': {'tag': '2.9.0-beta.7'}}}
 
     def test_access_lock_off_renders_nothing(self):
         for patch in ({}, {'global': {'multiTenant': {'enabled': True}}}):
-            config = self.caradhras_config(patch)
+            docs, deployment, config = self.caradhras_docs(patch)
             self.assertFalse(set(self.ACCESS_KEYS) & set(config['data']))
+            self.assertFalse([d for d in docs if d['metadata']['name'].endswith('-attestation')])
+            spec = deployment['spec']['template']['spec']
+            self.assertNotIn('attestation', [v['name'] for v in spec.get('volumes', [])])
             self.assertFalse([k for k in self.migrate_env(patch) if k.startswith('access')])
 
     def test_access_switches_render_only_when_on(self):
@@ -886,14 +897,45 @@ class StartupContract(unittest.TestCase):
         self.assertEqual(config['data']['accessIsolatedMigration'], 'true')
         self.assertEqual(self.migrate_env(patch)['accessIsolatedMigration'], 'true')
 
+    def test_access_mds_mounted_when_set(self):
+        for extra in ({}, {'secrets': {'LICENSE_KEY': ''}, 'licenseFile': {'existingSecret': 'lic'}}):
+            patch = {'caradhras': {**self.MDS_FLOOR, 'access': {'mds': self.MDS}, **extra}}
+            docs, deployment, config = self.caradhras_docs(patch)
+            attestation = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'].endswith('-caradhras-attestation'))
+            self.assertEqual(attestation['data'], {'mds.json': self.MDS})
+            self.assertEqual(config['data']['accessMdsFile'], '/etc/lerian/attestation/mds.json')
+            spec = deployment['spec']['template']['spec']
+            mount = {'name': 'attestation', 'mountPath': '/etc/lerian/attestation', 'readOnly': True}
+            self.assertIn(mount, spec['containers'][0]['volumeMounts'])
+            migrate = next(c for c in spec['initContainers'] if c['name'] == 'migrate')
+            self.assertNotIn(mount, migrate.get('volumeMounts', []))
+            self.assertIn({'name': 'attestation', 'configMap': {'name': attestation['metadata']['name'],
+                                                                'items': [{'key': 'mds.json', 'path': 'mds.json'}]}},
+                          spec['volumes'])
+            if extra:
+                self.assertIn('license-file', [m['name'] for m in spec['containers'][0]['volumeMounts']])
+            for v in spec['volumes']:
+                self.assertTrue(v['name'])
+
+    def test_access_mds_change_rolls_caradhras(self):
+        def checksum(mds):
+            _, d, _ = self.caradhras_docs({'caradhras': {**self.MDS_FLOOR, 'access': {'mds': mds}}})
+            return d['spec']['template']['metadata']['annotations']['checksum/config']
+        self.assertNotEqual(checksum(self.MDS), checksum(self.MDS.replace('"no": 1', '"no": 2')))
+
+    def test_access_mds_needs_the_server_that_reads_it(self):
+        self.fails({'caradhras': {**self.FLOOR, 'image': {'tag': '2.9.0-beta.9'}, 'access': {'mds': self.MDS}}},
+                   'caradhras.access.mds needs the Caradhras server image >= 2.9.0-beta.10')
+
     def test_access_needs_caradhras_with_the_isolated_seed(self):
         fields = {'keyOnly': True, 'allowlist': True, 'railguard': True, 'bootstrapKeys': [{'credentialId': 'x'}],
-                  'isolatedMigration': True, 'lock': True, 'mode': 'homologation'}
+                  'isolatedMigration': True, 'mds': self.MDS, 'lock': True, 'mode': 'homologation'}
         for tag, which, (field, value) in itertools.product(('2.8.0', '2.9.0-beta.6', 'latest'), ('image', 'migrations'), fields.items()):
             old = {'image': {'tag': tag}} if which == 'image' else {'migrations': {'image': {'tag': tag}}}
             with self.subTest(tag=tag, old=old, field=field):
                 c = {**copy.deepcopy(self.FLOOR), **old, 'access': {field: value}}
-                self.fails({'caradhras': c}, 'caradhras.access needs Caradhras server and migrations images >= 2.9.0-beta.7')
+                msg = 'caradhras.access.mds needs the Caradhras server image >= 2.9.0-beta.10' if field == 'mds' else 'caradhras.access needs Caradhras server and migrations images >= 2.9.0-beta.7'
+                self.fails({'caradhras': c}, msg)
         self.succeeds({'caradhras': {'image': {'tag': '2.8.0'}}})
 
     def test_render_without_the_access_block_matches_it_off(self):

@@ -685,7 +685,8 @@ class StartupContract(unittest.TestCase):
                     'caradhras': {'image': {'tag': server}, 'migrations': {'image': {'tag': migrations}}},
                     **extra}
         refused = [dict(server='1.8.6', migrations='1.8.6'), dict(migrations='1.8.6'), dict(server='1.8.6'),
-                   dict(identity='3.16.1'), dict(identity='3.17.0-beta.1')]
+                   dict(identity='3.16.1'), dict(identity='3.17.0-beta.1'),
+                   dict(identity='3.17.0-rc.9'), dict(identity='3.16.9')]
         refused += [{k: tag} for tag in ('2.1.0-rc.2', '2.0.2', 'latest', '2.1.0@sha256:abc')
                     for k in ('server', 'migrations')]
         for case in refused:
@@ -693,9 +694,30 @@ class StartupContract(unittest.TestCase):
                 self.fails(init(**case), 'auth.initUser.enabled needs identity >= 3.17.0')
         self.succeeds(init())
         self.succeeds(init(server='v2.1.0', migrations='v2.1.0'))
+        self.succeeds(init(identity='v3.17.0'))
         # Multi-tenant identity never calls ensure-first-admin.
         self.succeeds(init(identity='3.16.1', server='1.8.6', migrations='1.8.6',
                            **{'global': {'multiTenant': {'enabled': True}}}))
+
+    def test_init_user_accepts_prereleases_above_threshold(self):
+        for identity in ('3.23.0-rc.6', '3.17.1-beta.1', '4.0.0-alpha.1'):
+            for caradhras in ('2.8.0-rc.3', '2.9.0-beta.2'):
+                with self.subTest(identity=identity, caradhras=caradhras):
+                    docs = self.succeeds({'auth': {'initUser': {'enabled': True, 'adminPassword': 'render-only'}},
+                                          'identity': {'image': {'tag': identity}},
+                                          'caradhras': {'image': {'tag': caradhras},
+                                                        'migrations': {'image': {'tag': caradhras}}}})
+                    deployment = next(d for d in docs if d['kind'] == 'Deployment'
+                                      and d['metadata']['name'].endswith('-identity'))
+                    env = [e['name'] for e in deployment['spec']['template']['spec']['containers'][0]['env']]
+                    self.assertIn('ADMIN_PASSWORD', env)
+
+    def test_init_user_refusal_message_names_the_refused_prereleases(self):
+        result = render({'auth': {'initUser': {'enabled': True, 'adminPassword': 'render-only'}},
+                         'identity': {'image': {'tag': '3.16.1'}}})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('no prereleases', result.stderr)
+        self.assertIn('a prerelease of 3.17.0 or 2.1.0 itself is refused', result.stderr)
 
     def migrate_env(self, patch):
         docs = self.succeeds(patch)

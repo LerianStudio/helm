@@ -1,5 +1,14 @@
 # Product-console Changelog
 
+## [4.5.29](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.29)
+
+🧰 Maintenance:
+- Updated the Helm chart components for product-console to version `3.25.1` through an automated dependency update. (#3672, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.28...product-console-v4.5.29)
+
+---
+
 ## [4.5.28](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.28)
 
 🧰 Maintenance:

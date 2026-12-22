@@ -325,7 +325,8 @@
             "railguard": {"type": "boolean"},
             "mode": {"type": "string"},
             "bootstrapKeys": {"type": "array", "items": {"type": "object"}},
-            "isolatedMigration": {"type": "boolean", "description": "Render accessIsolatedMigration=true on the caradhras ConfigMap and on the migrate init container"}
+            "isolatedMigration": {"type": "boolean", "description": "Render accessIsolatedMigration=true on the caradhras ConfigMap and on the migrate init container"},
+            "mds": {"type": "string", "description": "Filtered FIDO MDS3 payload, mounted verbatim at /etc/lerian/attestation/mds.json on the caradhras container"}
           }
         },
         "migrations": {

@@ -701,6 +701,7 @@ is set empty (see `docs/UPGRADE-8.6-to-9.2.md`).
 | `caradhras.access.mode` | `homologation` or `production`; passed verbatim, Caradhras refuses an unknown mode or a switch on without one | `""` |
 | `caradhras.access.bootstrapKeys` | `[]` or exactly two `{credentialId, publicKey, backupEligible, aaguid}` entries, rendered as JSON; Caradhras validates them | `[]` |
 | `caradhras.access.isolatedMigration` | Renders `accessIsolatedMigration: "true"` on the Caradhras ConfigMap and on the migrate init container, with one value. Refused in `caradhras.extraEnvVars` and `caradhras.migrations.extraEnvVars` | `false` |
+| `caradhras.access.mds` | Filtered FIDO MDS3 payload, produced by the Caradhras `cmd/mds-filter`: public data, filtered to the listed authenticator models. Mounted verbatim and read-only at `/etc/lerian/attestation/mds.json` from the `<caradhras fullname>-attestation` ConfigMap, on the server only; also renders `accessMdsFile`. Read from Caradhras `2.9.0-beta.10` (the render refuses an older server image). A change restarts the pod | `""` |
 | `caradhras.ui.enabled` | Enable the Caradhras UI (SPA console) sub-resource | `false` |
 | `caradhras.ui.image.repository` | Repository for the caradhras-ui container image | `ghcr.io/lerianstudio/caradhras-ui` |
 | `caradhras.ui.image.tag` | Image tag used for deployment. Own version line, not bumped with Caradhras; required when `caradhras.ui.enabled` (a full image string in `caradhras.ui.image` needs no tag) | `1.4.0` |

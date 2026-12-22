@@ -724,7 +724,7 @@ is set empty (see `docs/UPGRADE-8.6-to-9.2.md`).
 
 ### Access lock
 
-`caradhras.access` carries the access lock configuration to Caradhras. With every field empty or `false` the render is identical to a chart without it.
+`caradhras.access` carries the access lock configuration to Caradhras and needs Caradhras server and migrations images >= 2.9.0-beta.7 (the isolated seed and the env-only isolated switch ship there; older images ignore the fields, so the render refuses any non-empty field on an older tag). With every field empty or `false` the render is identical to a chart without it.
 
 1. WebAuthn relying party: set `caradhras.extraEnvVars.webauthnRpId` and `caradhras.extraEnvVars.webauthnRpOrigins`. `webauthnRpOrigins` must list every UI that runs the ceremony, the console origin included, for example `webauthnRpId: example.test` and `webauthnRpOrigins: https://console.example.test`.
 2. New isolated-installation stack: `caradhras.migrations.skipRBACChain=true`, `caradhras.initDataFile=/isolated/init_data.json` (the minimal seed), `caradhras.access.isolatedMigration=true`, and `auth.initUser` enabled until the commit that turns the switches on.

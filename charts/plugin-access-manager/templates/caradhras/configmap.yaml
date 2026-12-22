@@ -9,7 +9,8 @@
 {{- $xevAll := .Values.caradhras.extraEnvVars | default dict -}}
 {{- $gEnv := ((.Values.global | default dict).env | default dict).name | default "" -}}
 {{- $envName := $xevAll.ENV_NAME | default $xevAll.ENVIRONMENT_NAME | default $ccm.ENV_NAME | default $gEnv | toString -}}
-{{- $access := .Values.caradhras.access -}}
+{{- include "plugin-caradhras.validateAccessImage" . -}}
+{{- $access := .Values.caradhras.access | default dict -}}
 {{- range $k := list "accessLock" "accessKeyOnly" "accessAllowlist" "accessRailguard" "accessMode" "accessBootstrapKeys" "accessIsolatedMigration" "accessMdsFile" }}
 {{- if hasKey $xevAll $k }}
 {{- fail (printf "caradhras.extraEnvVars.%s is chart-owned; use caradhras.access" $k) }}

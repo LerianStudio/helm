@@ -679,6 +679,20 @@ caradhras:
     # -- (rendered as name/value pairs, values quoted). Chart-owned names (POSTGRES_HOST/PORT/DB/
     # -- USER/PASSWORD/SSLMODE, MIGRATIONS_SKIP_RBAC_CHAIN) are refused. Not for secrets: values land in the pod spec.
     extraEnvVars: {}
+  # -- Access lock. Every field off or empty renders nothing; the installation config only turns switches on.
+  access:
+    lock: false
+    keyOnly: false
+    allowlist: false
+    railguard: false
+    # -- "" | homologation | production; Caradhras refuses an unknown mode or a switch on without one.
+    mode: ""
+    # -- [] or exactly two {credentialId, publicKey, backupEligible, aaguid}; Caradhras validates the list.
+    bootstrapKeys: []
+    # -- Isolated-installation migration switch: rendered on the server and on the migrate init container.
+    isolatedMigration: false
+    # -- Filtered FIDO MDS3 payload (JSON from caradhras cmd/mds-filter), mounted verbatim and read-only at /etc/lerian/attestation/mds.json.
+    mds: ""
   # -- Caradhras UI (SPA console): nginx serving the SPA, reverse-proxying
   # -- same-origin to the caradhras backend Service. Disabled by default, and
   # -- only its image is advertised here: every other default (service port,

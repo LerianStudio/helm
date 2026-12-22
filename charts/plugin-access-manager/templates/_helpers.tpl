@@ -1103,6 +1103,30 @@ licenseFile.existingSecret is mounted as a directory (never subPath) at /etc/ler
 {{- end }}
 {{- end -}}
 
+{{- /* "true" when any of the four access lock switches is on. */ -}}
+{{- define "plugin-caradhras.accessSwitchOn" -}}
+{{- with .Values.caradhras.access }}{{ if or .lock .keyOnly .allowlist .railguard }}true{{ end }}{{ end }}
+{{- end -}}
+
+{{- define "plugin-caradhras.attestationMount" -}}
+{{- if .Values.caradhras.access.mds }}
+- name: attestation
+  mountPath: /etc/lerian/attestation
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{- define "plugin-caradhras.attestationVolume" -}}
+{{- if .Values.caradhras.access.mds }}
+- name: attestation
+  configMap:
+    name: {{ include "plugin-caradhras.fullname" . }}-attestation
+    items:
+      - key: mds.json
+        path: mds.json
+{{- end }}
+{{- end -}}
+
 {{/*
 Licence file for auth and identity (input: the component values, .Values.auth or .Values.identity).
 licenseFile.existingSecret is mounted as a directory (never subPath) at /etc/lerian/license.

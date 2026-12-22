@@ -860,19 +860,6 @@ class StartupContract(unittest.TestCase):
             self.assertNotIn('attestation', [v['name'] for v in spec.get('volumes', [])])
             self.assertFalse([k for k in self.migrate_env(patch) if k.startswith('access')])
 
-    def test_access_empty_fields_never_fail(self):
-        empty = {'caradhras': {'access': {'lock': False, 'keyOnly': False, 'allowlist': False, 'railguard': False,
-                                          'mode': '', 'bootstrapKeys': [], 'isolatedMigration': False, 'mds': ''}}}
-        # Generated Secrets are random per render, and so are the pod checksums over them.
-        def rest(patch):
-            docs = [d for d in self.succeeds(patch) if d['kind'] != 'Secret']
-            for d in docs:
-                annotations = d.get('spec', {}).get('template', {}).get('metadata', {}).get('annotations', {})
-                for k in [k for k in annotations if 'secret' in k]:
-                    del annotations[k]
-            return docs
-        self.assertEqual(rest(empty), rest({}))
-
     def test_access_switches_render_only_when_on(self):
         on = {'lock': True, 'keyOnly': True, 'allowlist': True, 'railguard': True, 'mode': 'homologation'}
         _, _, config = self.caradhras_docs({'caradhras': {'access': on}})

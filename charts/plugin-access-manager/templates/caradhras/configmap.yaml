@@ -9,6 +9,16 @@
 {{- $xevAll := .Values.caradhras.extraEnvVars | default dict -}}
 {{- $gEnv := ((.Values.global | default dict).env | default dict).name | default "" -}}
 {{- $envName := $xevAll.ENV_NAME | default $xevAll.ENVIRONMENT_NAME | default $ccm.ENV_NAME | default $gEnv | toString -}}
+{{- include "plugin-caradhras.validateAccessImage" . -}}
+{{- $access := .Values.caradhras.access | default dict -}}
+{{- range $k := list "accessLock" "accessKeyOnly" "accessAllowlist" "accessRailguard" "accessMode" "accessBootstrapKeys" "accessIsolatedMigration" }}
+{{- if hasKey $xevAll $k }}
+{{- fail (printf "caradhras.extraEnvVars.%s is chart-owned; use caradhras.access" $k) }}
+{{- end }}
+{{- end }}
+{{- if and (include "plugin-caradhras.accessSwitchOn" .) (has ($xevAll.LOG_LEVEL | default "" | toString | trim | lower) (list "warn" "warning" "error" "dpanic" "panic" "fatal")) }}
+{{- fail "caradhras LOG_LEVEL above info drops the access_chain_anchor line; keep it at info or below while an access switch is on" }}
+{{- end -}}
 kind: ConfigMap
 apiVersion: v1
 metadata:
@@ -81,6 +91,17 @@ data:
   {{- end }}
   {{- if include "plugin-caradhras.sessionStoreConfigured" . }}
   redisTls: {{ include "plugin-caradhras.sessionRedisTls" . | quote }}
+  {{- end }}
+  {{- range $k, $on := dict "accessLock" $access.lock "accessKeyOnly" $access.keyOnly "accessAllowlist" $access.allowlist "accessRailguard" $access.railguard "accessIsolatedMigration" $access.isolatedMigration }}
+  {{- if $on }}
+  {{ $k }}: "true"
+  {{- end }}
+  {{- end }}
+  {{- if $access.mode }}
+  accessMode: {{ $access.mode | quote }}
+  {{- end }}
+  {{- if $access.bootstrapKeys }}
+  accessBootstrapKeys: {{ $access.bootstrapKeys | toJson | quote }}
   {{- end }}
   # Extra Env Vars
   {{- with .Values.caradhras.extraEnvVars }}

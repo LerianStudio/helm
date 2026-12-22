@@ -1103,6 +1103,24 @@ licenseFile.existingSecret is mounted as a directory (never subPath) at /etc/ler
 {{- end }}
 {{- end -}}
 
+{{- /* "true" when any of the four access lock switches is on. */ -}}
+{{- define "plugin-caradhras.accessSwitchOn" -}}
+{{- with .Values.caradhras.access }}{{ if or .lock .keyOnly .allowlist .railguard }}true{{ end }}{{ end }}
+{{- end -}}
+
+{{- /* The access fields need Caradhras >= 2.9.0-beta.7 (isolated seed and env-only isolated switch); 2.8.x and earlier ignore them silently. */ -}}
+{{- define "plugin-caradhras.validateAccessImage" -}}
+{{- $a := .Values.caradhras.access | default dict }}
+{{- if or $a.lock $a.keyOnly $a.allowlist $a.railguard $a.mode $a.bootstrapKeys $a.isolatedMigration }}
+{{- $srv := regexReplaceAll "@.*$" (include "caradhras.imageTag" .) "" }}
+{{- $mig := regexReplaceAll "@.*$" (include "caradhras.migrationsImageTag" .) "" }}
+{{- $plain := `^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$` }}
+{{- if not (and (regexMatch $plain $srv) (semverCompare ">=2.9.0-beta.7" $srv) (regexMatch $plain $mig) (semverCompare ">=2.9.0-beta.7" $mig)) }}
+{{- fail (printf "\n\nERROR: caradhras.access needs Caradhras server and migrations images >= 2.9.0-beta.7 (semver tags); got server %s, migrations %s.\n" $srv $mig) }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
 {{/*
 Licence file for auth and identity (input: the component values, .Values.auth or .Values.identity).
 licenseFile.existingSecret is mounted as a directory (never subPath) at /etc/lerian/license.

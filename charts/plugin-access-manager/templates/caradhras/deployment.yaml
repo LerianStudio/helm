@@ -112,8 +112,12 @@ spec:
             - name: MIGRATIONS_SKIP_RBAC_CHAIN
               value: "true"
             {{- end }}
+            {{- if ($.Values.caradhras.access | default dict).isolatedMigration }}
+            - name: accessIsolatedMigration
+              value: "true"
+            {{- end }}
             {{- range $name, $value := .extraEnvVars }}
-            {{- if has $name (list "POSTGRES_HOST" "POSTGRES_PORT" "POSTGRES_DB" "POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_SSLMODE" "MIGRATIONS_SKIP_RBAC_CHAIN") }}
+            {{- if has $name (list "POSTGRES_HOST" "POSTGRES_PORT" "POSTGRES_DB" "POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_SSLMODE" "MIGRATIONS_SKIP_RBAC_CHAIN" "accessIsolatedMigration") }}
             {{- fail (printf "caradhras.migrations.extraEnvVars.%s duplicates a chart-owned env of the migrate init container; use the chart value instead" $name) }}
             {{- end }}
             - name: {{ $name | quote }}

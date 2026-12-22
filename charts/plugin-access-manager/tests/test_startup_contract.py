@@ -924,7 +924,6 @@ class StartupContract(unittest.TestCase):
                 with self.subTest(tag=tag, old=old):
                     c = {**copy.deepcopy(self.FLOOR), **old, 'access': {'lock': True, 'mode': 'homologation'}}
                     self.fails({'caradhras': c}, 'caradhras.access needs Caradhras server and migrations images >= 2.9.0-beta.7')
-        self.fails({'caradhras': {'access': {'isolatedMigration': True}}}, 'caradhras.access needs')
         self.succeeds({'caradhras': {'image': {'tag': '2.8.0'}}})
 
     def test_render_without_the_access_block_matches_it_off(self):

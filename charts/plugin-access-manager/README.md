@@ -701,7 +701,6 @@ is set empty (see `docs/UPGRADE-8.6-to-9.2.md`).
 | `caradhras.access.mode` | `homologation` or `production`; passed verbatim, Caradhras refuses an unknown mode or a switch on without one | `""` |
 | `caradhras.access.bootstrapKeys` | `[]` or exactly two `{credentialId, publicKey, backupEligible, aaguid}` entries, rendered as JSON; Caradhras validates them | `[]` |
 | `caradhras.access.isolatedMigration` | Renders `accessIsolatedMigration: "true"` on the Caradhras ConfigMap and on the migrate init container, with one value. Refused in `caradhras.extraEnvVars` and `caradhras.migrations.extraEnvVars` | `false` |
-| `caradhras.access.mds` | Filtered FIDO MDS3 payload (JSON from the Caradhras `cmd/mds-filter`), mounted verbatim and read-only at `/etc/lerian/attestation/mds.json` from the `<caradhras fullname>-attestation` ConfigMap, on the server only; also renders `accessMdsFile`. A change restarts the pod | `""` |
 | `caradhras.ui.enabled` | Enable the Caradhras UI (SPA console) sub-resource | `false` |
 | `caradhras.ui.image.repository` | Repository for the caradhras-ui container image | `ghcr.io/lerianstudio/caradhras-ui` |
 | `caradhras.ui.image.tag` | Image tag used for deployment. Own version line, not bumped with Caradhras; required when `caradhras.ui.enabled` (a full image string in `caradhras.ui.image` needs no tag) | `1.4.0` |
@@ -728,8 +727,8 @@ is set empty (see `docs/UPGRADE-8.6-to-9.2.md`).
 
 1. WebAuthn relying party: set `caradhras.extraEnvVars.webauthnRpId` and `caradhras.extraEnvVars.webauthnRpOrigins`. `webauthnRpOrigins` must list every UI that runs the ceremony, the console origin included, for example `webauthnRpId: example.test` and `webauthnRpOrigins: https://console.example.test`.
 2. New isolated-installation stack: `caradhras.migrations.skipRBACChain=true`, `caradhras.initDataFile=/isolated/init_data.json` (the minimal seed), `caradhras.access.isolatedMigration=true`, and `auth.initUser` enabled until the commit that turns the switches on.
-3. The switches only turn on; turning one off is a request that two masters approve in Caradhras.
-4. Keep the Caradhras `LOG_LEVEL` at `info` or below: a higher level drops the `access_chain_anchor` log line, and the render refuses it while a switch is on. The render also refuses `auth.initUser.enabled` while a switch is on, because the bootstrap ceremony replaces the initial admin.
+3. The access switches are preparatory. Every Caradhras release the floor admits answers 501 on the access request, seal and bootstrap ceremony endpoints, and boots only while no stored switch is configured off (`ApplyInstallAccessPolicy`), so turning a switch on is one-way: reverting the values leaves Caradhras refusing to start. Turn them on only in a test rig; keep them off everywhere else until a Caradhras release ships the access request and ceremony handlers.
+4. Keep the Caradhras `LOG_LEVEL` at `info` or below: a higher level drops the `access_chain_anchor` log line, and the render refuses it while a switch is on. The render also refuses `auth.initUser.enabled` while a switch is on.
 
 #### Production: reach Caradhras over HTTPS
 

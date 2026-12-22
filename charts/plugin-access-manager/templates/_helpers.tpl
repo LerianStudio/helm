@@ -1111,32 +1111,13 @@ licenseFile.existingSecret is mounted as a directory (never subPath) at /etc/ler
 {{- /* The access fields need Caradhras >= 2.9.0-beta.7 (isolated seed and env-only isolated switch); 2.8.x and earlier ignore them silently. */ -}}
 {{- define "plugin-caradhras.validateAccessImage" -}}
 {{- $a := .Values.caradhras.access | default dict }}
-{{- if or $a.lock $a.keyOnly $a.allowlist $a.railguard $a.mode $a.bootstrapKeys $a.isolatedMigration $a.mds }}
+{{- if or $a.lock $a.keyOnly $a.allowlist $a.railguard $a.mode $a.bootstrapKeys $a.isolatedMigration }}
 {{- $srv := regexReplaceAll "@.*$" (include "caradhras.imageTag" .) "" }}
 {{- $mig := regexReplaceAll "@.*$" (include "caradhras.migrationsImageTag" .) "" }}
 {{- $plain := `^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$` }}
 {{- if not (and (regexMatch $plain $srv) (semverCompare ">=2.9.0-beta.7" $srv) (regexMatch $plain $mig) (semverCompare ">=2.9.0-beta.7" $mig)) }}
 {{- fail (printf "\n\nERROR: caradhras.access needs Caradhras server and migrations images >= 2.9.0-beta.7 (semver tags); got server %s, migrations %s.\n" $srv $mig) }}
 {{- end }}
-{{- end }}
-{{- end -}}
-
-{{- define "plugin-caradhras.attestationMount" -}}
-{{- if (.Values.caradhras.access | default dict).mds }}
-- name: attestation
-  mountPath: /etc/lerian/attestation
-  readOnly: true
-{{- end }}
-{{- end -}}
-
-{{- define "plugin-caradhras.attestationVolume" -}}
-{{- if (.Values.caradhras.access | default dict).mds }}
-- name: attestation
-  configMap:
-    name: {{ include "plugin-caradhras.fullname" . }}-attestation
-    items:
-      - key: mds.json
-        path: mds.json
 {{- end }}
 {{- end -}}
 

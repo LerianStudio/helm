@@ -4,7 +4,7 @@
 {{- fail "ERROR: When auth.initUser.useExistingSecret is true, auth.initUser.adminPasswordSecretName must be specified" }}
 {{- end }}
 {{- if include "plugin-caradhras.accessSwitchOn" . }}
-{{- fail "auth.initUser.enabled must be false once an access switch is on: the bootstrap ceremony replaces the initial admin" }}
+{{- fail "auth.initUser.enabled must be false once an access switch is on" }}
 {{- end }}
 {{- /* identity >= 3.17.0 calls Caradhras ensure-first-admin (204 or it stays unready; 404 before 2.1.0).
        Multi-tenant identity never calls it. Plain semver is checked first so latest and digests get this message. */ -}}

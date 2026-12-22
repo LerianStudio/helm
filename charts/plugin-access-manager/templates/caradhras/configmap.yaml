@@ -11,7 +11,7 @@
 {{- $envName := $xevAll.ENV_NAME | default $xevAll.ENVIRONMENT_NAME | default $ccm.ENV_NAME | default $gEnv | toString -}}
 {{- include "plugin-caradhras.validateAccessImage" . -}}
 {{- $access := .Values.caradhras.access | default dict -}}
-{{- range $k := list "accessLock" "accessKeyOnly" "accessAllowlist" "accessRailguard" "accessMode" "accessBootstrapKeys" "accessIsolatedMigration" "accessMdsFile" }}
+{{- range $k := list "accessLock" "accessKeyOnly" "accessAllowlist" "accessRailguard" "accessMode" "accessBootstrapKeys" "accessIsolatedMigration" }}
 {{- if hasKey $xevAll $k }}
 {{- fail (printf "caradhras.extraEnvVars.%s is chart-owned; use caradhras.access" $k) }}
 {{- end }}
@@ -103,19 +103,7 @@ data:
   {{- if $access.bootstrapKeys }}
   accessBootstrapKeys: {{ $access.bootstrapKeys | toJson | quote }}
   {{- end }}
-  {{- if $access.mds }}
-  accessMdsFile: /etc/lerian/attestation/mds.json
-  {{- end }}
   # Extra Env Vars
   {{- with .Values.caradhras.extraEnvVars }}
   {{- toYaml . | nindent 2 }}
   {{- end }}
-{{ if $access.mds -}}
----
-kind: ConfigMap
-apiVersion: v1
-metadata:
-  name: {{ include "plugin-caradhras.fullname" . }}-attestation
-data:
-  mds.json: {{ $access.mds | toJson }}
-{{- end -}}

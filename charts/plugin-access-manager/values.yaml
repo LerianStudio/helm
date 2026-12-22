@@ -691,8 +691,6 @@ caradhras:
     bootstrapKeys: []
     # -- Isolated-installation migration switch: rendered on the server and on the migrate init container.
     isolatedMigration: false
-    # -- Filtered FIDO MDS3 payload (JSON from caradhras cmd/mds-filter), mounted verbatim and read-only at /etc/lerian/attestation/mds.json.
-    mds: ""
   # -- Caradhras UI (SPA console): nginx serving the SPA, reverse-proxying
   # -- same-origin to the caradhras backend Service. Disabled by default, and
   # -- only its image is advertised here: every other default (service port,

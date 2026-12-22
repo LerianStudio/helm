@@ -1,5 +1,15 @@
 # Plugin-access-manager Changelog
 
+## [11.5.0](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.0)
+
+✨ Features:
+- The plugin now mounts the filtered `mds` payload for `caradhras`. (#3678, @fredcamaral)
+- The plugin now has access lock configuration for `caradhras`. (#3675, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.4.4...plugin-access-manager-v11.5.0)
+
+---
+
 ## [11.4.4](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.4.4)
 
 🧰 Maintenance:

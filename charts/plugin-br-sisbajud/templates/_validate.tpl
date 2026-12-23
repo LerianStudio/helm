@@ -108,12 +108,13 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- $tls := hasKey $cm "STREAMING_TLS_ENABLED" | ternary (index $cm "STREAMING_TLS_ENABLED") ($gs.tlsEnabled | default false) | toString -}}
+{{- $tlsOn := has $tls (list "1" "t" "T" "TRUE" "true" "True") -}}
 {{- if eq $se "true" -}}
 {{- if not $sb -}}
 {{- include $f (dict "msg" "STREAMING_BROKERS is required with STREAMING_ENABLED=true (lib-streaming refuses the boot without a broker)." "set" "global.streaming.brokers (or sisbajud.configmap.STREAMING_BROKERS)") -}}
 {{- end -}}
-{{- $tls := hasKey $cm "STREAMING_TLS_ENABLED" | ternary (index $cm "STREAMING_TLS_ENABLED") ($gs.tlsEnabled | default false) | toString -}}
-{{- if and (not (include "plugin-br-sisbajud.nonProduction" .)) (not (has $tls (list "1" "t" "T" "TRUE" "true" "True"))) -}}
+{{- if and (not (include "plugin-br-sisbajud.nonProduction" .)) (not $tlsOn) -}}
 {{- include $f (dict "msg" "STREAMING_TLS_ENABLED=true is required with STREAMING_ENABLED=true in a production-like environment (the app refuses the boot)." "set" "global.streaming.tlsEnabled=true (+ sisbajud.secrets.STREAMING_TLS_CA_CERT: the app consumers need it even for a public CA)") -}}
 {{- end -}}
 {{- $mech := hasKey $cm "STREAMING_SASL_MECHANISM" | ternary (index $cm "STREAMING_SASL_MECHANISM") ($gs.saslMechanism | default "") | toString | trim -}}
@@ -133,6 +134,9 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
    maintenance, which runs only with streaming on (executorgraph/permanent_emitter.go). */ -}}
 {{- if and (eq $emit "true") (ne $se "true") -}}
 {{- include $f (dict "msg" "EXECUTOR_PERMANENT_RESULT_EMITTER_ENABLED=true needs STREAMING_ENABLED=true and STREAMING_BROKERS (the permanent path it publishes from runs only on the balance-change stream; the app refuses the boot otherwise)." "set" "global.streaming.enabled=true and global.streaming.brokers, or sisbajud.direct.permanentResultEmitterEnabled=\"\" (follows the stream) / \"false\"") -}}
+{{- end -}}
+{{- if and (eq $emit "true") $tlsOn (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "STREAMING_TLS_CA_CERT"))) -}}
+{{- include $f (dict "msg" "STREAMING_TLS_CA_CERT is required with STREAMING_TLS_ENABLED=true and the permanent result emitter on, even for a public CA: without it the pod stays Ready and captures no credit." "set" "sisbajud.secrets.STREAMING_TLS_CA_CERT (or sisbajud.useExistingSecret)") -}}
 {{- end -}}
 {{- /* errPermanentWithoutEmitter: either switch on with the result emitter off. */ -}}
 {{- if and (or (eq $pb "true") (eq $mpb "true")) (eq $emit "false") -}}
@@ -158,7 +162,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if and $mtOn (eq $emit "true") -}}
 {{- $pbTag := .Values.sisbajud.image.tag | default .Chart.AppVersion | toString -}}
 {{- if not (semverCompare ">=2.0.0-beta.32, != 2.0.0-rc.1" (trimPrefix "v" $pbTag)) -}}
-{{- include $f (dict "msg" (printf "image tag %q refuses the boot with the permanent result emitter on (it follows the stream; the Mensageria permanent block needs it) and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 2.0.0-beta.32 (not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false and global.streaming.enabled=false (never with permanents still open)") -}}
+{{- include $f (dict "msg" (printf "image tag %q refuses the boot with the permanent result emitter on (it follows the stream; the Mensageria permanent block needs it) and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 2.0.0-beta.32 (not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false and global.streaming.enabled=false (only with no ACTIVE permanent and nothing owed to the court: app runbook, Turning it off)") -}}
 {{- end -}}
 {{- end -}}
 

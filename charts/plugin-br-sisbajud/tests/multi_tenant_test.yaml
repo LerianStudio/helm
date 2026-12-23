@@ -355,6 +355,33 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: refuses the boot with the permanent result emitter on
+- it: refuses the TLS stream without the CA of the permanent consumer
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+        tlsEnabled: true
+    sisbajud:
+      image:
+        tag: 2.0.0-beta.32
+  asserts:
+  - failedTemplate:
+      errorPattern: STREAMING_TLS_CA_CERT is required
+- it: serves the TLS stream with the CA
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+        tlsEnabled: true
+    sisbajud:
+      image:
+        tag: 2.0.0-beta.32
+      secrets:
+        STREAMING_TLS_CA_CERT: render-fixture-only
+  asserts:
+  - notFailedTemplate: {}
 - it: refuses the DIRECT permanent block
   set:
     global:

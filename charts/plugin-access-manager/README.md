@@ -33,8 +33,9 @@ From Caradhras `2.8.2` on, e-mail is no longer a second factor. A person enrolls
 only the authenticator app or a passkey, and `POST /api/mfa/setup/initiate` and
 `POST /api/mfa/setup/enable` refuse `mfaType` `email`. Whoever holds only e-mail
 codes sets up the app at the next password or SSO sign-in, right after the e-mail
-code; until then a token refresh answers `invalid_grant`. People with the app, a
-passkey or no second factor are unchanged.
+code; until then a token refresh answers `invalid_grant`. Whoever holds the app
+and e-mail signs in with the app code only: the e-mail code no longer works for
+them. People with only the app, only a passkey or no second factor are unchanged.
 
 Before upgrading from an earlier version:
 
@@ -44,7 +45,8 @@ Before upgrading from an earlier version:
    no second factor. A client without that screen leaves the person unable to
    sign in.
 2. Tell the people whose only second factor is e-mail to install an authenticator
-   app.
+   app, and the people who hold both to check that their app still works. Without
+   the app they need a recovery code or an administrator.
 3. Keep a second administrator who can sign in: an administrator can remove
    another person's lost factor. The break-glass account is off by default
    (`BREAK_GLASS_ENABLED`).

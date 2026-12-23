@@ -36,7 +36,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Auth Version | Identity Version | Caradhras Version |
 | :---: | :---: | :---: | :---: |
-| `11.5.2` | 3.24.3 | 3.24.3 | 2.8.3 |
+| `11.5.3` | 3.24.4 | 3.24.4 | 2.8.3 |
 -----------------
 
 ### Plugin Fees Helm Chart

@@ -212,7 +212,7 @@ data:
   {{- /* Deploy-level antifraud flags, both default off (a key in extraEnvVars wins). */}}
   {{- range $k := list "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED" "ANTIFRAUD_IN_CAUTELAR_ENABLED" }}
   {{- if not (hasKey ($.Values.pix.extraEnvVars | default dict) $k) }}
-  {{ $k }}: {{ include "plugin-br-pix-indirect-btg.flagDefaultFalse" (index $.Values.pix.configmap $k) | quote }}
+  {{ $k }}: {{ index $.Values.pix.configmap $k | default "false" | quote }}
   {{- end }}
   {{- end }}
 

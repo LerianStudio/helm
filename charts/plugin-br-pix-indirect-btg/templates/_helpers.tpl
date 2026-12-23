@@ -22,7 +22,6 @@ operator override of any of them fails the render instead of being silently igno
 {{- end -}}
 {{- define "plugin-br-pix-indirect-btg.minImage" -}}1.14.0-beta.6{{- end }}
 {{- define "plugin-br-pix-indirect-btg.health" -}}
-{{- include "plugin-br-pix-indirect-btg.retiredAntifraud" . -}}
 {{- include "plugin-br-pix-indirect-btg.presetOwned" (dict "name" "pix" "component" .Values.pix "keys" (list "pdb" "deploymentStrategy")) -}}
 {{- include "lerian-common.health" (dict "name" (include "plugin-br-pix-indirect-btg.fullname" .) "component" .Values.pix "health" .Values.pix.health "port" .Values.pix.service.port "minImage" (include "plugin-br-pix-indirect-btg.minImage" .) "replicas" .Values.pix.replicaCount "autoscaling" .Values.pix.autoscaling) -}}
 {{- end }}
@@ -179,23 +178,82 @@ Create app version.
 {{- end }}
 
 {{/*
-A flag that defaults to "false". Sprig `default` treats an explicit boolean false
-as empty, so a bool is rendered as-is. Input: the value.
+Go strconv.ParseBool truthiness as the app reads a flag: trimmed, case-insensitive true/1/t (string or
+bool). Renders "true" or nothing. Input: the value.
 */}}
-{{- define "plugin-br-pix-indirect-btg.flagDefaultFalse" -}}
-{{- if kindIs "bool" . }}{{ . }}{{ else }}{{ . | default "false" }}{{ end -}}
+{{- define "plugin-br-pix-indirect-btg.truthy" -}}
+{{- if has (lower (trim (toString .))) (list "true" "1" "t") -}}true{{- end -}}
 {{- end }}
+
 {{/*
-App 2.x removed the ANTIFRAUD_HOOK_* family: ANTIFRAUD_HOOK_ENABLED=true refuses boot, and dropping
-the var would run antifraud off. A truthy ENABLED (true/True/1/t, string or bool) in pix.configmap or
-pix.extraEnvVars fails the render. The other retired HOOK_* keys, and ENABLED false, are ignored
-(not rendered): a values file that still carries the old defaults keeps working.
+A Go duration (15m, 90s, 1h30m, 500ms, 1.5h) or a bare number of seconds (the schedule worker accepts
+both) as float seconds; "invalid" for anything else (negative, unknown unit, empty). Input: the value.
 */}}
-{{- define "plugin-br-pix-indirect-btg.retiredAntifraud" -}}
-{{- range $src, $m := dict "pix.configmap" (.Values.pix.configmap | default dict) "pix.extraEnvVars" (.Values.pix.extraEnvVars | default dict) -}}
+{{- define "plugin-br-pix-indirect-btg.durationSeconds" -}}
+{{- $s := trim (toString .) -}}
+{{- $num := "([0-9]+\\.?[0-9]*|\\.[0-9]+)" -}}
+{{- $unit := "(ns|us|µs|μs|ms|s|m|h)" -}}
+{{- if regexMatch (printf "^%s$" $num) $s -}}
+{{- float64 $s -}}
+{{- else if regexMatch (printf "^(%s%s)+$" $num $unit) $s -}}
+{{- $mult := dict "ns" 0.000000001 "us" 0.000001 "µs" 0.000001 "μs" 0.000001 "ms" 0.001 "s" 1.0 "m" 60.0 "h" 3600.0 -}}
+{{- $tot := 0.0 -}}
+{{- range $p := regexFindAll (printf "%s%s" $num $unit) $s -1 -}}
+{{- $n := regexFind "^[0-9.]+" $p -}}
+{{- $tot = addf $tot (mulf (float64 $n) (index $mult (trimPrefix $n $p))) -}}
+{{- end -}}
+{{- $tot -}}
+{{- else -}}
+invalid
+{{- end -}}
+{{- end }}
+
+{{/*
+Antifraud deploy-level guards, run once from validateRequired (a failed render, not a boot loop):
+
+1. App 2.x removed the ANTIFRAUD_HOOK_* family: ANTIFRAUD_HOOK_ENABLED=true refuses boot, and dropping
+   the var would run antifraud off. A truthy ENABLED (true/True/1/t, string or bool) in pix.configmap or
+   pix.extraEnvVars fails the render. The other retired HOOK_* keys, and ENABLED false, are ignored
+   (not rendered): a values file that still carries the old defaults keeps working.
+2. ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED or ANTIFRAUD_IN_CAUTELAR_ENABLED truthy (pix.extraEnvVars wins over
+   pix.configmap, as in the ConfigMap) needs the schedule worker on: its tick calls expire-due, the only
+   thing that releases a held Pix or a cautelar block.
+3. ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED truthy also needs SCHEDULE_WORKER_INTERVAL <= 60s. The app's decideBy
+   is createdAt + min(Manual window 30/60 min, tenant window) - 3 min, and /resolve is refused at decideBy;
+   the cut runs only on a tick, so a held Pix sits past decideBy by up to one interval. Above 60s the
+   debit stays held beyond the Manual deadline (the 3 min margin) once a cut retry (1 min) is counted.
+   The app's own default is 15s; this chart's default is 15m and does not satisfy the guard.
+*/}}
+{{- define "plugin-br-pix-indirect-btg.antifraudGuards" -}}
+{{- $pix := .Values.pix -}}
+{{- range $src, $m := dict "pix.configmap" ($pix.configmap | default dict) "pix.extraEnvVars" ($pix.extraEnvVars | default dict) -}}
 {{- if hasKey $m "ANTIFRAUD_HOOK_ENABLED" -}}
-{{- if has (lower (trim (toString (index $m "ANTIFRAUD_HOOK_ENABLED")))) (list "true" "1" "t") -}}
-{{- fail (printf "plugin-br-pix-indirect-btg: %s.ANTIFRAUD_HOOK_ENABLED is retired. App 2.x removed the ANTIFRAUD_HOOK_* family and refuses to boot with it true. Remove every ANTIFRAUD_HOOK_* key, then configure antifraud at runtime (systemplane keys and the secret-manager bundle); deploy-level keys are ANTIFRAUD_SECRETS_BACKEND, ANTIFRAUD_ALLOWED_PRIVATE_HOSTS, ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED and ANTIFRAUD_IN_CAUTELAR_ENABLED" $src) -}}
+{{- if include "plugin-br-pix-indirect-btg.truthy" (index $m "ANTIFRAUD_HOOK_ENABLED") -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: %s.ANTIFRAUD_HOOK_ENABLED is retired. App 2.x removed the ANTIFRAUD_HOOK_* family and refuses to boot with it true. Remove every ANTIFRAUD_HOOK_* key, then configure antifraud at runtime (systemplane keys and the secret-manager bundle); deploy-level keys are ANTIFRAUD_SECRETS_BACKEND, ANTIFRAUD_ALLOWED_PRIVATE_HOSTS, ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED and ANTIFRAUD_IN_CAUTELAR_ENABLED, plus ANTIFRAUD_PARTNER_HOSTS and ANTIFRAUD_PARTNER_TOKEN_URLS for app 2.2.0+" $src) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $cm := $pix.configmap | default dict -}}
+{{- $x := $pix.extraEnvVars | default dict -}}
+{{- $hold := include "plugin-br-pix-indirect-btg.truthy" (ternary (index $x "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED") (index $cm "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED") (hasKey $x "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED")) -}}
+{{- $caut := include "plugin-br-pix-indirect-btg.truthy" (ternary (index $x "ANTIFRAUD_IN_CAUTELAR_ENABLED") (index $cm "ANTIFRAUD_IN_CAUTELAR_ENABLED") (hasKey $x "ANTIFRAUD_IN_CAUTELAR_ENABLED")) -}}
+{{- if or $hold $caut -}}
+{{- $scm := .Values.schedule.configmap | default dict -}}
+{{- $sx := .Values.schedule.extraEnvVars | default dict -}}
+{{- $flags := join " and " (compact (list (ternary "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED" "" (eq $hold "true")) (ternary "ANTIFRAUD_IN_CAUTELAR_ENABLED" "" (eq $caut "true")))) -}}
+{{- $en := lower (trim (toString (ternary (index $sx "SCHEDULE_WORKER_ENABLED") (index $scm "SCHEDULE_WORKER_ENABLED") (hasKey $sx "SCHEDULE_WORKER_ENABLED")))) -}}
+{{- if has $en (list "false" "0" "f") -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: %s true needs the schedule worker on, but SCHEDULE_WORKER_ENABLED is false. Its tick calls expire-due, the only release of a held Pix or a cautelar block. Set schedule.configmap.SCHEDULE_WORKER_ENABLED to \"true\"" $flags) -}}
+{{- end -}}
+{{- if $hold -}}
+{{- $ivRaw := ternary (index $sx "SCHEDULE_WORKER_INTERVAL") (index $scm "SCHEDULE_WORKER_INTERVAL") (hasKey $sx "SCHEDULE_WORKER_INTERVAL") -}}
+{{- $iv := trim (toString (default "15m" $ivRaw)) | default "15m" -}}
+{{- $secs := include "plugin-br-pix-indirect-btg.durationSeconds" $iv -}}
+{{- if eq $secs "invalid" -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: SCHEDULE_WORKER_INTERVAL %q is not a duration (15s, 1m, 1h30m or a bare number of seconds), so the review hold interval cannot be checked" $iv) -}}
+{{- end -}}
+{{- if gt (float64 $secs) 60.0 -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 1m or less, got %q (the chart default is 15m). The schedule worker tick is the only release of a held Pix: the app's decision deadline (decideBy) is 30 min minus a 3 min margin after creation, /resolve is refused from decideBy on, and the cut runs only on a tick. Set schedule.configmap.SCHEDULE_WORKER_INTERVAL to 1m or less (the app default is 15s)" $iv) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -634,6 +692,7 @@ These validations run before deployment to ensure critical fields are set.
 Validate required configuration fields
 */}}
 {{- define "plugin-br-pix-indirect-btg.validateRequired" -}}
+{{- include "plugin-br-pix-indirect-btg.antifraudGuards" . -}}
 
 {{/* ========== REQUIRED FIELDS (Block deployment) ========== */}}
 

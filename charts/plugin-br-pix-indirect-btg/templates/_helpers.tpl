@@ -179,7 +179,7 @@ Create app version.
 {{- end }}
 
 {{/*
-A flag that defaults to "true". Sprig `default` treats an explicit boolean false
+A flag that defaults to "false". Sprig `default` treats an explicit boolean false
 as empty, so a bool is rendered as-is. Input: the value.
 */}}
 {{- define "plugin-br-pix-indirect-btg.flagDefaultFalse" -}}
@@ -194,13 +194,17 @@ pix.extraEnvVars fails the render. The other retired HOOK_* keys, and ENABLED fa
 {{- define "plugin-br-pix-indirect-btg.retiredAntifraud" -}}
 {{- range $src, $m := dict "pix.configmap" (.Values.pix.configmap | default dict) "pix.extraEnvVars" (.Values.pix.extraEnvVars | default dict) -}}
 {{- if hasKey $m "ANTIFRAUD_HOOK_ENABLED" -}}
-{{- if has (lower (toString (index $m "ANTIFRAUD_HOOK_ENABLED"))) (list "true" "1" "t") -}}
+{{- if has (lower (trim (toString (index $m "ANTIFRAUD_HOOK_ENABLED")))) (list "true" "1" "t") -}}
 {{- fail (printf "plugin-br-pix-indirect-btg: %s.ANTIFRAUD_HOOK_ENABLED is retired. App 2.x removed the ANTIFRAUD_HOOK_* family and refuses to boot with it true. Remove every ANTIFRAUD_HOOK_* key, then configure antifraud at runtime (systemplane keys and the secret-manager bundle); deploy-level keys are ANTIFRAUD_SECRETS_BACKEND, ANTIFRAUD_ALLOWED_PRIVATE_HOSTS, ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED and ANTIFRAUD_IN_CAUTELAR_ENABLED" $src) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end }}
 
+{{/*
+A flag that defaults to "true". Sprig `default` treats an explicit boolean false
+as empty, so a bool is rendered as-is. Input: the value.
+*/}}
 {{- define "plugin-br-pix-indirect-btg.flagDefaultTrue" -}}
 {{- if kindIs "bool" . }}{{ . }}{{ else }}{{ . | default "true" }}{{ end -}}
 {{- end }}

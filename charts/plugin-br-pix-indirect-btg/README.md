@@ -116,9 +116,11 @@ The Plugin BR PIX Indirect BTG system consists of five components: the PIX servi
 | `pix.configmap.DB_SSL_MODE` | TLS to PostgreSQL: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`. Only `require` and stricter guarantee encryption; set one of them for an external database. | `"disable"` |
 | `pix.configmap.SWAGGER_ENABLED` | Serves the per-module API reference (`/v1/<module>/docs`, `openapi.json`, `openapi.yaml`). It does not turn off `/swagger/index.html`, `/docs/api` or `/docs/webhooks`. See [API Documentation (Swagger)](#api-documentation-swagger). | `"true"` |
 | `pix.configmap.ANTIFRAUD_SECRETS_BACKEND` | Store of the partner antifraud credentials: `aws` or `vault`. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. | `""` |
+| `pix.configmap.ANTIFRAUD_PARTNER_HOSTS` | Approved hosts of a route's `endpoint` and `feedbackEndpoint`, comma-separated; read by app 2.2.0 (beta.14+); 2.1.x ignores them. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. | `""` |
+| `pix.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS` | Approved `tokenUrl` values, matched exactly, comma-separated; read by app 2.2.0 (beta.14+); 2.1.x ignores them. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. | `""` |
 | `pix.configmap.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` | Exact hosts (no port, no path), comma-separated, exempt from the https and private-address check of an antifraud route. Empty by default. Rendered only when set; a key of the same name in `pix.extraEnvVars` wins. | `""` |
-| `pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED` | Deploy-level flag of the app (outbound review hold). A key of the same name in `pix.extraEnvVars` wins. | `"false"` |
-| `pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED` | Deploy-level flag of the app (inbound cautelar). A key of the same name in `pix.extraEnvVars` wins. | `"false"` |
+| `pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED` | Deploy-level flag of the app (outbound review hold). Needs the schedule worker on (`schedule.configmap.SCHEDULE_WORKER_ENABLED`): it is the only releaser of a held Pix. A key of the same name in `pix.extraEnvVars` wins. | `"false"` |
+| `pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED` | Deploy-level flag of the app (inbound cautelar). The app refuses to boot with it true unless Midaz >= 4.1.0; it also needs the schedule worker on. A key of the same name in `pix.extraEnvVars` wins. | `"false"` |
 | `pix.serviceAccount.create` | Creates a service account for the pix pod only, so a grant for the antifraud credential reaches no other component. Off, the pod runs on the namespace `default` account like the other four components. | `false` |
 | `pix.serviceAccount.name` | Name of the account; with `create: false` it names an existing one. | `""` |
 | `pix.serviceAccount.annotations` | Annotations of the created account, e.g. an IRSA or Roles Anywhere role ARN. | `{}` |
@@ -127,10 +129,10 @@ The Plugin BR PIX Indirect BTG system consists of five components: the PIX servi
 | `pix.existingSecretName` | The name of the existing secret to use. | `""` |
 | `pix.extraEnvVars` | Extra environment variables, as a map of name to value, added to the component ConfigMap. | `{}` |
 
-Antifraud on app 2.x is configured at runtime (systemplane keys and the secret-manager bundle), not by environment. The deploy-level keys are `ANTIFRAUD_SECRETS_BACKEND`, `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS`, `ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED` and `ANTIFRAUD_IN_CAUTELAR_ENABLED`, all in the table above.
+Antifraud on app 2.x is configured at runtime (systemplane keys and the secret-manager bundle), not by environment. The deploy-level keys are `ANTIFRAUD_SECRETS_BACKEND`, `ANTIFRAUD_PARTNER_HOSTS`, `ANTIFRAUD_PARTNER_TOKEN_URLS`, `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS`, `ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED` and `ANTIFRAUD_IN_CAUTELAR_ENABLED`, all in the table above.
 
-- The whole `ANTIFRAUD_HOOK_*` family (and `pix.secrets.ANTIFRAUD_HOOK_HMAC_SECRET` / `ANTIFRAUD_HOOK_AUTH_HEADER_VALUE`) is removed. A values file that sets `pix.configmap.ANTIFRAUD_HOOK_ENABLED` (or the same key in `pix.extraEnvVars`) to a true value (`true`, `True`, `1`, `t`, string or bool) fails `helm template` / `helm install`: the app refuses to boot with it true. `ANTIFRAUD_HOOK_ENABLED: "false"` and the other old `ANTIFRAUD_HOOK_*` keys are accepted and ignored (never rendered).
-- `ANTIFRAUD_PARTNER_HOSTS` and `ANTIFRAUD_PARTNER_TOKEN_URLS` are no longer rendered: the app does not read them.
+- The whole `ANTIFRAUD_HOOK_*` family (and `pix.secrets.ANTIFRAUD_HOOK_HMAC_SECRET` / `ANTIFRAUD_HOOK_AUTH_HEADER_VALUE`) is removed. A values file that sets `pix.configmap.ANTIFRAUD_HOOK_ENABLED` (or the same key in `pix.extraEnvVars`) to a true value (`true`, `True`, `1`, `t`, string or bool) fails `helm template` / `helm install`: the app refuses to boot with it true. `ANTIFRAUD_HOOK_ENABLED: "false"` and the other old `ANTIFRAUD_HOOK_*` keys are accepted and ignored (not rendered from `pix.configmap`).
+- `ANTIFRAUD_PARTNER_HOSTS` and `ANTIFRAUD_PARTNER_TOKEN_URLS` are read by app 2.2.0 (beta.14+); 2.1.x ignores them. Set them before bumping to the image that reads them: empty approves nothing and every enabled flow then denies.
 - `ANTIFRAUD_ALLOWED_PRIVATE_HOSTS` takes exact hosts only; an entry with a port or a path stops the boot.
 - See [Antifraud partner](https://docs.lerian.studio/en/interfaces/pix-btg/indirect-pix-environment-variables#antifraud-partner).
 

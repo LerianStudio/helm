@@ -174,7 +174,54 @@ tests:
       pix.extraEnvVars.ANTIFRAUD_HOOK_ENABLED: "true"
     asserts:
       - failedTemplate:
-          errorPattern: "plugin-br-pix-indirect-btg: pix\\.(configmap|extraEnvVars)\\.ANTIFRAUD_HOOK_ENABLED is retired"
+          errorPattern: "plugin-br-pix-indirect-btg: pix\\.extraEnvVars\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses ANTIFRAUD_HOOK_ENABLED with surrounding whitespace
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: " true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.configmap\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses ANTIFRAUD_HOOK_ENABLED with a trailing newline
+    template: templates/pix/deployment.yaml
+    set:
+      pix.extraEnvVars.ANTIFRAUD_HOOK_ENABLED: "true\n"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.extraEnvVars\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: renders both partner allowlists when set
+    template: templates/pix/configmap.yaml
+    set:
+      pix.configmap.ANTIFRAUD_PARTNER_HOSTS: a.example.com,b.example.com:8443
+      pix.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS: https://auth.example.com/token
+    asserts:
+      - equal:
+          path: data.ANTIFRAUD_PARTNER_HOSTS
+          value: a.example.com,b.example.com:8443
+      - equal:
+          path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
+          value: https://auth.example.com/token
+  - it: omits both partner allowlists when unset
+    template: templates/pix/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.ANTIFRAUD_PARTNER_HOSTS
+      - notExists:
+          path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
+  - it: extraEnvVars wins over the partner allowlists
+    template: templates/pix/configmap.yaml
+    set:
+      pix.configmap.ANTIFRAUD_PARTNER_HOSTS: a.example.com
+      pix.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS: https://a.example.com/token
+      pix.extraEnvVars.ANTIFRAUD_PARTNER_HOSTS: b.example.com
+      pix.extraEnvVars.ANTIFRAUD_PARTNER_TOKEN_URLS: https://b.example.com/token
+    asserts:
+      - equal:
+          path: data.ANTIFRAUD_PARTNER_HOSTS
+          value: b.example.com
+      - equal:
+          path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
+          value: https://b.example.com/token
   - it: creates the account and only the pix pod uses it
     set:
       pix.serviceAccount.create: true

@@ -201,6 +201,14 @@ data:
   ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: {{ . | quote }}
   {{- end }}
   {{- end }}
+  {{- /* Approved antifraud destinations, deploy-owned; read by app 2.2.0 (beta.14+), 2.1.x ignores them; empty approves none (a key in extraEnvVars wins). */}}
+  {{- range $k := list "ANTIFRAUD_PARTNER_HOSTS" "ANTIFRAUD_PARTNER_TOKEN_URLS" }}
+  {{- with index $.Values.pix.configmap $k }}
+  {{- if not (hasKey ($.Values.pix.extraEnvVars | default dict) $k) }}
+  {{ $k }}: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
   {{- /* Deploy-level antifraud flags, both default off (a key in extraEnvVars wins). */}}
   {{- range $k := list "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED" "ANTIFRAUD_IN_CAUTELAR_ENABLED" }}
   {{- if not (hasKey ($.Values.pix.extraEnvVars | default dict) $k) }}

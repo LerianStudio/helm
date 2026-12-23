@@ -1,5 +1,17 @@
 # Midaz Changelog
 
+## [11.11.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.11.0)
+
+⚠️ Breaking changes / action required:
+- The chart now ships `midaz-ledger`, `midaz-tracer`, `midaz-ledger-migrations` and `midaz-tracer-migrations` at `4.8.0`. This update introduces new environment variables that may require configuration, so review the release's configuration changes and set any that apply to your deployment before upgrading. (#3683, @lerian-studio-midaz-push-bot)
+
+✨ Features:
+- Added a values profile for deploying only the tracer, so you can install it without the rest of the stack. (#3710, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.10.0...midaz-v11.11.0)
+
+---
+
 ## [11.10.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.10.0)
 
 🔄 Behavior changes:

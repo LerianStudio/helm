@@ -368,7 +368,7 @@
                   ]
                 }
               ],
-              "description": "MENSAGERIA_PERMANENT_BLOCK_ENABLED (default false; needs global.streaming.enabled=true written and brokers, inbound auth on, single tenant and the result emitter not false). Never turns the stream on."
+              "description": "MENSAGERIA_PERMANENT_BLOCK_ENABLED (default false; needs global.streaming.enabled=true written and brokers, inbound auth on and the result emitter not false; multi-tenant also needs image >= 2.0.0-beta.32, not 2.0.0-rc.1). Never turns the stream on."
             }
           }
         },
@@ -390,7 +390,7 @@
                   ]
                 }
               ],
-              "description": "DIRECT_PERMANENT_BLOCK_ENABLED (default true; needs global.streaming.brokers, inbound auth on and single tenant; false otherwise)."
+              "description": "DIRECT_PERMANENT_BLOCK_ENABLED (default true; needs global.streaming.brokers, inbound auth on and single tenant; false otherwise, multi-tenant included)."
             },
             "permanentRefreshEvery": {
               "type": "string",

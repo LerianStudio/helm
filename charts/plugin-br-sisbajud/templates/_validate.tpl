@@ -97,13 +97,14 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if not $w.streamOk -}}
 {{- include $f (dict "msg" (printf "%s is true%s and needs STREAMING_ENABLED=true (written) and STREAMING_BROKERS: the permanent block reads the balance-change stream (the app refuses the boot otherwise)." $w.path $w.note) "set" $w.streamSet) -}}
 {{- end -}}
-{{- /* The permanent path is served only single-tenant with inbound auth on
-   (extensions_executor_permanent.go servable): the app refuses the boot otherwise. */ -}}
+{{- /* The permanent path is served only with inbound auth on, and the DIRECT switch
+   only single-tenant (extensions_executor_permanent.go servable): the app refuses
+   the boot otherwise. */ -}}
 {{- if ne (include "plugin-br-sisbajud.isTrue" $permAuth) "true" -}}
 {{- include $f (dict "msg" (printf "%s is true%s and requires inbound auth on (PLUGIN_AUTH_ENABLED=true): the permanent block is served only with auth on (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.auth.enabled=true, or %s=false" $w.path)) -}}
 {{- end -}}
-{{- if $mtOn -}}
-{{- include $f (dict "msg" (printf "%s is true%s and requires a single-tenant install (MULTI_TENANT_ENABLED=false): the permanent block is not served multi-tenant (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.multiTenant.enabled=false, or %s=false" $w.path)) -}}
+{{- if and $mtOn (eq $w.path "sisbajud.direct.permanentBlockEnabled") -}}
+{{- include $f (dict "msg" (printf "%s is true%s and requires a single-tenant install (MULTI_TENANT_ENABLED=false): the DIRECT permanent block is not served multi-tenant (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.multiTenant.enabled=false, or %s=false" $w.path)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -150,6 +151,16 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 
 {{- include "plugin-br-sisbajud.validateMidazConnection" . -}}
 {{- include "plugin-br-sisbajud.validateShutdownBudget" . -}}
+
+{{- /* 2.0.0-beta.32 is the first image that serves the Mensageria permanent block
+   multi-tenant; rc.1 predates it but sorts above it. validateMidazConnection
+   already refused a non-canonical tag in multi-tenant. */ -}}
+{{- if and $mtOn (eq $mpb "true") -}}
+{{- $pbTag := .Values.sisbajud.image.tag | default .Chart.AppVersion | toString -}}
+{{- if or (semverCompare "<2.0.0-beta.32" (trimPrefix "v" $pbTag)) (eq (trimPrefix "v" $pbTag) "2.0.0-rc.1") -}}
+{{- include $f (dict "msg" (printf "image tag %q refuses the boot with MENSAGERIA_PERMANENT_BLOCK_ENABLED=true and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 2.0.0-beta.32 (not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false") -}}
+{{- end -}}
+{{- end -}}
 
 {{- if eq $mode "mensageria" -}}
 {{- /* --- Sisbajud Mensageria (executor mode) -------------------------------- */ -}}

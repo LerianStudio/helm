@@ -76,7 +76,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | bankTransfer Version |
 | :---: | :---: |
-| `3.4.3` | 3.11.1 |
+| `3.4.4` | 3.11.2 |
 -----------------
 
 

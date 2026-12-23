@@ -411,3 +411,12 @@ valkey:
   # reads into REDIS_PASSWORD.
   auth:
     enabled: true
+
+# -- Prometheus Operator alerts. Off by default: a cluster without the Operator
+# has no PrometheusRule resource. Renders the ted-refused-postings group only.
+monitoring:
+  prometheusRule:
+    # -- Render the PrometheusRule
+    enabled: false
+    # -- Extra labels on the PrometheusRule (the Operator selects rules by label)
+    labels: {}

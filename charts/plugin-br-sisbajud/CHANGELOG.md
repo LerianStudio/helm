@@ -1,5 +1,14 @@
 # Plugin-br-sisbajud Changelog
 
+## [1.8.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-sisbajud-v1.8.0)
+
+✨ Features:
+- The `sisbajud.ted.baseUrl` setting is now mapped to `TED_BASE_URL`, so the TED base URL can be configured through that setting. (#3734, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-sisbajud-v1.7.0...plugin-br-sisbajud-v1.8.0)
+
+---
+
 ## [1.7.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-sisbajud-v1.7.0)
 
 ✨ Features:

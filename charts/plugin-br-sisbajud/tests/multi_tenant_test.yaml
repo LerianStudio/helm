@@ -252,3 +252,24 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: EXECUTOR_HUB_WEBHOOK_MAX_HANDLE_ATTEMPTS is the attempt cap
+- it: emits TED_BASE_URL only when sisbajud.ted.baseUrl is set
+  set:
+    sisbajud:
+      ted:
+        baseUrl: https://ted.example.invalid
+  asserts:
+  - equal:
+      path: data.TED_BASE_URL
+      value: https://ted.example.invalid
+- it: renders without TED_BASE_URL when the TED address is blank
+  asserts:
+  - notExists:
+      path: data.TED_BASE_URL
+- it: refuses an http TED base URL, also outside production
+  set:
+    sisbajud:
+      ted:
+        baseUrl: http://ted.example.invalid
+  asserts:
+  - failedTemplate:
+      errorPattern: TED_BASE_URL must be an https URL with a host

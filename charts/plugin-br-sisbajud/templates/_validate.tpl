@@ -142,6 +142,12 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- include $f (dict "msg" "MENSAGERIA_BASE_URL is required, or EXECUTOR_ENABLED=true for a DIRECT-only executor: one of them is what runs the process as the executor (without both the binary boots the retired monolith and refuses STA_INBOUND_BUCKET)." "set" "sisbajud.mensageria.baseUrl=https://<mensageria-host> (or sisbajud.executor.enabled=true)") -}}
 {{- end -}}
 
+{{- /* Optional: app images that predate the external transfer ignore it. */ -}}
+{{- $ted := include $val (dict "cm" $cm "k" "TED_BASE_URL" "p" ($s.ted | default dict) "f" "baseUrl" "d" "") | trim -}}
+{{- if and $ted (not (or (include "plugin-br-sisbajud.isAvpPlaceholder" $ted) (regexMatch "^(?i)https://[^/?#]+" $ted))) -}}
+{{- include $f (dict "msg" (printf "TED_BASE_URL must be an https URL with a host, got %q." $ted) "set" "sisbajud.ted.baseUrl") -}}
+{{- end -}}
+
 {{- include "plugin-br-sisbajud.validateMidazConnection" . -}}
 {{- include "plugin-br-sisbajud.validateShutdownBudget" . -}}
 

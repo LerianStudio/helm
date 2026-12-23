@@ -266,6 +266,12 @@ sisbajud:
       keyKey: "tls.key"
       mountPath: "/etc/plugin-br-sisbajud/mensageria"
 
+  # -- TED plugin (plugin-br-ted-lerian): the external judicial transfer of a
+  #    multi-tenant install. Only an app image with that feature reads it.
+  ted:
+    # -- TED_BASE_URL (https). Blank: not emitted.
+    baseUrl: ""
+
   executor:
     # -- EXECUTOR_ENABLED: "" (default, not emitted) | "true" | "false". Blank or
     #    false = the legacy signal: a non-blank mensageria.baseUrl runs the

@@ -185,6 +185,7 @@
               "SWAGGER_TITLE",
               "SWAGGER_VERSION",
               "SYSTEMPLANE_ENABLED",
+              "TED_BASE_URL",
               "TLS_TERMINATED_UPSTREAM",
               "TRUSTED_PROXIES",
               "VAULT_ADDR",

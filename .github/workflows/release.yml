@@ -340,11 +340,12 @@ jobs:
         chart: ${{ fromJson(github.event_name == 'push' && needs.release.outputs.published_charts || needs.recover.outputs.matrix) }}
     permissions:
       contents: read
+      packages: read # read the published charts from GHCR with the job token
     concurrency:
       group: helm-gitops-main
       cancel-in-progress: false
       queue: max
-    runs-on: ${{ vars.GITOPS_RUNNERS || vars.FALLBACK_RUNNERS }}
+    runs-on: ${{ vars.GITOPS_RUNNERS || vars.RELEASE_RUNNERS || vars.FALLBACK_RUNNERS }}
     steps:
       - name: Refuse to sync without the GitOps runner
         if: vars.GITOPS_RUNNERS == ''
@@ -403,6 +404,19 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
 
+      # The version check below reads the registry anonymously, which works only
+      # while the chart is public. The job token reads the charts this repository
+      # publishes whatever their visibility, as long as the repository keeps its
+      # role on the package. The login lands in the config under RUNNER_TEMP set
+      # above, so it does not outlive the job.
+      - name: Log in to ghcr.io
+        shell: bash
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io -u x-access-token --password-stdin
+
       - name: Require the current published chart version
         shell: bash
         env:
@@ -431,6 +445,10 @@ jobs:
           chart-ref: oci://ghcr.io/lerianstudio/${{ matrix.chart.artifact }}
           gitops-repository: ${{ vars.GITOPS_REPOSITORY }}
           gitops-token: ${{ secrets.MANAGE_TOKEN }}
+          # GitHub Packages documents only classic PATs and the job token, and
+          # MANAGE_TOKEN is fine-grained. Until the composite at @v1 declares this
+          # input, the runner only warns and the login keeps using gitops-token.
+          registry-token: ${{ github.token }}
           gpg-private-key: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY }}
           gpg-passphrase: ${{ secrets.LERIAN_CI_CD_USER_GPG_KEY_PASSWORD }}
           git-user-name: ${{ secrets.LERIAN_CI_CD_USER_NAME }}

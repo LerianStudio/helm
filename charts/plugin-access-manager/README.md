@@ -27,6 +27,57 @@ This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/p
 
 ---
 
+## Access Manager 3.24.4
+
+From Access Manager `3.24.4` on, a saved IP allowlist with at least one entry
+always applies to people: password, second factor, SSO, passkey, session refresh
+and `POST /v1/authorize`. An organization can no longer keep a list and leave it
+off for people. Machine tokens (`api`) stay a separate choice, and an empty list
+restricts nobody.
+
+Treat it as a breaking change even though the version is a patch. An organization
+that saved a list and left it off for people starts refusing everyone outside it
+about a minute after the upgrade, without saving anything.
+
+Before upgrading from an earlier version:
+
+1. Find the organizations with a list that is off for people: on the running
+   version, `GET /v1/security/ip-allowlist` answers `entries` with values and
+   `scopes` without `console`. Confirm the addresses with their owner, or empty
+   the list. An integration that signs in with a person's user name and password
+   counts as a person.
+2. Open the security page of Product Console as an ordinary user and check that
+   the current address it shows is the person's real one. If it is private or a
+   pod address, set the `TRUSTED_PROXIES` of the Product Console chart first.
+3. Check that `auth.configmap.TRUSTED_PROXIES`,
+   `identity.configmap.TRUSTED_PROXIES` and the `TRUSTED_PROXIES` of the Tenant
+   Manager and of every product cover the network Product Console calls them
+   from. In an organization with a list, a wrong value in `auth` or in Product
+   Console refuses every sign-in and session refresh, from a listed address or
+   not. A wrong value in any other service makes it answer `403` `AUT-0021` to
+   the calls of Product Console.
+   An empty value in `auth` or in any other service but Product Console gives no
+   error: `auth` lets those calls through without checking the list. So confirm
+   the value itself, not the absence of `403`.
+4. Upgrade the chart. If you pin image tags, move `auth` and `identity` together.
+   Do not change a list during the rollout, and reload every open security page
+   after it.
+5. Only then upgrade to a Product Console without the switch that turned the list
+   off for people. Until that upgrade the switch does nothing: it says the list
+   is off, and it comes back on.
+
+If people are locked out, fix or empty the list with
+`PUT /v1/security/ip-allowlist`. An administrator on a listed address can do it.
+So can a machine credential with the `editor` role: from any address when `api` is
+off, from a listed one when it is on. The break-glass account cannot: it holds no
+role.
+
+To roll back, pin the previous `auth.image.tag` and `identity.image.tag` together.
+Lists not saved on `3.24.4` go back to what they did before within about a minute;
+a list saved on `3.24.4` stays on for people.
+
+---
+
 ## Caradhras 2.8.2
 
 From Caradhras `2.8.2` on, e-mail is no longer a second factor. A person enrolls

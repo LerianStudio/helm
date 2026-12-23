@@ -2,15 +2,22 @@
 
 # Topics
 
+- **[Before you upgrade](#before-you-upgrade)**
 - **[Application Version Update](#application-version-update)**
   - [1. Auth Service Image](#1-auth-service-image)
   - [2. Identity Service Image](#2-identity-service-image)
 - **[Preview changes before upgrading](#preview-changes-before-upgrading)**
 - **[Command to upgrade](#command-to-upgrade)**
 
+# Before you upgrade
+
+From Access Manager 3.24.4 on, a saved IP allowlist always applies to people. An organization that saved a list and left it off for people starts refusing everyone outside it about a minute after the upgrade. Treat this release as breaking even though the version is a patch.
+
+Follow the steps in [Access Manager 3.24.4](../README.md#access-manager-3244) of the chart README, in the order they are written. They cover the lists to review, the `TRUSTED_PROXIES` values to check, the upgrade order, the way out of a lockout and the rollback.
+
 # Application Version Update
 
-This release updates the application version from **3.24.3** to **3.24.4** for both auth and identity services. This is a patch-level application update with no chart configuration changes, template modifications, or schema updates.
+This release updates the application version from **3.24.3** to **3.24.4** for both auth and identity services. The chart itself has no configuration, template or schema change.
 
 ### 1. Auth Service Image
 
@@ -108,7 +115,7 @@ identity:
 kubectl get pods -n midaz-plugins -l app.kubernetes.io/name=plugin-access-manager -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.containers[*].image}{"\n"}{end}'
 ```
 
-> **Note:** This is a patch-level application update. No configuration changes, database migrations, or values adjustments are required beyond adopting the new image tags. The chart's templates, schema, and default configuration remain unchanged.
+> **Note:** Complete the steps in [Before you upgrade](#before-you-upgrade) first. No database migration is required, and the chart's templates, schema and default configuration remain unchanged.
 
 ## Preview changes before upgrading
 

@@ -331,7 +331,7 @@ tests:
         permanentBlockEnabled: true
   asserts:
   - failedTemplate:
-      errorPattern: refuses the boot with MENSAGERIA_PERMANENT_BLOCK_ENABLED=true and MULTI_TENANT_ENABLED=true
+      errorPattern: refuses the boot with the permanent result emitter on
 - it: refuses the Mensageria permanent block on 2.0.0-rc.1
   set:
     global:
@@ -345,7 +345,16 @@ tests:
         permanentBlockEnabled: true
   asserts:
   - failedTemplate:
-      errorPattern: refuses the boot with MENSAGERIA_PERMANENT_BLOCK_ENABLED=true and MULTI_TENANT_ENABLED=true
+      errorPattern: refuses the boot with the permanent result emitter on
+- it: refuses the stream on 2.0.0-rc.1 with the permanent block off
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+  asserts:
+  - failedTemplate:
+      errorPattern: refuses the boot with the permanent result emitter on
 - it: refuses the DIRECT permanent block
   set:
     global:

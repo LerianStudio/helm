@@ -114,7 +114,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- end -}}
 {{- $tls := hasKey $cm "STREAMING_TLS_ENABLED" | ternary (index $cm "STREAMING_TLS_ENABLED") ($gs.tlsEnabled | default false) | toString -}}
 {{- if and (not (include "plugin-br-sisbajud.nonProduction" .)) (not (has $tls (list "1" "t" "T" "TRUE" "true" "True"))) -}}
-{{- include $f (dict "msg" "STREAMING_TLS_ENABLED=true is required with STREAMING_ENABLED=true in a production-like environment (the app refuses the boot)." "set" "global.streaming.tlsEnabled=true (+ sisbajud.secrets.STREAMING_TLS_CA_CERT for a private CA)") -}}
+{{- include $f (dict "msg" "STREAMING_TLS_ENABLED=true is required with STREAMING_ENABLED=true in a production-like environment (the app refuses the boot)." "set" "global.streaming.tlsEnabled=true (+ sisbajud.secrets.STREAMING_TLS_CA_CERT: the app consumers need it even for a public CA)") -}}
 {{- end -}}
 {{- $mech := hasKey $cm "STREAMING_SASL_MECHANISM" | ternary (index $cm "STREAMING_SASL_MECHANISM") ($gs.saslMechanism | default "") | toString | trim -}}
 {{- if and $mech (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "STREAMING_SASL_PASSWORD"))) -}}
@@ -153,12 +153,13 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- include "plugin-br-sisbajud.validateShutdownBudget" . -}}
 
 {{- /* 2.0.0-beta.32 is the first image that serves the Mensageria permanent block
-   multi-tenant; rc.1 predates it but sorts above it. validateMidazConnection
+   multi-tenant; rc.1 predates it but sorts above it. Older ones also refuse the
+   emitter alone, which the stream turns on. validateMidazConnection
    already refused a non-canonical tag in multi-tenant. */ -}}
-{{- if and $mtOn (eq $mpb "true") -}}
+{{- if and $mtOn (eq $emit "true") -}}
 {{- $pbTag := .Values.sisbajud.image.tag | default .Chart.AppVersion | toString -}}
 {{- if or (semverCompare "<2.0.0-beta.32" (trimPrefix "v" $pbTag)) (eq (trimPrefix "v" $pbTag) "2.0.0-rc.1") -}}
-{{- include $f (dict "msg" (printf "image tag %q refuses the boot with MENSAGERIA_PERMANENT_BLOCK_ENABLED=true and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 2.0.0-beta.32 (not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false") -}}
+{{- include $f (dict "msg" (printf "image tag %q refuses the boot with the permanent result emitter on (it follows the stream; the Mensageria permanent block needs it) and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 2.0.0-beta.32 (not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false and global.streaming.enabled=false (never with permanents still open)") -}}
 {{- end -}}
 {{- end -}}
 

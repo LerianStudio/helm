@@ -41,7 +41,7 @@ The identity service image has been updated from version 3.24.1 to 3.24.3.
 
 The identity Deployment will perform a rolling update when you upgrade the chart. The rollout strategy is controlled by your existing `identity.deploymentStrategy` setting (or `auth.deploymentStrategy` if `identity.deploymentStrategy` is not set). Pods will be replaced one at a time according to your configured strategy.
 
-> **Note:** No action is required. The upgrade will automatically pull and deploy the new image version.
+> **Note:** Complete the steps in [Before you upgrade](#before-you-upgrade) first. The upgrade then pulls and deploys the new image version.
 
 ### 2. Auth Service Update (3.24.1 → 3.24.3)
 
@@ -63,7 +63,7 @@ The auth service image has been updated from version 3.24.1 to 3.24.3, matching 
 
 The auth Deployment will perform a rolling update when you upgrade the chart. The rollout strategy is controlled by your `auth.deploymentStrategy` setting. Pods will be replaced according to your configured strategy.
 
-> **Note:** No action is required. The upgrade will automatically pull and deploy the new image version.
+> **Note:** Complete the steps in [Before you upgrade](#before-you-upgrade) first. The upgrade then pulls and deploys the new image version.
 
 ### 3. Caradhras Service Update (2.8.0 → 2.8.3)
 

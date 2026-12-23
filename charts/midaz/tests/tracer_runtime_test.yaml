@@ -80,8 +80,24 @@ tests:
       tracer.image.tag: 4.8.0-rc.1
     asserts:
       - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
-  - it: drops the staleness key for the default appVersion
+  - it: drops the staleness key for the default tracer tag
     template: templates/tracer/configmap.yaml
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: falls back to the chart appVersion when the tracer tag is empty (below 4.8.0-beta.42)
+    template: templates/tracer/configmap.yaml
+    chart:
+      appVersion: 4.7.1
+    set:
+      tracer.image.tag: ""
+    asserts:
+      - equal: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS, value: "50"}
+  - it: falls back to the chart appVersion when the tracer tag is empty (4.8.0)
+    template: templates/tracer/configmap.yaml
+    chart:
+      appVersion: 4.8.0
+    set:
+      tracer.image.tag: ""
     asserts:
       - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
   - it: drops the staleness key even when an override is set on a 4.8.0 tracer

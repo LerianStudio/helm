@@ -56,6 +56,11 @@ jobs:
     permissions:
       contents: read
       checks: read
+      # `gh pr checks` reads the commit statuses (statuses: read) and each check run's workflow
+      # run (actions: read). In a private or internal repository it fails without both, and every
+      # merge run reads the checks as pending.
+      actions: read
+      statuses: read
       issues: write
       pull-requests: write
     uses: LerianStudio/shared-workflows-public/.github/workflows/chart-bump-merge.yml@tier-1
@@ -98,6 +103,10 @@ jobs:
     permissions:
       contents: read
       checks: read
+      # The reusable workflow's merge job asks for actions: read and statuses: read, and GitHub
+      # checks every job's permissions against this grant at start, so the sweep needs them too.
+      actions: read
+      statuses: read
       issues: write
       pull-requests: write
     uses: LerianStudio/shared-workflows-public/.github/workflows/chart-bump-merge.yml@tier-1

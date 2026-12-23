@@ -657,6 +657,18 @@ Health preset inputs per component. minImage is the first Midaz image that serve
 {{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (lt ((semver $tag).Compare (semver (include "midaz.healthMinImage" .context))) 0) -}}true{{- end -}}
 {{- end -}}
 
+{{/* "true" when the tracer's effective image tag is a SemVer below 4.8.0-beta.42, the first tag that
+     retired RULE_SYNC_STALENESS_THRESHOLD_SECONDS (it ignores the key; beta.41 still reads it and
+     refuses to boot when it is below RULE_SYNC_POLL_INTERVAL_SECONDS). Like belowHealthMin, a tag that is not
+     SemVer (latest, a digest, a sha, 4.0.0.1) is not below: it renders as the current line, and the
+     anchored regex keeps semverCompare off those tags. */}}
+{{- define "midaz.tracerRuleSyncStalenessApplies" -}}
+{{- $tag := toString (.Values.tracer.image.tag | default .Chart.AppVersion) | trimPrefix "v" -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
+{{- if semverCompare "<4.8.0-beta.42" $tag -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/*
 The 4.4 layout in the preset's output shape (dict name, component, context): the images
 below minImage serve /health and /readyz on the main port and read no HEALTH_PORT.

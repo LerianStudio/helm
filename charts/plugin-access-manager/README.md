@@ -27,9 +27,100 @@ This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/p
 
 ---
 
+## Access Manager 3.24.4
+
+From Access Manager `3.24.4` on, a saved IP allowlist with at least one entry
+always applies to people: password, second factor, SSO, passkey, session refresh
+and `POST /v1/authorize`. An organization can no longer keep a list and leave it
+off for people. Machine tokens (`api`) stay a separate choice, and an empty list
+restricts nobody.
+
+Treat it as a breaking change even though the version is a patch. An organization
+that saved a list and left it off for people starts refusing everyone outside it
+about a minute after the upgrade, without saving anything.
+
+Before upgrading from an earlier version:
+
+1. Find the organizations with a list that is off for people: on the running
+   version, `GET /v1/security/ip-allowlist` answers `entries` with values and
+   `scopes` without `console`. Confirm the addresses with their owner, or empty
+   the list. An integration that signs in with a person's user name and password
+   counts as a person.
+2. Open the security page of Product Console as an ordinary user and check that
+   the current address it shows is the person's real one. If it is private or a
+   pod address, set the `TRUSTED_PROXIES` of the Product Console chart first.
+3. Check that `auth.configmap.TRUSTED_PROXIES`,
+   `identity.configmap.TRUSTED_PROXIES` and the `TRUSTED_PROXIES` of the Tenant
+   Manager and of every product cover the network Product Console calls them
+   from. In an organization with a list, a wrong value in `auth` or in Product
+   Console refuses every sign-in and session refresh, from a listed address or
+   not. A wrong value in any other service makes it answer `403` `AUT-0021` to
+   the calls of Product Console.
+   An empty value in `auth` or in any other service but Product Console gives no
+   error: `auth` lets those calls through without checking the list. So confirm
+   the value itself, not the absence of `403`.
+4. Upgrade the chart. If you pin image tags, move `auth` and `identity` together.
+   Do not change a list during the rollout, and reload every open security page
+   after it.
+5. Only then upgrade to a Product Console without the switch that turned the list
+   off for people. Until that upgrade the switch does nothing: it says the list
+   is off, and it comes back on.
+
+If people are locked out, fix or empty the list with
+`PUT /v1/security/ip-allowlist`. An administrator on a listed address can do it.
+So can a machine credential with the `editor` role: from any address when `api` is
+off, from a listed one when it is on. The break-glass account cannot: it holds no
+role.
+
+To roll back, pin the previous `auth.image.tag` and `identity.image.tag` together.
+Lists not saved on `3.24.4` go back to what they did before within about a minute;
+a list saved on `3.24.4` stays on for people.
+
+---
+
+## Caradhras 2.8.2
+
+From Caradhras `2.8.2` on, e-mail is no longer a second factor. A person enrolls
+only the authenticator app or a passkey, and `POST /api/mfa/setup/initiate` and
+`POST /api/mfa/setup/enable` refuse `mfaType` `email`. Whoever holds only e-mail
+codes sets up the app at the next password or SSO sign-in, right after the e-mail
+code; until then a token refresh answers `invalid_grant`. Whoever holds the app
+and e-mail signs in with the app code only: the e-mail code no longer works for
+them. People with only the app, only a passkey or no second factor are unchanged.
+
+Before upgrading from an earlier version:
+
+1. Update what signs people in, first. Product Console must be `3.2.0` or later.
+   Any other client that signs people in through Caradhras must answer
+   `requiredMfa` with an enrollment screen, also in an organization that requires
+   no second factor. A client without that screen leaves the person unable to
+   sign in.
+2. Tell the people whose only second factor is e-mail to install an authenticator
+   app, and the people who hold both to check that their app still works. Without
+   the app they need a recovery code or an administrator.
+3. Keep a second administrator who can sign in: an administrator can remove
+   another person's lost factor. The break-glass account is off by default
+   (`BREAK_GLASS_ENABLED`).
+4. Change the MFA items right before the upgrade. Read those of every
+   organization, and of every person who has their own list (it replaces the
+   organization's). Where `email` is `Required`, make `app` `Required` instead.
+   Where a list names `email` and not `app`, add `app` with the same rule. A
+   `Required` `app` takes effect at once: the earlier versions already send
+   whoever lacks the app to enroll it at the next sign-in. A list left without
+   `app` makes a pod of the earlier version refuse the enrollment until the
+   rollout ends.
+5. Upgrade the chart. If you pin image tags, move `auth` and `identity` to
+   `3.24.3` or later next, and Caradhras last. Moved before step 4, they offer an
+   app that the earlier Caradhras refuses.
+
+To roll back, pin the previous `caradhras.image.tag` first and keep the lists of
+step 4. Apps already enrolled keep working.
+
+---
+
 ## Caradhras 2.7.0
 
-The chart deploys Caradhras `2.7.0` by default. Chart versions 11.3.3 to 11.4.0
+Chart 11.4.1 is the first to deploy Caradhras `2.7.0`. Chart versions 11.3.3 to 11.4.0
 deployed `2.6.1`, 11.3.1 and 11.3.2 deployed `2.6.0`, and 11.0.0 to 11.3.0
 deployed `2.1.0`. Caradhras `2.1.0` refuses a permission declaration that
 carries `scope.reach`, answering `422`. The product then boots, but its new

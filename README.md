@@ -23,7 +23,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.11.0` | 4.8.0 | 3.8.4 |
+| `11.11.1` | 4.8.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -36,7 +36,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Auth Version | Identity Version | Caradhras Version |
 | :---: | :---: | :---: | :---: |
-| `11.5.1` | 3.24.1 | 3.24.1 | 2.8.0 |
+| `11.5.3` | 3.24.4 | 3.24.4 | 2.8.3 |
 -----------------
 
 ### Plugin Fees Helm Chart
@@ -213,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.30` | 3.27.0 |
+| `4.5.31` | 3.30.0 |
 -----------------
 
 ### Plugin BC Correios
@@ -261,7 +261,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Sisbajud Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.7.0` | 1.5.0 | 1.4.0 |
+| `1.8.0` | 1.5.0 | 1.4.0 |
 -----------------
 
 ### Plugin BR TED Lerian
@@ -352,7 +352,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.6` | 1.12.1 |
+| `4.0.7` | 1.12.2 |
 -----------------
 
 ### Lerian Common (Library)

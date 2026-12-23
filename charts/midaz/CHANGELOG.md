@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [11.11.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.11.1)
+
+🛠️ Fixes:
+- The `max_locks_per_transaction` setting has been raised, and a retired configuration key has been removed. (#3712, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.11.0...midaz-v11.11.1)
+
+---
+
 ## [11.11.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.11.0)
 
 ⚠️ Breaking changes / action required:

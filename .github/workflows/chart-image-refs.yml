@@ -24,11 +24,16 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # the report comment
-      packages: read # private GHCR images
+      packages: read # required by the reusable workflow's own permissions; not a package grant
     uses: LerianStudio/shared-workflows-public/.github/workflows/helm-image-refs.yml@tier-1
     with:
       self_path: .github/workflows/chart-image-refs.yml
     secrets:
+      # Private GHCR images are read with this token, never through package grants
+      # (Manage Actions access) to this public repository: an approved fork pull
+      # request could read a grant. Forks get no secrets, so they read no private image.
+      GHCR_USERNAME: ${{ secrets.GHCR_SERVICE_USER }}
+      GHCR_TOKEN: ${{ secrets.GHCR_SERVICE_TOKEN }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_IMAGE_PULL_TOKEN }}
       APP_ID: ${{ secrets.LERIAN_STUDIO_MIDAZ_PUSH_BOT_APP_ID }}

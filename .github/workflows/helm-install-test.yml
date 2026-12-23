@@ -31,12 +31,17 @@ jobs:
   install-test:
     permissions:
       contents: read
-      packages: read # private GHCR images pulled into the kind cluster
+      packages: read # required by the reusable workflow's own permissions; not a package grant
       pull-requests: read # the pull request's file list
     uses: LerianStudio/shared-workflows-public/.github/workflows/helm-install-test.yml@tier-1
     with:
       charts: ${{ inputs.charts }}
     secrets:
+      # Private GHCR images are pulled with this token, never through package grants
+      # (Manage Actions access) to this public repository: an approved fork pull
+      # request could read a grant. Forks skip this job and get no secrets.
+      GHCR_USERNAME: ${{ secrets.GHCR_SERVICE_USER }}
+      GHCR_TOKEN: ${{ secrets.GHCR_SERVICE_TOKEN }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_IMAGE_PULL_TOKEN }}
       CARADHRAS_LICENSE_KEY: ${{ secrets.HELM_CI_LICENSE_KEY_CARADHRAS }}

@@ -1,4 +1,4 @@
-suite: antifraud backend key and pix service account
+suite: antifraud deploy keys, retired hook guard and pix service account
 templates:
   - templates/pix/deployment.yaml
   - templates/pix/configmap.yaml
@@ -34,11 +34,34 @@ tests:
           path: data.ANTIFRAUD_SECRETS_BACKEND
         template: templates/pix/configmap.yaml
       - notExists:
+          path: data.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS
+        template: templates/pix/configmap.yaml
+      - equal:
+          path: data.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED
+          value: "false"
+        template: templates/pix/configmap.yaml
+      - equal:
+          path: data.ANTIFRAUD_IN_CAUTELAR_ENABLED
+          value: "false"
+        template: templates/pix/configmap.yaml
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_ENABLED
+        template: templates/pix/configmap.yaml
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_URL
+        template: templates/pix/configmap.yaml
+      - notExists:
           path: data.ANTIFRAUD_PARTNER_HOSTS
         template: templates/pix/configmap.yaml
       - notExists:
           path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
         template: templates/pix/configmap.yaml
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_HMAC_SECRET
+        template: templates/pix/secrets.yaml
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_AUTH_HEADER_VALUE
+        template: templates/pix/secrets.yaml
       - notExists:
           path: spec.template.spec.serviceAccountName
         template: templates/pix/deployment.yaml
@@ -62,32 +85,96 @@ tests:
       - equal:
           path: data.ANTIFRAUD_SECRETS_BACKEND
           value: aws
-  - it: renders the destination lists when set
+  - it: renders the private hosts and the flags when set
     template: templates/pix/configmap.yaml
     set:
-      pix.configmap.ANTIFRAUD_PARTNER_HOSTS: partner.example.com
-      pix.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS: https://idp.example.com/oauth/token
+      pix.configmap.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: antifraud.internal,10.0.0.5
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: true
     asserts:
       - equal:
-          path: data.ANTIFRAUD_PARTNER_HOSTS
-          value: partner.example.com
+          path: data.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS
+          value: antifraud.internal,10.0.0.5
       - equal:
-          path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
-          value: https://idp.example.com/oauth/token
-  - it: renders each list once when it is also in extraEnvVars
+          path: data.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED
+          value: "true"
+      - equal:
+          path: data.ANTIFRAUD_IN_CAUTELAR_ENABLED
+          value: "true"
+  - it: a key in extraEnvVars wins over the configmap value
     template: templates/pix/configmap.yaml
     set:
-      pix.configmap.ANTIFRAUD_PARTNER_HOSTS: a.example.com
-      pix.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS: https://a.example.com/token
-      pix.extraEnvVars.ANTIFRAUD_PARTNER_HOSTS: b.example.com
-      pix.extraEnvVars.ANTIFRAUD_PARTNER_TOKEN_URLS: https://b.example.com/token
+      pix.configmap.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: a.internal
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "false"
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "false"
+      pix.extraEnvVars.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: b.internal
+      pix.extraEnvVars.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      pix.extraEnvVars.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
     asserts:
       - equal:
-          path: data.ANTIFRAUD_PARTNER_HOSTS
-          value: b.example.com
+          path: data.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS
+          value: b.internal
       - equal:
-          path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
-          value: https://b.example.com/token
+          path: data.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED
+          value: "true"
+      - equal:
+          path: data.ANTIFRAUD_IN_CAUTELAR_ENABLED
+          value: "true"
+  - it: ignores ENABLED false and the other retired hook keys without rendering them
+    template: templates/pix/configmap.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "false"
+      pix.configmap.ANTIFRAUD_HOOK_URL: https://old.example.com
+      pix.configmap.ANTIFRAUD_HOOK_CB_ENABLED: "true"
+    asserts:
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_ENABLED
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_URL
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_CB_ENABLED
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED="true"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "plugin-br-pix-indirect-btg: pix\\.(configmap|extraEnvVars)\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED=true
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "plugin-br-pix-indirect-btg: pix\\.(configmap|extraEnvVars)\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED="True"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "True"
+    asserts:
+      - failedTemplate:
+          errorPattern: "plugin-br-pix-indirect-btg: pix\\.(configmap|extraEnvVars)\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED="1"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "plugin-br-pix-indirect-btg: pix\\.(configmap|extraEnvVars)\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED="t"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "t"
+    asserts:
+      - failedTemplate:
+          errorPattern: "plugin-br-pix-indirect-btg: pix\\.(configmap|extraEnvVars)\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses extraEnvVars ANTIFRAUD_HOOK_ENABLED="true"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.extraEnvVars.ANTIFRAUD_HOOK_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "plugin-br-pix-indirect-btg: pix\\.(configmap|extraEnvVars)\\.ANTIFRAUD_HOOK_ENABLED is retired"
   - it: creates the account and only the pix pod uses it
     set:
       pix.serviceAccount.create: true

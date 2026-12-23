@@ -22,6 +22,7 @@ operator override of any of them fails the render instead of being silently igno
 {{- end -}}
 {{- define "plugin-br-pix-indirect-btg.minImage" -}}1.14.0-beta.6{{- end }}
 {{- define "plugin-br-pix-indirect-btg.health" -}}
+{{- include "plugin-br-pix-indirect-btg.retiredAntifraud" . -}}
 {{- include "plugin-br-pix-indirect-btg.presetOwned" (dict "name" "pix" "component" .Values.pix "keys" (list "pdb" "deploymentStrategy")) -}}
 {{- include "lerian-common.health" (dict "name" (include "plugin-br-pix-indirect-btg.fullname" .) "component" .Values.pix "health" .Values.pix.health "port" .Values.pix.service.port "minImage" (include "plugin-br-pix-indirect-btg.minImage" .) "replicas" .Values.pix.replicaCount "autoscaling" .Values.pix.autoscaling) -}}
 {{- end }}
@@ -181,6 +182,25 @@ Create app version.
 A flag that defaults to "true". Sprig `default` treats an explicit boolean false
 as empty, so a bool is rendered as-is. Input: the value.
 */}}
+{{- define "plugin-br-pix-indirect-btg.flagDefaultFalse" -}}
+{{- if kindIs "bool" . }}{{ . }}{{ else }}{{ . | default "false" }}{{ end -}}
+{{- end }}
+{{/*
+App 2.x removed the ANTIFRAUD_HOOK_* family: ANTIFRAUD_HOOK_ENABLED=true refuses boot, and dropping
+the var would run antifraud off. A truthy ENABLED (true/True/1/t, string or bool) in pix.configmap or
+pix.extraEnvVars fails the render. The other retired HOOK_* keys, and ENABLED false, are ignored
+(not rendered): a values file that still carries the old defaults keeps working.
+*/}}
+{{- define "plugin-br-pix-indirect-btg.retiredAntifraud" -}}
+{{- range $src, $m := dict "pix.configmap" (.Values.pix.configmap | default dict) "pix.extraEnvVars" (.Values.pix.extraEnvVars | default dict) -}}
+{{- if hasKey $m "ANTIFRAUD_HOOK_ENABLED" -}}
+{{- if has (lower (toString (index $m "ANTIFRAUD_HOOK_ENABLED"))) (list "true" "1" "t") -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: %s.ANTIFRAUD_HOOK_ENABLED is retired. App 2.x removed the ANTIFRAUD_HOOK_* family and refuses to boot with it true. Remove every ANTIFRAUD_HOOK_* key, then configure antifraud at runtime (systemplane keys and the secret-manager bundle); deploy-level keys are ANTIFRAUD_SECRETS_BACKEND, ANTIFRAUD_ALLOWED_PRIVATE_HOSTS, ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED and ANTIFRAUD_IN_CAUTELAR_ENABLED" $src) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
 {{- define "plugin-br-pix-indirect-btg.flagDefaultTrue" -}}
 {{- if kindIs "bool" . }}{{ . }}{{ else }}{{ . | default "true" }}{{ end -}}
 {{- end }}

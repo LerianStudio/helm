@@ -38,6 +38,15 @@
           "properties": {
             "ANTIFRAUD_SECRETS_BACKEND": {
               "type": "string"
+            },
+            "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS": {
+              "type": "string"
+            },
+            "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED": {
+              "type": ["string", "boolean"]
+            },
+            "ANTIFRAUD_IN_CAUTELAR_ENABLED": {
+              "type": ["string", "boolean"]
             }
           }
         },

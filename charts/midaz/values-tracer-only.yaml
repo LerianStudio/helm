@@ -1,0 +1,28 @@
+# Tracer-only profile: one single-tenant Tracer, no ledger, no Tenant Manager, no bundled datastore.
+# It holds no installation value: layer the installation's values on top (README, "Tracer without the ledger").
+#   helm install midaz charts/midaz -f values-tracer-only.yaml -f <installation values>
+ledger:
+  enabled: false
+# The installation's PostgreSQL holds the Tracer database; the other three serve only the ledger.
+postgresql:
+  enabled: false
+valkey:
+  enabled: false
+mongodb:
+  enabled: false
+rabbitmq:
+  enabled: false
+tracer:
+  enabled: true
+  # The v4 Tracer does not migrate at boot and exits without its schema.
+  migrations:
+    enabled: true
+  configmap:
+    DEPLOYMENT_MODE: "byoc"
+    MULTI_TENANT_ENABLED: "false"
+    PLUGIN_AUTH_ENABLED: "true"
+    AUTH_M2M_INVERSION_ENABLED: "true"
+    IDP_DECLARATION_ENABLED: "true"
+  # The ConfigMap renders a fixed key list and drops unknown tracer.configmap keys.
+  extraEnvVars:
+    AUTH_M2M_PRODUCT_FORWARD_ENABLED: "true"

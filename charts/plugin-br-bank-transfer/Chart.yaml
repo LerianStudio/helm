@@ -10,7 +10,7 @@ sources:
 maintainers:
   - name: "Lerian Studio"
     email: "support@lerian.studio"
-version: 3.4.3
+version: 3.4.4
 appVersion: "3.11.2"
 keywords:
   - bank-transfer

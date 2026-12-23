@@ -344,7 +344,7 @@ jobs:
       group: helm-gitops-main
       cancel-in-progress: false
       queue: max
-    runs-on: ${{ vars.GITOPS_RUNNERS || vars.FALLBACK_RUNNERS }}
+    runs-on: ${{ vars.GITOPS_RUNNERS || vars.RELEASE_RUNNERS || vars.FALLBACK_RUNNERS }}
     steps:
       - name: Refuse to sync without the GitOps runner
         if: vars.GITOPS_RUNNERS == ''

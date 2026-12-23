@@ -25,6 +25,7 @@ jobs:
       filter_paths: |-
         charts/agent
         charts/alloy-lerian
+        charts/audit-trail
         charts/br-jd-courier
         charts/br-sisbajud
         charts/br-sta

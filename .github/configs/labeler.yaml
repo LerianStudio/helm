@@ -94,6 +94,10 @@ charter:
   - changed-files:
       - any-glob-to-any-file: charts/charter/**
 
+audit-trail:
+  - changed-files:
+      - any-glob-to-any-file: charts/audit-trail/**
+
 system-facts:
   - changed-files:
       - any-glob-to-any-file: charts/system-facts/**

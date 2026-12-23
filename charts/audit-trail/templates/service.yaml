@@ -1,0 +1,10 @@
+{{- if (index .Values "audit-trail").enabled }}
+{{- include "lerian-common.service" (dict
+      "service" (index .Values "audit-trail").service
+      "name" (include "audit-trail.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "audit-trail.labels" (dict "context" . "component" (index .Values "audit-trail").name "name" (index .Values "audit-trail").name))
+      "selector" (include "audit-trail.selectorLabels" (dict "context" . "component" (index .Values "audit-trail").name "name" (index .Values "audit-trail").name))
+      "ports" (include "audit-trail.api.health" . | fromYaml).servicePorts
+    ) }}
+{{- end }}

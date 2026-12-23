@@ -23,7 +23,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.10.0` | 4.7.0 | 3.8.4 |
+| `11.11.0` | 4.8.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -390,6 +390,19 @@ For implementation and configuration details, see the [README](https://charts.le
 | Chart Version | Charter Version |
 | :---: | :---: |
 | `1.0.1` | 1.0.0-beta.6 |
+-----------------
+
+### Audit Trail
+
+Audit Trail, the Lerian audit trail service.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/audit-trail).
+
+#### Application Version Mapping
+
+| Chart Version | Audit-Trail Version |
+| :---: | :---: |
+| `1.0.0` | 1.0.0-beta.21 |
 -----------------
 
 ### Lerian Consul

@@ -506,6 +506,8 @@ data:
   STREAMING_TENANT_KAFKA: {{ .Values.ledger.configmap.STREAMING_TENANT_KAFKA | default "false" | quote }}
   TRANSACTION_CREATED_BY_ENABLED: {{ .Values.ledger.configmap.TRANSACTION_CREATED_BY_ENABLED | default "false" | quote }}
   TRANSACTION_FEE_ITEMS_ENABLED: {{ .Values.ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED | default "false" | quote }}
+  AUTH_M2M_INVERSION_ENABLED: {{ .Values.ledger.configmap.AUTH_M2M_INVERSION_ENABLED | default "false" | quote }}
+  AUTH_M2M_PRODUCT_FORWARD_ENABLED: {{ .Values.ledger.configmap.AUTH_M2M_PRODUCT_FORWARD_ENABLED | default "false" | quote }}
   # Extra Env Vars
   {{- with .Values.ledger.extraEnvVars }}
   {{- toYaml . | nindent 2 }}

@@ -1,0 +1,195 @@
+suite: audit-trail migrations Job
+templates:
+  - templates/migrations-job.yaml
+release:
+  name: audit-trail
+  namespace: audit-trail
+set:
+  global.datastores.postgres.host: pg.example
+  migrations.image.tag: 9.9.9
+  audit-trail.image.tag: 9.9.9
+tests:
+  - it: renders by default, as the installation database is opened in both modes
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/audit-trail-migrations:9.9.9
+
+  - it: runs the runner image, never the service image, in both modes
+    set:
+      audit-trail.configmap.MULTI_TENANT_ENABLED: "true"
+      global.multiTenant.url: https://tenant-manager.example
+      global.multiTenant.redisHost: tm-redis.example
+    asserts:
+      - isKind:
+          of: Job
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "audit-trail-migrations"
+
+  - it: follows the existing Secret for the password
+    set:
+      audit-trail.useExistingSecret: true
+      audit-trail.existingSecretName: my-secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: my-secret
+                key: POSTGRES_PASSWORD
+
+  - it: renders nothing when disabled
+    set:
+      migrations.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is an ArgoCD Sync hook and a helm post hook
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: Sync
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+
+  - it: refuses an empty runner image repository
+    set:
+      migrations.image.repository: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs migrations.image.repository"
+
+  - it: refuses to render without a Postgres host
+    set:
+      global.datastores.postgres.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "need a Postgres host"
+
+  - it: reads the password from the workload Secret when Postgres is external
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: audit-trail
+                key: POSTGRES_PASSWORD
+
+  - it: reads the password from the bundled subchart Secret when Postgres is bundled
+    set:
+      postgresql.enabled: true
+      postgresql.external: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: audit-trail-postgresql
+                key: password
+
+  - it: derives the bundled hosts from the release name when the host mask is empty
+    release:
+      name: audit-trail-base
+    set:
+      global.datastores.postgres.host: ""
+      global.datastores.redis.host: ""
+      postgresql.enabled: true
+      postgresql.external: false
+      valkey.enabled: true
+      valkey.external: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="POSTGRES_HOST")].value
+          value: audit-trail-base-postgresql.audit-trail.svc.cluster.local
+
+  - it: treats an empty POSTGRES_NAME as unset
+    set:
+      audit-trail.configmap.POSTGRES_NAME: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="POSTGRES_NAME")].value
+          value: audit-trail
+
+  - it: runs the schema of the service tag when the runner tag is empty
+    set:
+      migrations.image.tag: ""
+      audit-trail.image.tag: 8.8.8
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/audit-trail-migrations:8.8.8
+
+  - it: drops the service digest from the runner tag, which lives in another repository
+    set:
+      migrations.image.tag: ""
+      audit-trail.image.tag: 8.8.8@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/audit-trail-migrations:8.8.8
+
+  - it: refuses to render without the service
+    set:
+      audit-trail.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "migrations.enabled requires audit-trail.enabled"
+
+  - it: places the bundled hosts in the subchart namespace and cuts a long primary name
+    release:
+      name: audit-trail-base
+      namespace: apps
+    set:
+      global.datastores.postgres.host: ""
+      postgresql.enabled: true
+      postgresql.external: false
+      postgresql.auth.existingSecret: own-secret
+      postgresql.architecture: replication
+      postgresql.primary.name: primary-with-a-very-long-name-that-cuts-the-service
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="POSTGRES_HOST")].value
+          value: audit-trail-base-postgresql-primary-with-a-very-long-name-that.apps.svc.cluster.local
+
+  - it: reads the bundled Secret by the subchart precedence, the global name first
+    set:
+      postgresql.enabled: true
+      postgresql.external: false
+      postgresql.auth.existingSecret: local-secret
+      postgresql.auth.secretKeys.userPasswordKey: local-key
+      global.postgresql.auth.existingSecret: global-secret
+      global.postgresql.auth.secretKeys.userPasswordKey: global-key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: global-secret
+                key: global-key
+
+  - it: refuses the generated Secret of a bundled datastore placed in another namespace
+    release:
+      name: audit-trail-base
+      namespace: apps
+    set:
+      postgresql.enabled: true
+      postgresql.external: false
+    asserts:
+      - failedTemplate:
+          errorPattern: 'the bundled postgresql keeps its password in namespace "apps" and the service runs in "audit-trail"'

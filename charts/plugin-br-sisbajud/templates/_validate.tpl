@@ -152,13 +152,12 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- include "plugin-br-sisbajud.validateMidazConnection" . -}}
 {{- include "plugin-br-sisbajud.validateShutdownBudget" . -}}
 
-{{- /* 2.0.0-beta.32 is the first image that serves the Mensageria permanent block
-   multi-tenant; rc.1 predates it but sorts above it. Older ones also refuse the
-   emitter alone, which the stream turns on. validateMidazConnection
-   already refused a non-canonical tag in multi-tenant. */ -}}
+{{- /* 2.0.0-beta.32 is the first image that serves the permanent emitter multi-tenant (the
+   stream turns it on); rc.1 predates it but sorts above it. validateMidazConnection already
+   refused a non-canonical tag in multi-tenant. */ -}}
 {{- if and $mtOn (eq $emit "true") -}}
 {{- $pbTag := .Values.sisbajud.image.tag | default .Chart.AppVersion | toString -}}
-{{- if or (semverCompare "<2.0.0-beta.32" (trimPrefix "v" $pbTag)) (eq (trimPrefix "v" $pbTag) "2.0.0-rc.1") -}}
+{{- if not (semverCompare ">=2.0.0-beta.32, != 2.0.0-rc.1" (trimPrefix "v" $pbTag)) -}}
 {{- include $f (dict "msg" (printf "image tag %q refuses the boot with the permanent result emitter on (it follows the stream; the Mensageria permanent block needs it) and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 2.0.0-beta.32 (not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false and global.streaming.enabled=false (never with permanents still open)") -}}
 {{- end -}}
 {{- end -}}

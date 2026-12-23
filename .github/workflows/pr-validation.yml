@@ -42,6 +42,7 @@ jobs:
         br-sisbajud
         br-slc
         br-sta
+        charter
         charts
         common
         dependencies
@@ -90,6 +91,7 @@ jobs:
       # itself still runs on every pull request.
       enable_breaking_change_approval: false
       enable_slack_notification: true
+      runner_labels_check: true
     secrets:
       MANAGE_TOKEN: ${{ secrets.MANAGE_TOKEN }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

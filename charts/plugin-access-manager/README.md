@@ -27,9 +27,43 @@ This helm chart installs [Plugin Access Manager](https://docs.lerian.studio/en/p
 
 ---
 
+## Caradhras 2.8.2
+
+From Caradhras `2.8.2` on, e-mail is no longer a second factor. A person enrolls
+only the authenticator app or a passkey, and `POST /api/mfa/setup/initiate` and
+`POST /api/mfa/setup/enable` refuse `mfaType` `email`. Whoever holds only e-mail
+codes sets up the app at the next password or SSO sign-in, right after the e-mail
+code; until then a token refresh answers `invalid_grant`. People with the app, a
+passkey or no second factor are unchanged.
+
+Before upgrading from an earlier version:
+
+1. Read the MFA items of every organization, and of every person who has their
+   own list (it replaces the organization's). Where `email` is `Required`, make
+   `app` `Required` instead. Where a list names `email` and not `app`, add `app`
+   with the same rule. Until the rollout ends, a pod of the earlier version
+   refuses the app for a person under such a list. The earlier versions already
+   enroll the app, so do this before the upgrade and read the lists again right
+   before it.
+2. Tell the people whose only second factor is e-mail to install an authenticator
+   app.
+3. Keep a second administrator who can sign in: an administrator can remove
+   another person's lost factor. The break-glass account is off by default
+   (`BREAK_GLASS_ENABLED`).
+4. Check the versions around it. If you pin image tags, move `auth` and
+   `identity` to `3.24.3` or later before Caradhras. Product Console must be
+   `3.2.0` or later. Any other client that signs people in through Caradhras must
+   answer `requiredMfa` with an enrollment screen, also in an organization that
+   requires no second factor.
+
+To roll back, pin the previous `caradhras.image.tag` first and keep the lists of
+step 1. Apps already enrolled keep working.
+
+---
+
 ## Caradhras 2.7.0
 
-The chart deploys Caradhras `2.7.0` by default. Chart versions 11.3.3 to 11.4.0
+Chart 11.4.1 is the first to deploy Caradhras `2.7.0`. Chart versions 11.3.3 to 11.4.0
 deployed `2.6.1`, 11.3.1 and 11.3.2 deployed `2.6.0`, and 11.0.0 to 11.3.0
 deployed `2.1.0`. Caradhras `2.1.0` refuses a permission declaration that
 carries `scope.reach`, answering `422`. The product then boots, but its new

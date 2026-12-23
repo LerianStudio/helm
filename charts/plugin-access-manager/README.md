@@ -41,15 +41,14 @@ Before upgrading from an earlier version:
 1. Update what signs people in, first. Product Console must be `3.2.0` or later.
    Any other client that signs people in through Caradhras must answer
    `requiredMfa` with an enrollment screen, also in an organization that requires
-   no second factor. If you pin image tags, move `auth` and `identity` to
-   `3.24.3` or later before Caradhras. A client without that screen leaves the
-   person unable to sign in.
+   no second factor. A client without that screen leaves the person unable to
+   sign in.
 2. Tell the people whose only second factor is e-mail to install an authenticator
    app.
 3. Keep a second administrator who can sign in: an administrator can remove
    another person's lost factor. The break-glass account is off by default
    (`BREAK_GLASS_ENABLED`).
-4. Change the MFA items last, right before the upgrade. Read those of every
+4. Change the MFA items right before the upgrade. Read those of every
    organization, and of every person who has their own list (it replaces the
    organization's). Where `email` is `Required`, make `app` `Required` instead.
    Where a list names `email` and not `app`, add `app` with the same rule. A
@@ -57,6 +56,9 @@ Before upgrading from an earlier version:
    whoever lacks the app to enroll it at the next sign-in. A list left without
    `app` makes a pod of the earlier version refuse the enrollment until the
    rollout ends.
+5. Upgrade the chart. If you pin image tags, move `auth` and `identity` to
+   `3.24.3` or later next, and Caradhras last. Moved before step 4, they offer an
+   app that the earlier Caradhras refuses.
 
 To roll back, pin the previous `caradhras.image.tag` first and keep the lists of
 step 4. Apps already enrolled keep working.

@@ -145,7 +145,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `3.4.0` | 1.8.0 |
+| `3.4.1` | 1.8.0 |
 -----------------
 
 ### Fetcher

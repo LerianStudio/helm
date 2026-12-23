@@ -115,3 +115,69 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].env[?(@.name=="POSTGRES_HOST")].value
           value: audit-trail-base-postgresql.audit-trail.svc.cluster.local
+
+  - it: treats an empty POSTGRES_NAME as unset
+    set:
+      audit-trail.configmap.POSTGRES_NAME: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="POSTGRES_NAME")].value
+          value: audit-trail
+
+  - it: runs the schema of the service tag when the runner tag is empty
+    set:
+      migrations.image.tag: ""
+      audit-trail.image.tag: 8.8.8
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/audit-trail-migrations:8.8.8
+
+  - it: drops the service digest from the runner tag, which lives in another repository
+    set:
+      migrations.image.tag: ""
+      audit-trail.image.tag: 8.8.8@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/audit-trail-migrations:8.8.8
+
+  - it: refuses to render without the service
+    set:
+      audit-trail.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "migrations.enabled requires audit-trail.enabled"
+
+  - it: places the bundled hosts in the subchart namespace and cuts a long primary name
+    release:
+      name: audit-trail-base
+      namespace: apps
+    set:
+      global.datastores.postgres.host: ""
+      postgresql.enabled: true
+      postgresql.external: false
+      postgresql.architecture: replication
+      postgresql.primary.name: primary-with-a-very-long-name-that-cuts-the-service
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="POSTGRES_HOST")].value
+          value: audit-trail-base-postgresql-primary-with-a-very-long-name-that.apps.svc.cluster.local
+
+  - it: reads the bundled Secret by the subchart precedence, the global name first
+    set:
+      postgresql.enabled: true
+      postgresql.external: false
+      postgresql.auth.existingSecret: local-secret
+      postgresql.auth.secretKeys.userPasswordKey: local-key
+      global.postgresql.auth.existingSecret: global-secret
+      global.postgresql.auth.secretKeys.userPasswordKey: global-key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: global-secret
+                key: global-key

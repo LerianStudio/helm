@@ -104,3 +104,54 @@ tests:
       - failedTemplate:
           errorPattern: needs the role password
         template: templates/bootstrap-postgres.yaml
+
+  - it: passes the resolved ssl mode to psql
+    template: templates/bootstrap-postgres.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: require
+
+  - it: follows the ssl mode of the application
+    template: templates/bootstrap-postgres.yaml
+    set:
+      global.datastores.postgres.ssl: verify-full
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: verify-full
+
+  - it: lets the role owner be set before the database is created
+    template: templates/bootstrap-postgres.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'GRANT \\"audit-trail\\" TO CURRENT_USER'
+
+  - it: refuses a database or user other than audit-trail
+    template: templates/bootstrap-postgres.yaml
+    set:
+      audit-trail.configmap.POSTGRES_NAME: other
+    asserts:
+      - failedTemplate:
+          errorPattern: "only creates the database and role"
+
+  - it: refuses a user other than audit-trail
+    template: templates/bootstrap-postgres.yaml
+    set:
+      audit-trail.configmap.POSTGRES_USER: other
+    asserts:
+      - failedTemplate:
+          errorPattern: "only creates the database and role"
+
+  - it: refuses a missing admin password
+    template: templates/bootstrap-secret.yaml
+    set:
+      global.externalPostgresDefinitions.postgresAdminLogin.password: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "postgresAdminLogin.password is required"

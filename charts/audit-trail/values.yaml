@@ -59,7 +59,7 @@ audit-trail:
   image:
     repository: ghcr.io/lerianstudio/audit-trail
     pullPolicy: IfNotPresent
-    # -- Defaults to appVersion when empty; the chart refuses tags below 1.0.0-beta.20
+    # -- Defaults to appVersion when empty; the chart refuses tags below 1.0.0-beta.21
     tag: "1.0.0-beta.21"
   # -- Pull secrets for ghcr.io: the audit-trail images are internal, so an install needs one
   imagePullSecrets: []
@@ -108,7 +108,9 @@ audit-trail:
   otel:
     # -- Ship to the node-local collector at $(HOST_IP):4317 (ALLOW_INSECURE_OTEL carries the plaintext reason)
     enabled: false
-  # -- Non-secret environment, one key per variable the service reads. Empty values are not rendered.
+  # -- Non-secret environment, one key per variable the service reads. An empty value is the same as no key, so
+  # the global value or the default shown here stands (ENV_NAME and AUDIT_CONSUMER_ENABLED fall back to production and "true");
+  # ALLOW_INSECURE_OTEL (refuses the plaintext reason) and STREAMING_SASL_MECHANISM (SASL off) keep a blank value.
   # Connection endpoints (POSTGRES_HOST/PORT/USER/SSLMODE, REDIS_HOST/TLS) resolve from global.datastores
   # unless set here. A key set here wins over every chart default; any variable the service reads can be added.
   # MULTI_TENANT_* pass only while MULTI_TENANT_ENABLED is "true"; STREAMING_* only while the consumer or the producer is on.
@@ -130,6 +132,7 @@ audit-trail:
     STREAMING_ENABLED: "false"
     OUTBOX_ENABLED: "false"
     POSTGRES_NAME: "audit-trail"
+    # Set SYSTEMPLANE_ENABLED to "true" only once the schema exists: its table comes from migration 000003, and the migrations Job runs after the pods are ready.
     # Per client pool in multi-tenant mode, and per replica: lower it there.
     POSTGRES_MAX_OPEN_CONNS: "25"
   # -- Secrets. Empty values are not rendered. MULTI_TENANT_* are rendered in multi-tenant mode and STREAMING_* while
@@ -164,7 +167,7 @@ migrations:
   image:
     # -- Runner image. Never the service image: it has no `migrate` binary. The Job refuses an empty value.
     repository: ghcr.io/lerianstudio/audit-trail-migrations
-    # -- Defaults to appVersion when empty, which every chart release rewrites
+    # -- Defaults to audit-trail.image.tag, then appVersion, so the schema matches the service
     tag: ""
     pullPolicy: IfNotPresent
   imagePullSecrets: []

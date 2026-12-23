@@ -103,20 +103,19 @@ over anything inherited from the app Secret.
 {{- $sub := .subchart -}}
 {{- $vals := default dict (index $ctx.Values $sub) -}}
 {{- $auth := default dict $vals.auth -}}
-{{- $globalAuth := dig $sub "auth" dict (default dict $ctx.Values.global) -}}
-{{- /* Secret name, in the subchart's own precedence: auth.existingSecret, global.<sub>.auth.existingSecret, generated. */ -}}
+{{- /* Only the PostgreSQL subchart reads global.postgresql.auth, and it reads it before its own values. */ -}}
+{{- $globalAuth := dict -}}
+{{- if eq $sub "postgresql" }}{{ $globalAuth = dig "postgresql" "auth" dict (default dict $ctx.Values.global) }}{{ end -}}
 {{- $secretName := "" -}}
-{{- if $auth.existingSecret -}}
-{{- $secretName = $auth.existingSecret -}}
-{{- else if $globalAuth.existingSecret -}}
-{{- $secretName = $globalAuth.existingSecret -}}
+{{- if or $globalAuth.existingSecret $auth.existingSecret -}}
+{{- $secretName = $globalAuth.existingSecret | default $auth.existingSecret -}}
 {{- else -}}
 {{- $secretName = include "common.names.dependency.fullname" (dict "chartName" $sub "chartValues" $vals "context" $ctx) -}}
 {{- end -}}
-{{- /* The key is renamable in both subcharts; `.key` is only the fallback. */ -}}
+{{- /* The key is renamable once an existing Secret is named; `.key` is the generated Secret's key and the fallback. */ -}}
 {{- $key := .key -}}
-{{- if eq $sub "postgresql" -}}
-{{- $key = dig "secretKeys" "userPasswordKey" $key $auth -}}
+{{- if and (eq $sub "postgresql") (or $globalAuth.existingSecret $auth.existingSecret) -}}
+{{- $key = dig "secretKeys" "userPasswordKey" "" $globalAuth | default (dig "secretKeys" "userPasswordKey" $key $auth) -}}
 {{- else if and (eq $sub "valkey") $auth.existingSecretPasswordKey -}}
 {{- $key = $auth.existingSecretPasswordKey -}}
 {{- end -}}
@@ -141,8 +140,8 @@ over anything inherited from the app Secret.
 {{- end -}}
 {{- end -}}
 
-{{/* The first image that carries the per-client consumer; an older tag is refused. */}}
-{{- define "audit-trail.minImage" -}}1.0.0-beta.20{{- end -}}
+{{/* The first image that also has a migrations runner image; an older tag is refused. */}}
+{{- define "audit-trail.minImage" -}}1.0.0-beta.21{{- end -}}
 
 {{/*
 The service serves /health and /readyz on its API port only (no health port), so the preset is
@@ -174,18 +173,37 @@ refuses plaintext Postgres in production and lib-commons refuses it without ALLO
 {{- $pgHost := "" -}}
 {{- $pgSsl := "require" -}}
 {{- if and (ne (toString (dig "enabled" false .Values.postgresql)) "false") (not (dig "external" false .Values.postgresql)) -}}
+{{- /* A subchart places its Services in its own namespaceOverride, else the release namespace. */ -}}
+{{- $pgNs := default .Release.Namespace (dig "namespaceOverride" "" .Values.postgresql) | trunc 63 | trimSuffix "-" -}}
 {{- $n := include "common.names.dependency.fullname" (dict "chartName" "postgresql" "chartValues" .Values.postgresql "context" .) -}}
 {{- if eq (dig "architecture" "standalone" .Values.postgresql) "replication" -}}
-{{- $n = printf "%s-%s" $n (dig "primary" "name" "primary" .Values.postgresql) -}}
+{{- $n = printf "%s-%s" $n (dig "primary" "name" "primary" .Values.postgresql) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
-{{- $pgHost = printf "%s.%s.svc.cluster.local" $n (include "global.namespace" .) -}}
+{{- $pgHost = printf "%s.%s.svc.cluster.local" $n $pgNs -}}
 {{- $pgSsl = "disable" -}}
 {{- end -}}
 {{- $redisHost := "localhost:6379" -}}
 {{- if and (ne (toString (dig "enabled" false .Values.valkey)) "false") (not (dig "external" false .Values.valkey)) -}}
-{{- $redisHost = printf "%s-primary.%s.svc.cluster.local:6379" (include "common.names.dependency.fullname" (dict "chartName" "valkey" "chartValues" .Values.valkey "context" .)) (include "global.namespace" .) -}}
+{{- $vkNs := default .Release.Namespace (dig "namespaceOverride" "" .Values.valkey) | trunc 63 | trimSuffix "-" -}}
+{{- $redisHost = printf "%s-primary.%s.svc.cluster.local:6379" (include "common.names.dependency.fullname" (dict "chartName" "valkey" "chartValues" .Values.valkey "context" .)) $vkNs -}}
 {{- end -}}
 pgHost: {{ $pgHost | quote }}
 pgSsl: {{ $pgSsl | quote }}
 redisHost: {{ $redisHost | quote }}
+{{- end -}}
+
+{{/*
+The component's configmap as every template reads it, as YAML: null and empty values are dropped, so an
+empty key means "unset" for the chart defaults and the global values alike. ENV_NAME and
+AUDIT_CONSUMER_ENABLED start at their production values. ALLOW_INSECURE_OTEL and STREAMING_SASL_MECHANISM
+keep a blank value: the first refuses the plaintext reason, the second turns SASL off.
+*/}}
+{{- define "audit-trail.configmap" -}}
+{{- $out := dict "ENV_NAME" "production" "AUDIT_CONSUMER_ENABLED" "true" -}}
+{{- range $k, $v := ((index .Values "audit-trail").configmap | default dict) -}}
+{{- if and (not (kindIs "invalid" $v)) (or (ne (toString $v) "") (has $k (list "ALLOW_INSECURE_OTEL" "STREAMING_SASL_MECHANISM"))) -}}
+{{- $_ := set $out $k (toString $v) -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $out -}}
 {{- end -}}

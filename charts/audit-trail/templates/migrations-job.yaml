@@ -9,7 +9,7 @@
 {{- if not $repo }}
 {{- fail "audit-trail: migrations.enabled=true needs migrations.image.repository. There is NO default: the application image is gcr.io/distroless/static with no `migrate` binary and no shell, so it cannot run this Job. Set migrations.image.repository (ghcr.io/lerianstudio/audit-trail-migrations) or disable the Job with migrations.enabled=false." }}
 {{- end }}
-{{- $cm := $w.configmap | default dict -}}
+{{- $cm := include "audit-trail.configmap" . | fromYaml -}}
 {{- $pg := .Values.postgresql | default dict -}}
 {{- $pgInternal := and (ne (toString $pg.enabled) "false") (not $pg.external) -}}
 {{- $d := include "audit-trail.datastoreDefaults" . | fromYaml -}}
@@ -79,7 +79,7 @@ spec:
             {{- toYaml $w.securityContext | nindent 12 }}
       containers:
         - name: migrations
-          image: "{{ $repo }}:{{ dig "image" "tag" "" $m | default .Chart.AppVersion }}"
+          image: "{{ $repo }}:{{ dig "image" "tag" "" $m | default (regexReplaceAll "@.*" (include "audit-trail.defaultTag" .) "") }}"
           imagePullPolicy: {{ dig "image" "pullPolicy" "IfNotPresent" $m }}
           env:
             - name: POSTGRES_HOST

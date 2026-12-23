@@ -47,7 +47,7 @@ The chart does not repeat these checks: the service names the missing one in its
 
 ## Single-tenant
 
-Set the datastore hosts, the secrets, the broker and the pull secret. The role and the database `audit-trail` must already exist, the role owning the database (the first migration creates the `uuid-ossp` extension); `global.externalPostgresDefinitions` creates both with a bootstrap Job, and its role password must equal `audit-trail.secrets.POSTGRES_PASSWORD`. The consumer is on by default (`AUDIT_CONSUMER_ENABLED`): off, the service ingests nothing and still reports healthy, and on with no broker it refuses to boot.
+Set the datastore hosts, the secrets, the broker and the pull secret. The role and the database `audit-trail` must already exist, the role owning the database (the first migration creates the `uuid-ossp` extension); `global.externalPostgresDefinitions` creates both with a bootstrap Job, and its role password must equal `audit-trail.secrets.POSTGRES_PASSWORD`. The Job connects with the ssl mode the application resolves and has no root certificate, so with `verify-ca` or `verify-full` it fails: create the role and database yourself. The consumer is on by default (`AUDIT_CONSUMER_ENABLED`): off, the service ingests nothing and still reports healthy, and on with no broker it refuses to boot.
 
 ```yaml
 global:
@@ -93,7 +93,7 @@ Each client's records go to the client's own database and its audit events are r
 
 ## Migrations
 
-`migrations.enabled` (default `true`) renders a Job that applies the installation schema with a dedicated runner image, `ghcr.io/lerianstudio/audit-trail-migrations`, because the service image has no shell and no `migrate`. The Job is an ArgoCD Sync hook and a helm `post-install,post-upgrade` hook, runs in single- and multi-tenant mode, and is safe to re-run with the same or a newer runner; when rolling back across a release that added a migration, set `migrations.enabled=false` (the schema stays ahead and is additive). A pod that consumes before the Job finishes retries the record: a missing table is not dead-lettered. It needs a Postgres host (`global.datastores.postgres.host` or `migrations.postgres.host`).
+`migrations.enabled` (default `true`) renders a Job that applies the installation schema with a dedicated runner image, `ghcr.io/lerianstudio/audit-trail-migrations`, because the service image has no shell and no `migrate`. The Job is an ArgoCD Sync hook and a helm `post-install,post-upgrade` hook, runs in single- and multi-tenant mode, and is safe to re-run with the same or a newer runner; when rolling back across a release that added a migration, set `migrations.enabled=false` (the schema stays ahead and is additive). A pod that consumes before the Job finishes retries the record: a missing table is not dead-lettered. The runner defaults to the service tag, so the schema and the service move together. `SYSTEMPLANE_ENABLED: "true"` needs the systemplane table at boot, which migration 000003 creates after the pods are ready: on a fresh database install with it off (or without `--wait`) and turn it on once the Job has run. It needs a Postgres host (`global.datastores.postgres.host` or `migrations.postgres.host`).
 
 ## Bundled datastores
 

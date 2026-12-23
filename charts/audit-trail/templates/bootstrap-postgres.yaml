@@ -6,9 +6,10 @@
 {{- /* The Job creates the fixed "audit-trail" database and role. Refuse to render when the
        application resolves other names (same helpers as the ConfigMap), so the bootstrap can
        never report success for a database or role the application does not use. */}}
-{{- $sf := (index .Values "audit-trail") }}
-{{- $appUser := include "lerian-common.datastore.value" (dict "context" $ "configmap" $sf.configmap "type" "postgres" "field" "user" "nativeKey" "POSTGRES_USER" "default" "audit-trail") }}
-{{- $appDB := include "lerian-common.cfgValue" (dict "configmap" $sf.configmap "nativeKey" "POSTGRES_NAME" "params" (dict) "field" "name" "default" "audit-trail") }}
+{{- $cm := include "audit-trail.configmap" . | fromYaml }}
+{{- $d := include "audit-trail.datastoreDefaults" . | fromYaml }}
+{{- $appUser := include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "user" "nativeKey" "POSTGRES_USER" "default" "audit-trail") }}
+{{- $appDB := include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "POSTGRES_NAME" "params" (dict) "field" "name" "default" "audit-trail") }}
 {{- if or (ne $appUser "audit-trail") (ne $appDB "audit-trail") }}
 {{- fail (printf "audit-trail: the bootstrap Job only creates the database and role \"audit-trail\", but the application uses database %q and user %q. Keep both as \"audit-trail\" or create them yourself and leave global.externalPostgresDefinitions.enabled=false." $appDB $appUser) }}
 {{- end }}
@@ -94,6 +95,9 @@ spec:
               key: DB_PASSWORD_AUDIT_TRAIL
         - name: DB_DATABASE
           value: postgres
+        # The role password crosses this connection: use the ssl mode the application resolves.
+        - name: PGSSLMODE
+          value: {{ include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "ssl" "nativeKey" "POSTGRES_SSLMODE" "default" $d.pgSsl) | quote }}
         command:
         - /bin/sh
         - -c
@@ -136,6 +140,8 @@ spec:
               echo "Database 'audit-trail' already exists. Skipping creation."
             else
               echo "Creating database 'audit-trail'..."
+              # PostgreSQL 16+: OWNER needs SET on the role, which a CREATEROLE admin lacks for a role it created.
+              PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_DATABASE" -c "GRANT \"audit-trail\" TO CURRENT_USER"
               PGPASSWORD="$DB_ADMIN_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER_ADMIN" -d "$DB_DATABASE" -c "CREATE DATABASE \"audit-trail\" OWNER \"audit-trail\""
             fi
           fi

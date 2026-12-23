@@ -75,7 +75,7 @@ spec:
           {{- include "audit-trail.infraSecretRef" (dict "context" . "subchart" "valkey" "key" "valkey-password" "envName" "REDIS_PASSWORD") | nindent 10 }}
           {{- end }}
           {{- if (index .Values "audit-trail").otel.enabled }}
-          {{- include "lerian-common.otel.podEnv" (dict "context" $ "configmap" (index .Values "audit-trail").configmap "port" 4317 "scheme" "http://") | nindent 10 }}
+          {{- include "lerian-common.otel.podEnv" (dict "context" $ "configmap" (include "audit-trail.configmap" . | fromYaml) "port" 4317 "scheme" "http://") | nindent 10 }}
           {{- end }}
           ports:
             - name: http

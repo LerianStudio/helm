@@ -1,5 +1,5 @@
 {{- if (index .Values "audit-trail").enabled }}
-{{- $cm := (index .Values "audit-trail").configmap | default dict }}
+{{- $cm := include "audit-trail.configmap" . | fromYaml }}
 {{- $d := include "audit-trail.datastoreDefaults" . | fromYaml }}
 {{- $mt := eq (toString (dig "MULTI_TENANT_ENABLED" "false" $cm)) "true" }}
 {{- $consumer := eq (toString (dig "AUDIT_CONSUMER_ENABLED" "false" $cm)) "true" }}
@@ -31,13 +31,12 @@
 {{- $_ = merge $out (include "lerian-common.streaming.env" (dict "context" $ "configmap" $cm "enabled" $stream) | fromYaml) }}
 {{- /* lib-streaming reads no STREAMING_IMPORTANT_EMIT_TIMEOUT_MS. */}}
 {{- $_ = unset $out "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS" }}
-{{- /* Every other variable the service reads: configmap wins; empty values and credentials are skipped.
+{{- /* Every other variable the service reads: configmap wins; credentials are skipped.
        STREAMING_TLS_CA_CERT lives in the Secret. MULTI_TENANT_* pass only in multi-tenant, STREAMING_* only
        while the consumer or the producer is on (STREAMING_HEALTH_CHECK_TIMEOUT always). */}}
 {{- range $key, $value := $cm }}
-{{- $v := toString $value }}
-{{- if and (ne $v "") (ne $v "<nil>") (not (regexMatch "(PASSWORD|PASS|API_KEY|SECRET)$" $key)) (ne $key "STREAMING_TLS_CA_CERT") (ne $key "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS") (or (not (hasPrefix "MULTI_TENANT_" $key)) $mt) (or (not (hasPrefix "STREAMING_" $key)) (eq $key "STREAMING_HEALTH_CHECK_TIMEOUT") $stream) }}
-{{- $_ = set $out $key $v }}
+{{- if and (not (regexMatch "(PASSWORD|PASS|API_KEY|SECRET)$" $key)) (ne $key "STREAMING_TLS_CA_CERT") (ne $key "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS") (or (not (hasPrefix "MULTI_TENANT_" $key)) $mt) (or (not (hasPrefix "STREAMING_" $key)) (eq $key "STREAMING_HEALTH_CHECK_TIMEOUT") $stream) }}
+{{- $_ = set $out $key $value }}
 {{- end }}
 {{- end }}
 {{- $_ = set $out "MULTI_TENANT_ENABLED" (ternary "true" "false" $mt) }}

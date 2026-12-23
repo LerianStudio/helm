@@ -89,10 +89,10 @@ tests:
           path: spec.replicas
           value: 2
 
-  - it: refuses a tag older than the first one that carries the consumer
+  - it: refuses a tag older than the first one that has a migrations image
     template: templates/service.yaml
     set:
-      audit-trail.image.tag: 1.0.0-beta.19
+      audit-trail.image.tag: 1.0.0-beta.20
     asserts:
       - failedTemplate:
           errorPattern: "is below"

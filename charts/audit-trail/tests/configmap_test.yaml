@@ -136,3 +136,43 @@ tests:
       audit-trail.configmap.ALLOW_INSECURE_OTEL: "other"
     asserts:
       - equal: {path: 'data.ALLOW_INSECURE_OTEL', value: "other"}
+
+  - it: treats an empty key as unset, so the global value stands
+    template: templates/configmap.yaml
+    set:
+      audit-trail.configmap.PLUGIN_AUTH_ENABLED: ""
+      audit-trail.configmap.POSTGRES_PORT: ""
+      audit-trail.configmap.ENABLE_TELEMETRY: ""
+    asserts:
+      - equal: {path: 'data.PLUGIN_AUTH_ENABLED', value: "true"}
+      - equal: {path: 'data.POSTGRES_PORT', value: "5432"}
+      - equal: {path: 'data.ENABLE_TELEMETRY', value: "false"}
+
+  - it: keeps a blank STREAMING_SASL_MECHANISM as SASL off over the global one
+    set:
+      audit-trail.configmap.STREAMING_BROKERS: own.example:9093
+      audit-trail.configmap.STREAMING_SASL_MECHANISM: ""
+      audit-trail.configmap.STREAMING_SASL_USERNAME: ""
+      audit-trail.secrets.STREAMING_SASL_PASSWORD: ""
+    asserts:
+      - equal: {path: 'data.STREAMING_SASL_MECHANISM', value: ""}
+        template: templates/configmap.yaml
+      - notExists: {path: 'stringData.STREAMING_SASL_PASSWORD'}
+        template: templates/secrets.yaml
+
+  - it: keeps the production defaults when ENV_NAME or AUDIT_CONSUMER_ENABLED is blank
+    template: templates/configmap.yaml
+    set:
+      audit-trail.configmap.ENV_NAME: ""
+      audit-trail.configmap.AUDIT_CONSUMER_ENABLED: ""
+    asserts:
+      - equal: {path: 'data.ENV_NAME', value: production}
+      - equal: {path: 'data.AUDIT_CONSUMER_ENABLED', value: "true"}
+
+  - it: keeps an empty ALLOW_INSECURE_OTEL as a refusal over the global reason
+    template: templates/configmap.yaml
+    set:
+      global.observability.allowInsecureOtel: "reason"
+      audit-trail.configmap.ALLOW_INSECURE_OTEL: ""
+    asserts:
+      - equal: {path: 'data.ALLOW_INSECURE_OTEL', value: ""}

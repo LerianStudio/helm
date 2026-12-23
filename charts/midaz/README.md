@@ -574,6 +574,19 @@ The `tracer` service provides real-time transaction validation and fraud prevent
 - **Memory.** `tracer.configmap.GOMEMLIMIT` must track `tracer.resources.limits.memory` (~90%). The image ships `GOMEMLIMIT=1800MiB`, sized for a 2Gi container, so without the override the Go heap outgrows a 512Mi cgroup and the pod is OOM-killed.
 - **Fail-fast configuration.** The chart mirrors the tracer boot validators, so misconfiguration fails `helm template` instead of crash-looping: `API_KEY_ENABLED=true` requires an API key and rejects wildcard CORS; `MULTI_TENANT_ENABLED=true` requires `PLUGIN_AUTH_ENABLED=true`, a service API key, and rejects `API_KEY_ENABLED_ONLY_VALIDATION=true`; `tracer.useExistingSecret=true` requires `tracer.existingSecretName`. Booleans are matched the way the runtime parses them (`strconv.ParseBool`), so `TRUE`, `True`, `1`, `t` and `T` are treated as enabled here too.
 
+```yaml
+tracer:
+  enabled: true
+  configmap:
+    API_KEY_ENABLED: "true"
+    CORS_ALLOWED_ORIGINS: "https://app.example.com"
+  secrets:
+    API_KEY: "<your-api-key>"
+  # DB_PASSWORD is single-sourced from the chart's bundled-PostgreSQL Secret
+  # (Secret `midaz-postgresql`, key `password`) — only set it here when using an
+  # EXTERNAL PostgreSQL (postgresql.enabled=false / postgresql.external=true).
+```
+
 #### Tracer without the ledger (`values-tracer-only.yaml`)
 
 `values-tracer-only.yaml` runs one single-tenant Tracer with its migration Job and nothing else: no ledger, CRM, Tenant Manager, or bundled PostgreSQL, Valkey, MongoDB and RabbitMQ. It uses the installation's PostgreSQL and Access Manager, sets `DEPLOYMENT_MODE=byoc`, enables M2M inversion and product forward, and self-declares the permission manifest at boot. It holds no installation value; layer yours on top:
@@ -589,27 +602,14 @@ The installation fills, under keys the profile does not define (an empty key in 
 | `tracer.image.tag` | Tracer image tag |
 | `tracer.datastores.postgres.host`, `port`, `name`, `user`, `ssl` (or `global.datastores.postgres.*`) | The installation's PostgreSQL. The database and role exist before the release; the external bootstrap Job stays off because it also creates the ledger databases. A missing host fails the render. |
 | Secrets, one path only: `tracer.secrets.DB_PASSWORD`, `LICENSE_KEY`, `IDP_M2M_CLIENT_SECRET`; or `tracer.useExistingSecret: true` with `tracer.existingSecretName` naming a Secret that holds `DB_PASSWORD`, `IDP_M2M_CLIENT_SECRET` and `LICENSE_KEY` (or the license through `tracer.licenseFile.existingSecret`) | With an existing Secret the chart does not render the Tracer Secret and ignores every `tracer.secrets.*`. |
-| `PLUGIN_AUTH_ADDRESS` (or `global.auth.host`) | Cluster address of the installation's Access Manager auth |
+| `PLUGIN_AUTH_ADDRESS` (or `global.auth.host`) | Cluster address of the installation's Access Manager auth; unset, it falls back to the chart default |
 | `IDP_HOST` | The installation's identity service |
 | `IDP_M2M_CLIENT_ID` | The Tracer's declaration application; its secret goes through the secrets path above |
 | `TRACER_SEAM_ALLOWED_CLIENTS` | Client ids allowed to call the seam, in two steps (below) |
 
 `TRACER_SEAM_ALLOWED_CLIENTS` changes in two steps. First boot: only the declaration application's client id, because a single-tenant Tracer with auth refuses to boot with an empty list outside `DEPLOYMENT_MODE=local`. Once the callers' service credentials exist: their client ids instead.
 
-Callers reach the seam at `midaz-tracer.<namespace>:4021` (gRPC). In `byoc` the Tracer logs two expected warnings at boot: the seam has no `TRACER_TLS_MODE`, and `AUTH_CACHE_TTL` is unset. A missing value fails the render (PostgreSQL host) or the boot, which names the variable.
-
-```yaml
-tracer:
-  enabled: true
-  configmap:
-    API_KEY_ENABLED: "true"
-    CORS_ALLOWED_ORIGINS: "https://app.example.com"
-  secrets:
-    API_KEY: "<your-api-key>"
-  # DB_PASSWORD is single-sourced from the chart's bundled-PostgreSQL Secret
-  # (Secret `midaz-postgresql`, key `password`) — only set it here when using an
-  # EXTERNAL PostgreSQL (postgresql.enabled=false / postgresql.external=true).
-```
+Callers reach the seam at `midaz-tracer.<namespace>:4021` (gRPC). In `byoc` the Tracer logs expected warnings at boot: the seam has no `TRACER_TLS_MODE`, `AUTH_CACHE_TTL` is unset, API keys are disabled, and PostgreSQL TLS is off while `ssl` keeps the chart default. Only a missing PostgreSQL host fails the render: an unset `PLUGIN_AUTH_ADDRESS` falls back to the chart default `http://plugin-access-manager-auth:4000`, so set it to the installation's auth address.
 
 > **Images.** Every image this chart references is expected to be pullable anonymously, so no `imagePullSecrets` are needed for a default install; anonymous manifest requests for the ledger, ledger-migrations, tracer, tracer-migrations and CRM tags in `values.yaml` returned HTTP 200 on Docker Hub when this was last checked. If you mirror the images to a private registry, set `imagePullSecrets` and `image.repository` on each component.
 

@@ -157,6 +157,7 @@ tests:
       global.datastores.postgres.host: ""
       postgresql.enabled: true
       postgresql.external: false
+      postgresql.auth.existingSecret: own-secret
       postgresql.architecture: replication
       postgresql.primary.name: primary-with-a-very-long-name-that-cuts-the-service
     asserts:
@@ -181,3 +182,14 @@ tests:
               secretKeyRef:
                 name: global-secret
                 key: global-key
+
+  - it: refuses the generated Secret of a bundled datastore placed in another namespace
+    release:
+      name: audit-trail-base
+      namespace: apps
+    set:
+      postgresql.enabled: true
+      postgresql.external: false
+    asserts:
+      - failedTemplate:
+          errorPattern: 'the bundled postgresql keeps its password in namespace "apps" and the service runs in "audit-trail"'

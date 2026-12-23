@@ -111,6 +111,11 @@ over anything inherited from the app Secret.
 {{- $secretName = $globalAuth.existingSecret | default $auth.existingSecret -}}
 {{- else -}}
 {{- $secretName = include "common.names.dependency.fullname" (dict "chartName" $sub "chartValues" $vals "context" $ctx) -}}
+{{- $subNs := default $ctx.Release.Namespace $vals.namespaceOverride -}}
+{{- $appNs := include "global.namespace" $ctx -}}
+{{- if ne $subNs $appNs -}}
+{{- fail (printf "audit-trail: the bundled %s keeps its password in namespace %q and the service runs in %q, and a pod reads no Secret of another namespace. Install the release in %q, set %s.namespaceOverride to it, or set %s.auth.existingSecret." $sub $subNs $appNs $appNs $sub $sub) -}}
+{{- end -}}
 {{- end -}}
 {{- /* The key is renamable once an existing Secret is named; `.key` is the generated Secret's key and the fallback. */ -}}
 {{- $key := .key -}}

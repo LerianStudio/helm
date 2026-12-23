@@ -11,7 +11,7 @@ maintainers:
   - name: "Lerian Studio"
     email: "support@lerian.studio"
 version: 3.4.4
-appVersion: "3.11.2"
+appVersion: "3.11.3"
 keywords:
   - bank-transfer
   - ted

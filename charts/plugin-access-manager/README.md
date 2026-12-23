@@ -56,6 +56,9 @@ Before upgrading from an earlier version:
    Console refuses every sign-in and session refresh, from a listed address or
    not. A wrong value in any other service makes it answer `403` `AUT-0021` to
    the calls of Product Console.
+   An empty value in `auth` or in any other service but Product Console gives no
+   error: `auth` lets those calls through without checking the list. So confirm
+   the value itself, not the absence of `403`.
 4. Upgrade the chart. If you pin image tags, move `auth` and `identity` together.
    Do not change a list during the rollout, and reload every open security page
    after it.

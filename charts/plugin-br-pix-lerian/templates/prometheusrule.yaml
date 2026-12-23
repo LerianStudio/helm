@@ -1,0 +1,33 @@
+{{- if and .Values.spi.enabled ((.Values.monitoring).prometheusRule).enabled }}
+{{- /* The second term catches the first park of a new series, which increase() cannot see. */}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "plugin-br-pix-lerian.name" . }}-alerts
+  namespace: {{ include "global.namespace" . }}
+  labels:
+    {{- include "plugin-br-pix-lerian.labels" (dict "context" . "component" "spi") | nindent 4 }}
+    {{- with .Values.monitoring.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: spi-inbound-credit-parked
+      interval: 1m
+      rules:
+        - alert: PixInboundCreditParked
+          expr: |-
+            (sum by (ispb, kind, reason, class, code, flow) (increase(pix_transfers_credit_parked_total[10m])) > 0)
+            or
+            sum by (ispb, kind, reason, class, code, flow) (
+              pix_transfers_credit_parked_total
+              unless
+              pix_transfers_credit_parked_total offset 10m
+            )
+          for: 0m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Received Pix {{ `{{ $labels.kind }}` }} not credited ({{ `{{ or $labels.class $labels.reason }}` }}), ISPB {{ `{{ $labels.ispb }}` }}"
+            description: "An incoming Pix (kind transfer) or returned Pix (kind refund) settled at BACEN, but its ledger credit did not post: the money waits in PROCESSING for the account holder (ISPB {{ `{{ $labels.ispb }}` }}, class {{ `{{ $labels.class }}` }}, reason {{ `{{ $labels.reason }}` }}, code {{ `{{ $labels.code }}` }}, flow {{ `{{ $labels.flow }}` }}). The plugin retries classes routing-missing (apply the route of the flow), antifraud-unavailable (restore the antifraud), ledger-unavailable (restore the ledger or fix its configuration) and uncertain (repeated for 45 minutes only, then check the ledger). Classes antifraud-refused and refused wait for a person: decide or fix the cause, then call POST /spi/v1/transfers/{id}/credit or /spi/v1/refunds/{id}/credit. A park with a reason label and no class is not retried: a person credits it through the same route. outcome_unknown and settle_interrupted: call at once. account_blocked and ledger_refused: fix the cause first, because the first call starts a 45-minute limit."
+{{- end }}

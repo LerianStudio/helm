@@ -50,10 +50,12 @@ Before upgrading from an earlier version:
    the current address it shows is the person's real one. If it is private or a
    pod address, set the `TRUSTED_PROXIES` of the Product Console chart first.
 3. Check that `auth.configmap.TRUSTED_PROXIES`,
-   `identity.configmap.TRUSTED_PROXIES` and the `TRUSTED_PROXIES` of every
-   product cover the network Product Console calls them from. In an organization
-   with a list, a wrong value in `auth` or in Product Console refuses every
-   sign-in and session refresh, from a listed address or not (`403` `AUT-0021`).
+   `identity.configmap.TRUSTED_PROXIES` and the `TRUSTED_PROXIES` of the Tenant
+   Manager and of every product cover the network Product Console calls them
+   from. In an organization with a list, a wrong value in `auth` or in Product
+   Console refuses every sign-in and session refresh, from a listed address or
+   not. A wrong value in any other service makes it answer `403` `AUT-0021` to
+   the calls of Product Console.
 4. Upgrade the chart. If you pin image tags, move `auth` and `identity` together.
    Do not change a list during the rollout, and reload every open security page
    after it.

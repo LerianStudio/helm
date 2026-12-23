@@ -93,7 +93,7 @@
     [
       "@semantic-release/exec",
       {
-        "prepareCmd": "PACKAGE_DIR=$(mktemp -d) && STAGE=$(mktemp -d)/$(basename \"$PWD\") && cp -R . \"$STAGE\" && rm -f \"$STAGE/.releaserc.json\" \"$STAGE/package.json\" \"$STAGE/package-lock.json\" && helm package \"$STAGE\" --destination \"$PACKAGE_DIR\" && set -- \"$PACKAGE_DIR\"/*.tgz && [ \"$#\" -eq 1 ] && helm push \"$1\" oci://ghcr.io/lerianstudio && helm push \"$1\" oci://registry-1.docker.io/lerianstudio"
+        "prepareCmd": "push() { for delay in 0 5 15 30 60; do sleep \"$delay\"; helm push \"$1\" \"$2\" && return 0; done; return 1; }; PACKAGE_DIR=$(mktemp -d) && STAGE=$(mktemp -d)/$(basename \"$PWD\") && cp -R . \"$STAGE\" && rm -f \"$STAGE/.releaserc.json\" \"$STAGE/package.json\" \"$STAGE/package-lock.json\" && helm package \"$STAGE\" --destination \"$PACKAGE_DIR\" && set -- \"$PACKAGE_DIR\"/*.tgz && [ \"$#\" -eq 1 ] && push \"$1\" oci://ghcr.io/lerianstudio && push \"$1\" oci://registry-1.docker.io/lerianstudio"
       }
     ],
     [

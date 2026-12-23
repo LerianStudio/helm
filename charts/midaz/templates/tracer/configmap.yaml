@@ -103,9 +103,13 @@ data:
   RESERVATION_REAPER_ENABLED: {{ hasKey $cm "RESERVATION_REAPER_ENABLED" | ternary (toString (index $cm "RESERVATION_REAPER_ENABLED")) "true" | quote }}
   RESERVATION_REAPER_INTERVAL_SECONDS: {{ $cm.RESERVATION_REAPER_INTERVAL_SECONDS | default "30" | quote }}
   RESERVATION_LONG_LIVED_TTL_HOURS: {{ $cm.RESERVATION_LONG_LIVED_TTL_HOURS | default "720" | quote }}
-  # RULE SYNC — worker polling for rule changes, cache staleness and delta overlap.
+  # RULE SYNC — worker polling for rule changes and delta overlap (plus the cache staleness
+  # threshold, rendered only for tracer tags below 4.8.0-beta.42, the first that retired it).
   RULE_SYNC_POLL_INTERVAL_SECONDS: {{ $cm.RULE_SYNC_POLL_INTERVAL_SECONDS | default "10" | quote }}
+  {{- if include "midaz.tracerRuleSyncStalenessApplies" . }}
+  # Tracer 4.8.0-beta.42 retired the staleness setting and ignores it; older tags still read it.
   RULE_SYNC_STALENESS_THRESHOLD_SECONDS: {{ $cm.RULE_SYNC_STALENESS_THRESHOLD_SECONDS | default "50" | quote }}
+  {{- end }}
   RULE_SYNC_OVERLAP_BUFFER_SECONDS: {{ $cm.RULE_SYNC_OVERLAP_BUFFER_SECONDS | default "2" | quote }}
   {{- if include "midaz.belowHealthMin" (dict "component" .Values.tracer "context" .) }}
   # READINESS — drain grace on shutdown (images below the health preset).

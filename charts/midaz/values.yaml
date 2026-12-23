@@ -1288,6 +1288,19 @@ postgresql:
       max_wal_senders = 20
       wal_keep_size = 512MB
       max_replication_slots = 20
+      # max_locks_per_transaction: midaz 4.8.0 scales its lock-floor check by PARTITION_LOCK_CHECK_PODS
+      # (the chart passes the ledger HPA max, 9) and counts transaction_intention. With the PostgreSQL
+      # default 64 the daily partition `ensure` exits 1 (lock_table_below_floor) from about 20
+      # partitions per table, roughly 11 months after a new database (9 on the default monthly layout,
+      # +12 a year). 512 is the top of the range midaz measured with 500 connections: it covers the
+      # ensure check for about 12 years and runtime planning by up to 500 sessions (the chart's pools)
+      # for about 5.9 years, counting the ledger alone (midaz says to multiply when the tracer database
+      # shares the instance, which roughly halves that). See midaz
+      # docs/infra/migrations.md ("Floor") at v4.8.0.
+      # Keep the same value in both blocks (a standby below the primary refuses to start); each
+      # extendedConfiguration is a whole string, so set it in both if you override either.
+      # An external PostgreSQL needs the same setting, set by its operator.
+      max_locks_per_transaction = 512
     extraEnvVars:
       - name: POSTGRESQL_WAL_LEVEL
         value: "logical"
@@ -1312,6 +1325,8 @@ postgresql:
       max_wal_senders = 20
       max_replication_slots = 20
       wal_keep_size = 512MB
+      # max_locks_per_transaction: same value as the primary (see postgresql.primary).
+      max_locks_per_transaction = 512
     extraEnvVars:
       - name: POSTGRESQL_WAL_LEVEL
         value: "logical"

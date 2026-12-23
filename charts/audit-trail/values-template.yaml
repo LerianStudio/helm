@@ -1,0 +1,50 @@
+# Template values for a single-tenant audit-trail installation
+# Copy this file and customize for your environment
+
+namespaceOverride: "audit-trail"
+
+global:
+  # The service connects to PostgreSQL and Redis over TLS only; plaintext needs
+  # audit-trail.configmap.ALLOW_INSECURE_TLS "true" (and a non-production environment).
+  datastores:
+    postgres:
+      ssl: "require"
+      host: "my-rds.example.com"
+      user: "audit-trail"
+    redis:
+      tls: true
+      host: "my-elasticache.example.com:6379"
+  # Env-wide telemetry (enabled/endpoint/deployment-env).
+  observability: {}
+  #   enabled: true
+  #   otlpEndpoint: "https://otel-collector:4317"
+  #   allowInsecureOtel: "reason"   # only with a plaintext endpoint (no https://)
+  # Env-wide Access Manager auth. Required in production.
+  auth:
+    enabled: true
+    host: "http://plugin-access-manager-auth:4000"
+  # Broker the products publish their audit events to. Required while the consumer is on.
+  streaming:
+    brokers: "my-broker.example.com:9093"
+    tlsEnabled: true
+    saslMechanism: "SCRAM-SHA-512"
+    saslUsername: "audit-trail"
+  # Multi-tenant installation: also set audit-trail.configmap.MULTI_TENANT_ENABLED "true".
+  # The Tenant Manager URL must be https. No broker is needed: each client's broker is served by the Tenant Manager.
+  multiTenant: {}
+  #   url: "https://tenant-manager.example.com"
+  #   redisHost: "my-elasticache.example.com"   # no port
+  #   redisTls: true
+
+audit-trail:
+  # The audit-trail images are internal: pull them with a secret that can read ghcr.io/lerianstudio.
+  imagePullSecrets:
+    - name: ghcr-pull
+  configmap:
+    # CIDRs of the proxies in front of the service (nothing broader than /8).
+    TRUSTED_PROXIES: "10.0.10.0/24"
+  # Fill from your secret store; never commit real values.
+  secrets:
+    POSTGRES_PASSWORD: ""
+    REDIS_PASSWORD: ""
+    STREAMING_SASL_PASSWORD: ""

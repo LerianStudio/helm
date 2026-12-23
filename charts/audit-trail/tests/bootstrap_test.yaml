@@ -1,0 +1,106 @@
+suite: audit-trail bootstrap postgres
+templates:
+  - templates/bootstrap-postgres.yaml
+  - templates/bootstrap-secret.yaml
+release:
+  name: audit-trail
+  namespace: audit-trail
+set:
+  global.datastores.postgres.host: pg.example
+  global.datastores.redis.host: redis.example
+  global.externalPostgresDefinitions.enabled: true
+  global.externalPostgresDefinitions.connection.host: pg.example
+  global.externalPostgresDefinitions.postgresAdminLogin.password: admin-pw-literal
+  global.externalPostgresDefinitions.auditTrailCredentials.password: audit-trail-pw-literal
+tests:
+  - it: reads both passwords from a Secret, never as literal env values
+    template: templates/bootstrap-postgres.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_ADMIN_PASSWORD
+            valueFrom: {secretKeyRef: {name: audit-trail-bootstrap, key: DB_ADMIN_PASSWORD}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PASSWORD_AUDIT_TRAIL
+            valueFrom: {secretKeyRef: {name: audit-trail-bootstrap, key: DB_PASSWORD_AUDIT_TRAIL}}
+
+  - it: holds the passwords in a chart-managed Secret
+    template: templates/bootstrap-secret.yaml
+    asserts:
+      - equal:
+          path: data.DB_ADMIN_PASSWORD
+          value: YWRtaW4tcHctbGl0ZXJhbA==
+      - equal:
+          path: data.DB_PASSWORD_AUDIT_TRAIL
+          value: YXVkaXQtdHJhaWwtcHctbGl0ZXJhbA==
+
+  - it: points at the existing secrets and renders no Secret of its own
+    set:
+      global.externalPostgresDefinitions.postgresAdminLogin.useExistingSecret.name: adm
+      global.externalPostgresDefinitions.auditTrailCredentials.useExistingSecret.name: chr
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/bootstrap-secret.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_ADMIN_PASSWORD
+            valueFrom: {secretKeyRef: {name: adm, key: DB_ADMIN_PASSWORD}}
+        template: templates/bootstrap-postgres.yaml
+
+  - it: never grants CREATEDB
+    template: templates/bootstrap-postgres.yaml
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: CREATEDB
+
+  - it: runs the Job as a pre-sync hook after its Secret, so the role and database precede the migrations
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+        template: templates/bootstrap-postgres.yaml
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+        template: templates/bootstrap-postgres.yaml
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-weight"]
+          value: "-1"
+        template: templates/bootstrap-postgres.yaml
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+        template: templates/bootstrap-secret.yaml
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+        template: templates/bootstrap-secret.yaml
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-2"
+        template: templates/bootstrap-secret.yaml
+
+  - it: renders nothing by default
+    set:
+      global.externalPostgresDefinitions.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/bootstrap-postgres.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/bootstrap-secret.yaml
+
+  - it: refuses to render without a role password
+    set:
+      global.externalPostgresDefinitions.auditTrailCredentials.password: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: needs the role password
+        template: templates/bootstrap-postgres.yaml

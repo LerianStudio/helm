@@ -1,0 +1,223 @@
+# Default values for the audit-trail chart.
+nameOverride: "audit-trail"
+fullnameOverride: ""
+namespaceOverride: "audit-trail"
+# -- Extra labels added to the metadata of every resource this chart renders
+# (including pod templates). Never added to selectors.
+commonLabels: {}
+global:
+  # -- Managed-cloud topology preset: aws | gcp | azure (unset = bundled in-cluster infra).
+  cloud: ""
+  # -- Env-wide shared datastore masks; a native audit-trail.configmap.<KEY> overrides them.
+  # Fields: postgres.{host,port,user,ssl}, redis.{host,tls}.
+  datastores: {}
+  # -- Env-wide telemetry (lerian-common.otel.env): enabled, otlpEndpoint, deploymentEnvironment, allowInsecureOtel.
+  observability: {}
+  # -- Env-wide Access Manager auth (lerian-common.auth.env): enabled, host. On by default: with it off every route
+  # is open and, in multi-tenant mode, an unsigned token selects any client's records. Turn it off only in a development install.
+  auth:
+    enabled: "true"
+  # -- Env-wide multi-tenant infra (lerian-common.multiTenant.env), used when audit-trail.configmap.MULTI_TENANT_ENABLED is "true".
+  # Fields: url (https only), redisHost (no port), redisPort, redisTls (set true: the tenant-events Redis password
+  # otherwise crosses the network in clear).
+  multiTenant: {}
+  # -- Env-wide broker of a single-tenant install (lerian-common.streaming.env), read while the consumer or the
+  # producer is on. Fields: brokers, tlsEnabled, saslMechanism, saslUsername.
+  streaming: {}
+  # -- Bootstrap job for an external PostgreSQL: creates the audit-trail role and database.
+  externalPostgresDefinitions:
+    enabled: false
+    connection:
+      host: ""
+      port: "5432"
+    postgresAdminLogin:
+      useExistingSecret:
+        # -- Name of an existing secret holding DB_USER_ADMIN and DB_ADMIN_PASSWORD
+        name: ""
+      username: "postgres"
+      # -- No default: this Job only runs against an EXTERNAL database.
+      password: ""
+    auditTrailCredentials:
+      useExistingSecret:
+        # -- Name of an existing secret holding DB_PASSWORD_AUDIT_TRAIL
+        name: ""
+      # -- Password of the audit-trail role. Must match audit-trail.secrets.POSTGRES_PASSWORD.
+      password: ""
+audit-trail:
+  # -- Service name
+  name: audit-trail
+  # -- Enable or disable the service
+  enabled: true
+  # -- Replicas. Ingestion is bounded by the topic partitions and PostgreSQL, not by CPU, so there is no autoscaler.
+  replicaCount: 2
+  # -- Seconds the pod keeps serving after SIGTERM, then seconds the service has to finish its requests and the
+  # consumer. The grace period is drain + shutdown + 10.
+  health:
+    drainSeconds: 15
+    shutdownSeconds: 30
+  revisionHistoryLimit: 10
+  image:
+    repository: ghcr.io/lerianstudio/audit-trail
+    pullPolicy: IfNotPresent
+    # -- Defaults to appVersion when empty; the chart refuses tags below 1.0.0-beta.20
+    tag: "1.0.0-beta.21"
+  # -- Pull secrets for ghcr.io: the audit-trail images are internal, so an install needs one
+  imagePullSecrets: []
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext:
+    runAsGroup: 65532
+    runAsUser: 65532
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    seccompProfile:
+      type: RuntimeDefault
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+  pdb:
+    enabled: true
+    annotations: {}
+  service:
+    type: ClusterIP
+    # -- API port, also the port of /health, /readyz and /metrics. Must equal SERVER_ADDRESS.
+    port: 8080
+    annotations: {}
+  ingress:
+    enabled: false
+    className: "nginx"
+    annotations: {}
+    hosts:
+      - host: "audit-trail.example.com"
+        paths:
+          # The API lives under /v1. /metrics and /readyz share the port and must not leave the cluster.
+          - path: /v1
+            pathType: Prefix
+    tls: []
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+  nodeSelector: {}
+  tolerations: {}
+  affinity: {}
+  otel:
+    # -- Ship to the node-local collector at $(HOST_IP):4317 (ALLOW_INSECURE_OTEL carries the plaintext reason)
+    enabled: false
+  # -- Non-secret environment, one key per variable the service reads. Empty values are not rendered.
+  # Connection endpoints (POSTGRES_HOST/PORT/USER/SSLMODE, REDIS_HOST/TLS) resolve from global.datastores
+  # unless set here. A key set here wins over every chart default; any variable the service reads can be added.
+  # MULTI_TENANT_* pass only while MULTI_TENANT_ENABLED is "true"; STREAMING_* only while the consumer or the producer is on.
+  # @default -- templates/configmap.yaml
+  configmap:
+    # Read by the production guards. ENVIRONMENT_NAME alone does not turn them on.
+    ENV_NAME: "production"
+    # "saas" in Lerian's cloud: the service then refuses a connection without TLS.
+    DEPLOYMENT_MODE: ""
+    # CIDRs of the proxies in front of the service (nothing broader than /8). Without it the client address is not forwarded.
+    TRUSTED_PROXIES: ""
+    # Multi-tenant mode: records go to each client's own database, named by the Tenant Manager.
+    MULTI_TENANT_ENABLED: "false"
+    # Ingestion of the audit events the products publish. Off stores nothing and still reports healthy.
+    AUDIT_CONSUMER_ENABLED: "true"
+    # Accept events only from these products, by name. Empty admits any product the broker lets write.
+    AUDIT_CONSUMER_SOURCES: ""
+    # The service's own events (who read the trail). Both "true" or both "false".
+    STREAMING_ENABLED: "false"
+    OUTBOX_ENABLED: "false"
+    POSTGRES_NAME: "audit-trail"
+    # Per client pool in multi-tenant mode, and per replica: lower it there.
+    POSTGRES_MAX_OPEN_CONNS: "25"
+  # -- Secrets. Empty values are not rendered. MULTI_TENANT_* are rendered in multi-tenant mode and STREAMING_* while
+  # the consumer or the producer is on.
+  # @default -- templates/secrets.yaml
+  secrets:
+    # -- PostgreSQL password. Production refuses to boot without it.
+    POSTGRES_PASSWORD: ""
+    # -- Redis password (empty if auth disabled)
+    REDIS_PASSWORD: ""
+    # -- Broker SASL password, when a SASL mechanism is set
+    STREAMING_SASL_PASSWORD: ""
+    # -- Base64 PEM of the private CA that signs the broker certificate (empty uses the system trust pool)
+    STREAMING_TLS_CA_CERT: ""
+    # -- Tenant Manager service API key (required in multi-tenant mode)
+    MULTI_TENANT_SERVICE_API_KEY: ""
+    # -- Tenant events Redis password (empty if auth disabled)
+    MULTI_TENANT_REDIS_PASSWORD: ""
+  # -- Existing secret name; the chart then renders no Secret of its own
+  useExistingSecret: false
+  existingSecretName: ""
+  serviceAccount:
+    create: true
+    annotations: {}
+    # @default -- `audit-trail.fullname`
+    name: ""
+# -- Postgres schema migrations, applied by a hook Job after the Deployment exists. The service opens the
+# installation database in both modes, so the Job runs in both; a missing table is retried, never dead-lettered.
+migrations:
+  # -- Render the migrations Job
+  enabled: true
+  image:
+    # -- Runner image. Never the service image: it has no `migrate` binary. The Job refuses an empty value.
+    repository: ghcr.io/lerianstudio/audit-trail-migrations
+    # -- Defaults to appVersion when empty, which every chart release rewrites
+    tag: ""
+    pullPolicy: IfNotPresent
+  imagePullSecrets: []
+  # -- Extra annotations merged onto the Job (the ArgoCD and helm hook annotations are always emitted)
+  annotations: {}
+  waitImage: busybox:1.37
+  # -- Override the connection. Empty values resolve from the same datastores mask the workload uses.
+  postgres:
+    host: ""
+    port: ""
+    user: ""
+    database: ""
+    sslMode: ""
+    passwordSecret:
+      name: ""
+      key: POSTGRES_PASSWORD
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+# Only declared so values.schema.json has a property for the dependency key Helm coalesces into .Values.
+lerian-common-helm: {}
+# Bundled datastores, DISABLED by default: Postgres and Valkey are external unless enabled. When enabled the
+# hosts default to the subchart Services and the passwords are read from the subchart's own Secret.
+postgresql:
+  enabled: false
+  external: true
+  global:
+    security:
+      allowInsecureImages: true
+  image:
+    repository: bitnamisecure/postgresql
+    tag: ""
+    digest: "sha256:db2312d9b243afa8c3b3f5496e478d17d0dff9791d06f3b93b9567abd86ae92f"
+  auth:
+    username: "audit-trail"
+    database: "audit-trail"
+    # Empty: the subchart generates a random password in its own Secret.
+    password: ""
+valkey:
+  enabled: false
+  external: true
+  global:
+    security:
+      allowInsecureImages: true
+  image:
+    repository: bitnamisecure/valkey
+    tag: ""
+    digest: "sha256:5d43ca8bb57aa263ef78d1684dbf1e4b4f63844727eafdd5ea2b0e102a25b141"
+  auth:
+    enabled: true

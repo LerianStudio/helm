@@ -1,0 +1,138 @@
+suite: audit-trail configmap and secret
+templates:
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: audit-trail
+  namespace: audit-trail
+set:
+  global.datastores.postgres.host: pg.example
+  global.datastores.redis.host: redis.example
+  global.streaming.brokers: broker.example:9093
+  global.streaming.tlsEnabled: true
+  global.streaming.saslMechanism: SCRAM-SHA-512
+  global.streaming.saslUsername: audit-trail
+  audit-trail.secrets.STREAMING_SASL_PASSWORD: fixture-sasl
+tests:
+  - it: defaults to the production posture with auth on and the consumer on
+    template: templates/configmap.yaml
+    asserts:
+      - equal: {path: 'data.ENV_NAME', value: production}
+      - equal: {path: 'data.PLUGIN_AUTH_ENABLED', value: "true"}
+      - equal: {path: 'data.AUDIT_CONSUMER_ENABLED', value: "true"}
+      - equal: {path: 'data.MULTI_TENANT_ENABLED', value: "false"}
+      - equal: {path: 'data.STREAMING_ENABLED', value: "false"}
+      - equal: {path: 'data.OUTBOX_ENABLED', value: "false"}
+      - equal: {path: 'data.POSTGRES_SSLMODE', value: require}
+      - notExists: {path: 'data.ENVIRONMENT_NAME'}
+
+  - it: gives the consumer its broker, TLS and SASL user while streaming is off
+    template: templates/configmap.yaml
+    asserts:
+      - equal: {path: 'data.STREAMING_BROKERS', value: "broker.example:9093"}
+      - equal: {path: 'data.STREAMING_TLS_ENABLED', value: "true"}
+      - equal: {path: 'data.STREAMING_SASL_MECHANISM', value: SCRAM-SHA-512}
+      - equal: {path: 'data.STREAMING_SASL_USERNAME', value: audit-trail}
+      - equal: {path: 'data.STREAMING_ENABLED', value: "false"}
+
+  - it: pins the CloudEvents source to the roster name
+    template: templates/configmap.yaml
+    set:
+      audit-trail.configmap.STREAMING_CLOUDEVENTS_SOURCE: ledger
+    asserts:
+      - equal: {path: 'data.STREAMING_CLOUDEVENTS_SOURCE', value: audit-trail}
+      - equal: {path: 'data.STREAMING_CLIENT_ID', value: audit-trail}
+
+  - it: renders no broker setting while the consumer and the producer are off
+    template: templates/configmap.yaml
+    set:
+      audit-trail.configmap.AUDIT_CONSUMER_ENABLED: "false"
+      audit-trail.configmap.STREAMING_TLS_ENABLED: "true"
+    asserts:
+      - notExists: {path: 'data.STREAMING_BROKERS'}
+      - notExists: {path: 'data.STREAMING_TLS_ENABLED'}
+      - notExists: {path: 'data.STREAMING_CLOUDEVENTS_SOURCE'}
+      - equal: {path: 'data.STREAMING_ENABLED', value: "false"}
+
+  - it: renders the broker settings for the producer alone
+    template: templates/configmap.yaml
+    set:
+      audit-trail.configmap.AUDIT_CONSUMER_ENABLED: "false"
+      audit-trail.configmap.STREAMING_ENABLED: "true"
+      audit-trail.configmap.OUTBOX_ENABLED: "true"
+    asserts:
+      - equal: {path: 'data.STREAMING_BROKERS', value: "broker.example:9093"}
+      - equal: {path: 'data.STREAMING_ENABLED', value: "true"}
+
+  - it: keeps the SASL password in the Secret, once
+    template: templates/secrets.yaml
+    asserts:
+      - equal: {path: 'stringData.STREAMING_SASL_PASSWORD', value: fixture-sasl}
+
+  - it: refuses SASL without a password
+    template: templates/secrets.yaml
+    set:
+      audit-trail.secrets.STREAMING_SASL_PASSWORD: ""
+    asserts:
+      - failedTemplate: {errorPattern: STREAMING_SASL_PASSWORD}
+
+  - it: never renders a credential or the CA in the ConfigMap
+    template: templates/configmap.yaml
+    set:
+      audit-trail.configmap.POSTGRES_PASSWORD: leak
+      audit-trail.configmap.REDIS_PASSWORD: leak
+      audit-trail.configmap.STREAMING_SASL_PASSWORD: leak
+      audit-trail.configmap.STREAMING_TLS_CA_CERT: leak
+      audit-trail.configmap.MULTI_TENANT_SERVICE_API_KEY: leak
+    asserts:
+      - notExists: {path: 'data.POSTGRES_PASSWORD'}
+      - notExists: {path: 'data.REDIS_PASSWORD'}
+      - notExists: {path: 'data.STREAMING_SASL_PASSWORD'}
+      - notExists: {path: 'data.STREAMING_TLS_CA_CERT'}
+      - notExists: {path: 'data.MULTI_TENANT_SERVICE_API_KEY'}
+
+  - it: lets an operator key win over the chart
+    template: templates/configmap.yaml
+    set:
+      audit-trail.configmap.POSTGRES_USER: custom
+      audit-trail.configmap.POSTGRES_MAX_OPEN_CONNS: "7"
+      audit-trail.configmap.AUDIT_CONSUMER_SOURCES: "ledger,matcher"
+    asserts:
+      - equal: {path: 'data.POSTGRES_USER', value: custom}
+      - equal: {path: 'data.POSTGRES_MAX_OPEN_CONNS', value: "7"}
+      - equal: {path: 'data.AUDIT_CONSUMER_SOURCES', value: "ledger,matcher"}
+
+  - it: leaves TRUSTED_PROXIES and DEPLOYMENT_MODE unset until the operator sets them
+    template: templates/configmap.yaml
+    asserts:
+      - notExists: {path: 'data.TRUSTED_PROXIES'}
+      - notExists: {path: 'data.DEPLOYMENT_MODE'}
+
+  - it: carries no variable nothing reads
+    template: templates/configmap.yaml
+    asserts:
+      - notExists: {path: 'data.STREAMING_IMPORTANT_EMIT_TIMEOUT_MS'}
+
+  - it: names the observability settings from global.observability
+    template: templates/configmap.yaml
+    set:
+      global.observability.enabled: "true"
+      global.observability.otlpEndpoint: otel.example:4317
+    asserts:
+      - equal: {path: 'data.ENABLE_TELEMETRY', value: "true"}
+      - equal: {path: 'data.OTEL_EXPORTER_OTLP_ENDPOINT', value: otel.example:4317}
+
+  - it: renders ALLOW_INSECURE_OTEL from global.observability
+    template: templates/configmap.yaml
+    set:
+      global.observability.allowInsecureOtel: "reason"
+    asserts:
+      - equal: {path: 'data.ALLOW_INSECURE_OTEL', value: "reason"}
+
+  - it: lets audit-trail.configmap.ALLOW_INSECURE_OTEL win over the global
+    template: templates/configmap.yaml
+    set:
+      global.observability.allowInsecureOtel: "reason"
+      audit-trail.configmap.ALLOW_INSECURE_OTEL: "other"
+    asserts:
+      - equal: {path: 'data.ALLOW_INSECURE_OTEL', value: "other"}

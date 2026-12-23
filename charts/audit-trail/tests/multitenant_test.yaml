@@ -1,0 +1,97 @@
+suite: audit-trail multi-tenant wiring
+templates:
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+  - templates/deployment.yaml
+release:
+  name: audit-trail
+  namespace: audit-trail
+set:
+  global.datastores.postgres.host: pg.example
+  global.datastores.redis.host: redis.example
+tests:
+  - it: renders no multi-tenant key and no such secret while the mode is off
+    set:
+      audit-trail.configmap.MULTI_TENANT_URL: https://tenant-manager.example
+      audit-trail.secrets.MULTI_TENANT_SERVICE_API_KEY: fixture-key
+    asserts:
+      - equal: {path: 'data.MULTI_TENANT_ENABLED', value: "false"}
+        template: templates/configmap.yaml
+      - notExists: {path: 'data.MULTI_TENANT_URL'}
+        template: templates/configmap.yaml
+      - notExists: {path: 'stringData.MULTI_TENANT_SERVICE_API_KEY'}
+        template: templates/secrets.yaml
+
+  - it: wires the Tenant Manager and keeps its credentials in the Secret
+    set:
+      audit-trail.configmap.MULTI_TENANT_ENABLED: "true"
+      global.multiTenant.url: https://tenant-manager.example
+      global.multiTenant.redisHost: tm-redis.example
+      audit-trail.secrets.MULTI_TENANT_SERVICE_API_KEY: fixture-key
+      audit-trail.secrets.MULTI_TENANT_REDIS_PASSWORD: fixture-redis-password
+    asserts:
+      - equal: {path: 'data.MULTI_TENANT_ENABLED', value: "true"}
+        template: templates/configmap.yaml
+      - equal: {path: 'data.MULTI_TENANT_URL', value: https://tenant-manager.example}
+        template: templates/configmap.yaml
+      - equal: {path: 'data.MULTI_TENANT_REDIS_HOST', value: tm-redis.example}
+        template: templates/configmap.yaml
+      - notExists: {path: 'data.MULTI_TENANT_SERVICE_API_KEY'}
+        template: templates/configmap.yaml
+      - notExists: {path: 'data.MULTI_TENANT_REDIS_PASSWORD'}
+        template: templates/configmap.yaml
+      - equal: {path: 'stringData.MULTI_TENANT_SERVICE_API_KEY', value: fixture-key}
+        template: templates/secrets.yaml
+      - equal: {path: 'stringData.MULTI_TENANT_REDIS_PASSWORD', value: fixture-redis-password}
+        template: templates/secrets.yaml
+
+  - it: needs no broker, takes the private CA and the plaintext opt-in from the ConfigMap, and keeps the producer off
+    set:
+      audit-trail.configmap.MULTI_TENANT_ENABLED: "true"
+      audit-trail.configmap.STREAMING_TLS_ENABLED: "true"
+      audit-trail.configmap.STREAMING_SASL_ALLOW_PLAINTEXT: "true"
+      audit-trail.configmap.POSTGRES_MAX_OPEN_CONNS: "5"
+      global.multiTenant.url: https://tenant-manager.example
+      global.multiTenant.redisHost: tm-redis.example
+      audit-trail.secrets.MULTI_TENANT_SERVICE_API_KEY: fixture-key
+      audit-trail.secrets.STREAMING_TLS_CA_CERT: fixture-ca
+    asserts:
+      - notExists: {path: 'data.STREAMING_BROKERS'}
+        template: templates/configmap.yaml
+      - equal: {path: 'data.STREAMING_TLS_ENABLED', value: "true"}
+        template: templates/configmap.yaml
+      - equal: {path: 'data.STREAMING_SASL_ALLOW_PLAINTEXT', value: "true"}
+        template: templates/configmap.yaml
+      - equal: {path: 'data.STREAMING_ENABLED', value: "false"}
+        template: templates/configmap.yaml
+      - equal: {path: 'data.POSTGRES_MAX_OPEN_CONNS', value: "5"}
+        template: templates/configmap.yaml
+      - equal: {path: 'stringData.STREAMING_TLS_CA_CERT', value: fixture-ca}
+        template: templates/secrets.yaml
+
+  - it: refuses the mode without the Tenant Manager URL
+    template: templates/deployment.yaml
+    set:
+      audit-trail.configmap.MULTI_TENANT_ENABLED: "true"
+      global.multiTenant.redisHost: tm-redis.example
+      audit-trail.secrets.MULTI_TENANT_SERVICE_API_KEY: fixture-key
+    asserts:
+      - failedTemplate: {errorPattern: MULTI_TENANT_URL}
+
+  - it: refuses the mode without the events Redis host
+    template: templates/deployment.yaml
+    set:
+      audit-trail.configmap.MULTI_TENANT_ENABLED: "true"
+      global.multiTenant.url: https://tenant-manager.example
+      audit-trail.secrets.MULTI_TENANT_SERVICE_API_KEY: fixture-key
+    asserts:
+      - failedTemplate: {errorPattern: MULTI_TENANT_REDIS_HOST}
+
+  - it: refuses the mode without the service API key
+    set:
+      audit-trail.configmap.MULTI_TENANT_ENABLED: "true"
+      global.multiTenant.url: https://tenant-manager.example
+      global.multiTenant.redisHost: tm-redis.example
+    asserts:
+      - failedTemplate: {errorPattern: MULTI_TENANT_SERVICE_API_KEY}
+        template: templates/secrets.yaml

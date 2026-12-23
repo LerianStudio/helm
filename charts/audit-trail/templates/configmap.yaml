@@ -1,0 +1,61 @@
+{{- if (index .Values "audit-trail").enabled }}
+{{- $cm := (index .Values "audit-trail").configmap | default dict }}
+{{- $d := include "audit-trail.datastoreDefaults" . | fromYaml }}
+{{- $mt := eq (toString (dig "MULTI_TENANT_ENABLED" "false" $cm)) "true" }}
+{{- $consumer := eq (toString (dig "AUDIT_CONSUMER_ENABLED" "false" $cm)) "true" }}
+{{- $producer := eq (toString (dig "STREAMING_ENABLED" "false" $cm)) "true" }}
+{{- $stream := or $consumer $producer }}
+{{- /* Every key goes through one dict so a configmap key set by the operator wins over a chart default
+       and nothing renders twice. */}}
+{{- $out := dict }}
+{{- $_ := set $out "POSTGRES_HOST" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" (default "localhost" $d.pgHost)) | default $d.pgHost) }}
+{{- $_ = set $out "POSTGRES_PORT" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "port" "nativeKey" "POSTGRES_PORT" "default" "5432")) }}
+{{- $_ = set $out "POSTGRES_USER" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "user" "nativeKey" "POSTGRES_USER" "default" "audit-trail")) }}
+{{- $_ = set $out "POSTGRES_SSLMODE" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "postgres" "field" "ssl" "nativeKey" "POSTGRES_SSLMODE" "default" $d.pgSsl)) }}
+{{- $_ = set $out "REDIS_HOST" (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "redis" "field" "host" "nativeKey" "REDIS_HOST" "default" $d.redisHost) | default $d.redisHost) }}
+{{- with (include "lerian-common.datastore.value" (dict "context" $ "configmap" $cm "type" "redis" "field" "tls" "nativeKey" "REDIS_TLS" "default" "")) }}{{ $_ = set $out "REDIS_TLS" . }}{{- end }}
+{{- $_ = merge $out (include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_HOST" "hostDefault" "http://plugin-access-manager-auth:4000") | fromYaml) }}
+{{- $_ = merge $out (include "lerian-common.otel.env" (dict "context" $ "configmap" $cm "endpointDefault" "localhost:4317" "deploymentEnvironmentDefault" "production") | fromYaml) }}
+{{- /* global.observability.allowInsecureOtel; a configmap key of the same name still wins in the loop below. */}}
+{{- $obs := (.Values.global | default dict).observability | default dict }}
+{{- if not (kindIs "invalid" (index $obs "allowInsecureOtel")) }}{{ $_ = set $out "ALLOW_INSECURE_OTEL" (toString (index $obs "allowInsecureOtel")) }}{{- end }}
+{{- $_ = merge $out (include "lerian-common.multiTenant.env" (dict
+      "context" $
+      "configmap" $cm
+      "enabled" $mt
+      "requiredUrl" true "requiredRedisHost" true
+      "emitRedis" true
+      "circuitBreaker" false
+    ) | fromYaml) }}
+{{- /* The consumer reads the broker settings with the producer off, so they follow either of the two. */}}
+{{- $_ = merge $out (include "lerian-common.streaming.env" (dict "context" $ "configmap" $cm "enabled" $stream) | fromYaml) }}
+{{- /* lib-streaming reads no STREAMING_IMPORTANT_EMIT_TIMEOUT_MS. */}}
+{{- $_ = unset $out "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS" }}
+{{- /* Every other variable the service reads: configmap wins; empty values and credentials are skipped.
+       STREAMING_TLS_CA_CERT lives in the Secret. MULTI_TENANT_* pass only in multi-tenant, STREAMING_* only
+       while the consumer or the producer is on (STREAMING_HEALTH_CHECK_TIMEOUT always). */}}
+{{- range $key, $value := $cm }}
+{{- $v := toString $value }}
+{{- if and (ne $v "") (ne $v "<nil>") (not (regexMatch "(PASSWORD|PASS|API_KEY|SECRET)$" $key)) (ne $key "STREAMING_TLS_CA_CERT") (ne $key "STREAMING_IMPORTANT_EMIT_TIMEOUT_MS") (or (not (hasPrefix "MULTI_TENANT_" $key)) $mt) (or (not (hasPrefix "STREAMING_" $key)) (eq $key "STREAMING_HEALTH_CHECK_TIMEOUT") $stream) }}
+{{- $_ = set $out $key $v }}
+{{- end }}
+{{- end }}
+{{- $_ = set $out "MULTI_TENANT_ENABLED" (ternary "true" "false" $mt) }}
+{{- $_ = set $out "STREAMING_ENABLED" (ternary "true" "false" $producer) }}
+{{- /* lib-streaming derives the topics from this name and the broker grants name them: another value refuses boot. */}}
+{{- if $stream }}
+{{- $_ = set $out "STREAMING_CLIENT_ID" "audit-trail" }}
+{{- $_ = set $out "STREAMING_CLOUDEVENTS_SOURCE" "audit-trail" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "audit-trail.fullname" . }}
+  namespace: {{ include "global.namespace" . }}
+  labels:
+    {{- include "audit-trail.labels" (dict "context" . "component" (index .Values "audit-trail").name "name" (index .Values "audit-trail").name) | nindent 4 }}
+data:
+  {{- range $key, $value := $out }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}

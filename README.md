@@ -392,6 +392,19 @@ For implementation and configuration details, see the [README](https://charts.le
 | `1.0.1` | 1.0.0-beta.6 |
 -----------------
 
+### Audit Trail
+
+Audit Trail, the Lerian audit trail service.
+
+For implementation and configuration details, see the [README](https://charts.lerian.studio/charts/audit-trail).
+
+#### Application Version Mapping
+
+| Chart Version | Audit-Trail Version |
+| :---: | :---: |
+| `1.0.0` | 1.0.0-beta.21 |
+-----------------
+
 ### Lerian Consul
 
 Single-node Consul service-discovery backend for lib-service-discovery in BYOC deployments, wrapping the official HashiCorp Consul chart.

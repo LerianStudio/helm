@@ -1,0 +1,10 @@
+{{- if and (index .Values "audit-trail").enabled (index .Values "audit-trail").ingress.enabled }}
+{{- include "lerian-common.ingress" (dict
+      "context" .
+      "ingress" (index .Values "audit-trail").ingress
+      "name" (include "audit-trail.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "audit-trail.labels" (dict "context" . "component" (index .Values "audit-trail").name "name" (index .Values "audit-trail").name))
+      "svcPort" (index .Values "audit-trail").service.port
+    ) }}
+{{- end }}

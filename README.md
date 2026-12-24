@@ -261,7 +261,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Sisbajud Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.8.0` | 1.5.0 | 1.4.0 |
+| `1.9.0` | 1.5.0 | 1.4.0 |
 -----------------
 
 ### Plugin BR TED Lerian

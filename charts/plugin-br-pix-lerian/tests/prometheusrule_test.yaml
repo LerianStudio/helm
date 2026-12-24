@@ -1,0 +1,62 @@
+suite: parked inbound credit alert
+templates:
+  - templates/prometheusrule.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing when the release values have no monitoring block
+    set:
+      monitoring: null
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing when spi is off
+    set:
+      monitoring.prometheusRule.enabled: true
+      spi.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders the parked credit group when enabled
+    set:
+      monitoring.prometheusRule.enabled: true
+      monitoring.prometheusRule.labels: {release: kube-prometheus-stack}
+    asserts:
+      - isKind:
+          of: PrometheusRule
+      - equal:
+          path: metadata.labels.release
+          value: kube-prometheus-stack
+      - lengthEqual:
+          path: spec.groups
+          count: 1
+      - equal:
+          path: spec.groups[0].name
+          value: spi-inbound-credit-parked
+      - equal:
+          path: spec.groups[0].rules[0].alert
+          value: PixInboundCreditParked
+      - equal:
+          path: spec.groups[0].rules[0].expr
+          value: |-
+            (sum by (namespace, k8s_namespace_name, ispb, kind, reason, class, code, flow) (increase(pix_transfers_credit_parked_total[10m])) > 0)
+            or
+            sum by (namespace, k8s_namespace_name, ispb, kind, reason, class, code, flow) (
+              pix_transfers_credit_parked_total
+              unless
+              pix_transfers_credit_parked_total offset 10m
+            )
+      - equal:
+          path: spec.groups[0].rules[0].for
+          value: 0m
+      - equal:
+          path: spec.groups[0].rules[0].labels.severity
+          value: critical
+      - equal:
+          path: spec.groups[0].rules[0].annotations.summary
+          value: "Received Pix {{ $labels.kind }} credit parked ({{ or $labels.class $labels.reason }}), ISPB {{ $labels.ispb }}"
+      - matchRegex:
+          path: spec.groups[0].rules[0].annotations.description
+          pattern: Namespace \{\{ or \$labels\.k8s_namespace_name \$labels\.namespace \}\}

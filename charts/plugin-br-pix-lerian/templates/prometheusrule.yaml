@@ -1,0 +1,42 @@
+{{- if and .Values.spi.enabled ((.Values.monitoring).prometheusRule).enabled }}
+{{- /* The second term catches the first park of a new series, which increase() cannot see. */}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "plugin-br-pix-lerian.name" . }}-alerts
+  namespace: {{ include "global.namespace" . }}
+  labels:
+    {{- include "plugin-br-pix-lerian.labels" (dict "context" . "component" "spi") | nindent 4 }}
+    {{- with .Values.monitoring.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: spi-inbound-credit-parked
+      interval: 1m
+      rules:
+        - alert: PixInboundCreditParked
+          expr: |-
+            (sum by (namespace, k8s_namespace_name, ispb, kind, reason, class, code, flow) (increase(pix_transfers_credit_parked_total[10m])) > 0)
+            or
+            sum by (namespace, k8s_namespace_name, ispb, kind, reason, class, code, flow) (
+              pix_transfers_credit_parked_total
+              unless
+              pix_transfers_credit_parked_total offset 10m
+            )
+          for: 0m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Received Pix {{ `{{ $labels.kind }}` }} credit parked ({{ `{{ or $labels.class $labels.reason }}` }}), ISPB {{ `{{ $labels.ispb }}` }}"
+            description: "An incoming Pix (kind transfer) or returned Pix (kind refund) settled at BACEN, but its ledger credit, or the block due with it, is not confirmed. Namespace {{ `{{ or $labels.k8s_namespace_name $labels.namespace }}` }}, institution ISPB {{ `{{ $labels.ispb }}` }}, class {{ `{{ $labels.class }}` }}, reason {{ `{{ $labels.reason }}` }}, code {{ `{{ $labels.code }}` }}, flow {{ `{{ $labels.flow }}` }}."
+            runbook_url: "https://docs.lerian.studio/en/interfaces/pix-lerian/pix-lerian-spi#credit-a-received-pix-that-is-parked"
+            action: >-
+              Start now: for some causes the credit route posts only until 45 minutes after the park. In the SPI
+              database, list the rows with credit_park_reason set, direction INBOUND and status PROCESSING, in transfers
+              (kind transfer) and in refunds (kind refund): a second park with the same labels does not alert again.
+              The reason there can be newer than the one here: for RETURNED_ON_RAIL the payer already has the money
+              back. Then follow the step for each reason in runbook_url. Never post or reverse the credit by
+              hand in the ledger and never edit the row by SQL: when the guide has no step left, escalate to Lerian
+              support with the transfer or refund ID.
+{{- end }}

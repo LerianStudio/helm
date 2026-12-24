@@ -20,6 +20,11 @@ below.
 
 ## TL;DR
 
+The br-ccs image (`ghcr.io/lerianstudio/br-ccs`) is not public. Before installing, ask Lerian for read access,
+create a ghcr.io pull secret in the namespace you install into and list it under `brCcs.imagePullSecrets` in
+`my-values.yaml` (created by the first command below), or the pods stay in `ImagePullBackOff`. See
+[Image registry and pull credential](docs/UPGRADE-1.1.2.md#image-registry-and-pull-credential).
+
 ```bash
 cp charts/br-ccs/values-template.yaml my-values.yaml   # fill every REQUIRED field
 helm dependency build charts/br-ccs
@@ -28,10 +33,6 @@ helm install br-ccs charts/br-ccs -f my-values.yaml \
 ```
 
 The render fails, naming the variable, until every value the app needs at boot is set.
-
-The br-ccs image (`ghcr.io/lerianstudio/br-ccs`) is not public: ask Lerian for read access and name a
-ghcr.io pull secret in `brCcs.imagePullSecrets`, or the pods stay in `ImagePullBackOff`.
-See [Image registry and pull credential](docs/UPGRADE-1.1.2.md#image-registry-and-pull-credential).
 
 ## Service topology
 

@@ -77,7 +77,7 @@ The chart pulls the application image from GitHub Container Registry. The defaul
 
 This is unchanged from 1.1.1: if the 1.1.1 pods already pull the image, no new secret is needed.
 
-The image is not public: ask Lerian for read access, then create a ghcr.io pull secret in the namespace the pods run in (the release namespace, or `namespaceOverride` when set) and name it in `brCcs.imagePullSecrets`. Read the credential from an environment variable and do not paste it inline. `GHCR_USERNAME` is the GitHub account Lerian granted read access to, and `GHCR_READ_TOKEN` is a personal access token (classic) of that account with the `read:packages` scope:
+The image is not public: ask Lerian for read access, then create a ghcr.io pull secret in the namespace the pods run in (the release namespace, or `namespaceOverride` when set; replace `br-ccs` in the example with that namespace) and name it in `brCcs.imagePullSecrets`. Read the credential from an environment variable and do not paste it inline. `GHCR_USERNAME` is the GitHub account Lerian granted read access to, and `GHCR_READ_TOKEN` is a personal access token (classic) of that account with the `read:packages` scope:
 
 ```bash
 kubectl -n br-ccs create secret docker-registry ghcr-pull \
@@ -92,7 +92,7 @@ brCcs:
     - name: ghcr-pull
 ```
 
-The Deployment and the migrations Job both read `brCcs.imagePullSecrets`.
+Put that block in the values file you pass to `helm install` or `helm upgrade` with `-f`. The Deployment and the migrations Job both read `brCcs.imagePullSecrets`.
 
 If you set `brCcs.image.repository` to `lerianstudio/br-ccs` (as earlier versions of this guide showed), remove that override or set it to `ghcr.io/lerianstudio/br-ccs`, because Docker Hub does not carry 1.2.0 or 1.3.1.
 

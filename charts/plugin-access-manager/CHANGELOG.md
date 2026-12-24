@@ -1,5 +1,14 @@
 # Plugin-access-manager Changelog
 
+## [11.5.4](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.4)
+
+🧰 Maintenance:
+- Updated the bundled Helm chart components to `3.25.0` through an automated update, and added documentation with the upgrade steps for the `3.24.4` release. (#3755, @lerian-studio-midaz-push-bot; #3719, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.5.3...plugin-access-manager-v11.5.4)
+
+---
+
 ## [11.5.3](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.3)
 
 🧰 Maintenance:

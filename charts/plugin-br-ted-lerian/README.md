@@ -127,6 +127,8 @@ plugin-br-ted-lerian:
   otel: {enabled: true}              # also sets OTEL_EXPORTER_OTLP_ENDPOINT=$(HOST_IP):4317 (a collector on the node), which wins over any configured endpoint; global.observability.enabled independently controls ENABLE_TELEMETRY
 ```
 
+`monitoring.prometheusRule.enabled: true` renders a `PrometheusRule` (needs the Prometheus Operator) with the `ted-refused-postings` group: one critical alert per institution, kind, class and code while a credit or refund that the ledger refused or never answered still waits. It needs telemetry on, its metrics in that Prometheus, and an app version that publishes `ted_refused_postings_parked`. The chart's default app version (`1.0.0-beta.86`) does not publish it, so the alert cannot fire until `plugin-br-ted-lerian.image.tag` names a release that does. `monitoring.prometheusRule.labels` adds the labels your Prometheus selects rules by.
+
 `aws.rolesAnywhere` adds the IAM Roles Anywhere sidecar and the IMDS env for workloads outside EKS.
 
 ## Environment variables

@@ -36,7 +36,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Auth Version | Identity Version | Caradhras Version |
 | :---: | :---: | :---: | :---: |
-| `11.5.3` | 3.24.4 | 3.24.4 | 2.8.3 |
+| `11.5.4` | 3.25.0 | 3.25.0 | 2.8.3 |
 -----------------
 
 ### Plugin Fees Helm Chart
@@ -76,7 +76,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | bankTransfer Version |
 | :---: | :---: |
-| `3.4.3` | 3.11.1 |
+| `3.4.5` | 3.11.3 |
 -----------------
 
 
@@ -145,7 +145,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `3.4.0` | 1.8.0 |
+| `3.4.1` | 1.8.0 |
 -----------------
 
 ### Fetcher
@@ -213,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.30` | 3.27.0 |
+| `4.5.34` | 3.32.0 |
 -----------------
 
 ### Plugin BC Correios
@@ -247,7 +247,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.8.1` | 1.5.1 | 1.5.1 |
+| `1.8.2` | 1.5.1 | 1.5.1 |
 | `1.1.0` | `1.0.0-beta.109` | `1.0.0-beta.109` |
 -----------------
 
@@ -261,7 +261,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Sisbajud Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.7.0` | 1.5.0 | 1.4.0 |
+| `1.9.1` | 1.5.0 | 1.4.0 |
 -----------------
 
 ### Plugin BR TED Lerian
@@ -274,7 +274,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `1.3.0` | 1.0.0-beta.86 |
+| `1.4.1` | 1.0.0-beta.86 |
 -----------------
 
 ### BR STA
@@ -352,7 +352,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.6` | 1.12.1 |
+| `4.0.9` | 1.13.0 |
 -----------------
 
 ### Lerian Common (Library)

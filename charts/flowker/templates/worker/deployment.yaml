@@ -14,6 +14,7 @@
 {{- $otelEnabled := eq (dig "otel" "enabled" false .Values.flowker | toString) "true" -}}
 {{- $rolesAnywhereEnabled := eq (include "flowker.awsRolesAnywhere.enabled" .) "true" -}}
 {{- $licenseSecret := include "flowker.licenseFileSecret" .Values.flowker -}}
+{{- $xsdEnabled := eq (include "flowker.xsdValidator.enabled" .) "true" -}}
 {{- $h := include "flowker.worker.health" . | fromYaml -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -107,7 +108,7 @@ spec:
           {{- if $licenseSecret }}
           {{- include "flowker.licenseFileMount" . | nindent 10 }}
           {{- end }}
-        {{- if eq (include "flowker.xsdValidator.enabled" .) "true" }}
+        {{- if $xsdEnabled }}
         {{- include "flowker.xsdValidatorContainer" (dict "context" $) | nindent 8 }}
         {{- end }}
         {{- if $rolesAnywhereEnabled }}
@@ -115,11 +116,14 @@ spec:
         {{- end }}
       {{- if $rolesAnywhereEnabled }}
       {{- include "lerian-common.rolesAnywhere.volume" (dict "aws" .Values.aws "iamTlsDefault" "flowker-iam-tls") | nindent 6 }}
-      {{- else if $licenseSecret }}
+      {{- else if or $licenseSecret $xsdEnabled }}
       volumes:
       {{- end }}
       {{- if $licenseSecret }}
       {{- include "flowker.licenseFileVolume" $licenseSecret | nindent 8 }}
+      {{- end }}
+      {{- if $xsdEnabled }}
+      {{- include "flowker.xsdValidatorVolume" . | nindent 8 }}
       {{- end }}
       {{- if or $w.nodeSelector $w.affinity $w.tolerations }}
       {{- include "lerian-common.scheduling" $w | nindent 6 }}

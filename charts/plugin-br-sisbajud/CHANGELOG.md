@@ -1,5 +1,14 @@
 # Plugin-br-sisbajud Changelog
 
+## [1.9.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-sisbajud-v1.9.0)
+
+✨ Features:
+- The permanent block through mensageria is now allowed in `mt`. (#3743, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-sisbajud-v1.8.0...plugin-br-sisbajud-v1.9.0)
+
+---
+
 ## [1.8.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-sisbajud-v1.8.0)
 
 ✨ Features:

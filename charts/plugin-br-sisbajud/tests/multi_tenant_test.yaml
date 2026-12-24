@@ -355,7 +355,9 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: refuses the boot with the permanent result emitter on
-- it: refuses the stream on the default appVersion
+- it: checks the chart appVersion when no image tag is set
+  chart:
+    appVersion: 2.0.0-beta.30
   set:
     global:
       streaming:
@@ -365,7 +367,8 @@ tests:
       image:
         tag: ""
   asserts:
-  - failedTemplate: {}
+  - failedTemplate:
+      errorPattern: refuses the boot with the permanent result emitter on
 - it: refuses the TLS stream without the CA of the permanent consumer
   set:
     global:
@@ -379,6 +382,27 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: STREAMING_TLS_CA_CERT is required
+- it: single-tenant serves the TLS stream without the CA
+  set:
+    global:
+      multiTenant:
+        enabled: false
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+        tlsEnabled: true
+    sisbajud:
+      kms:
+        awsKeyNamespace: ''
+        awsKeyRoleArn: ''
+      executor:
+        streamingHubTenantId: default
+      secrets:
+        MENSAGERIA_CLIENT_ID: render-fixture-only
+        MENSAGERIA_CLIENT_SECRET: render-fixture-only
+        EXECUTOR_HUB_WEBHOOK_SECRET: render-fixture-only
+  asserts:
+  - notFailedTemplate: {}
 - it: serves the TLS stream with the CA
   set:
     global:

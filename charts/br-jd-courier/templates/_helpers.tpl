@@ -270,12 +270,9 @@ spec:
             - name: health
               containerPort: 8099
             {{- end }}
-          # /health answers on every role, the consumer included. A revoked
-          # licence never fails it: the pod stays up and says why. It
-          # fails when a started single-writer rail worker has ended (the SPB
-          # drain died or lost its lease): only a restart re-claims the lease,
-          # and nothing is read from the vendor meanwhile. A channel halt, a
-          # revoked licence and a capture being retried keep it green.
+          # /health fails when a started single-writer rail worker (the SPB drain) has ended: only a
+          # restart re-claims the lease. A licence never fails it: on a revocation images up to 1.2.x
+          # stay up and refuse traffic, 1.3.0 exits by itself.
           livenessProbe:
             httpGet:
               path: /health

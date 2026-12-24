@@ -29,10 +29,9 @@ spec:
             severity: critical
           annotations:
             summary: "Received Pix {{ `{{ $labels.kind }}` }} not credited ({{ `{{ or $labels.class $labels.reason }}` }}), ISPB {{ `{{ $labels.ispb }}` }}"
-            description: "An incoming Pix (kind transfer) or returned Pix (kind refund) settled at BACEN, but its ledger credit did not post: the money waits in PROCESSING for the account holder. Institution ISPB {{ `{{ $labels.ispb }}` }}, class {{ `{{ $labels.class }}` }}, reason {{ `{{ $labels.reason }}` }}, code {{ `{{ $labels.code }}` }}, flow {{ `{{ $labels.flow }}` }}."
+            description: "An incoming Pix (kind transfer) or returned Pix (kind refund) settled at BACEN, but its ledger credit did not post. Institution ISPB {{ `{{ $labels.ispb }}` }}, class {{ `{{ $labels.class }}` }}, reason {{ `{{ $labels.reason }}` }}, code {{ `{{ $labels.code }}` }}, flow {{ `{{ $labels.flow }}` }}."
             action: >-
               Follow the plugin's runbook spi-inbound-credit-parked: it has the step for each class and reason.
-              What cannot wait:
               (1) Find every parked row, because a second park with the same labels does not alert again. The id
               and the credited account (accountId) are in the event inbound_transfer.credit_parked or
               refund.credit_parked; the id is in the ERROR lines "inbound credit parked", "inbound refund credit
@@ -40,14 +39,17 @@ spec:
               (2) While the transfer or refund read shows nextAttemptAt, the plugin retries by itself: fix the
               cause that the class and the code name.
               (3) Otherwise a person calls POST /spi/v1/transfers/{id}/credit (kind transfer) or
-              POST /spi/v1/refunds/{id}/credit (kind refund), with X-Account-Id = the credited account.
-              outcome_unknown and settle_interrupted: call at once, and retry a 502 until 45 minutes after the
-              park. Any other cause: decide or fix it first, because without a class the first call starts a
-              45-minute limit.
-              (4) The route posts only until postableUntil, where the read shows it, or until those 45 minutes
-              end. After that, or on a 409 PIX-0474, stop calling and run the runbook's procedure for that kind:
-              "The PIX-0474 procedure" for a transfer, "The refund PIX-0474 procedure" for a refund. The wrong one
-              can miss a credit that is already in the ledger, and a credit by hand would then pay twice.
+              POST /spi/v1/refunds/{id}/credit (kind refund), with X-Account-Id = the credited account and a new
+              X-Idempotency. Reason outcome_unknown or settle_interrupted, or class uncertain: call at once, the
+              route posts only until 45 minutes after the park. Any other cause: decide or fix it first, because
+              without a class the first call starts those 45 minutes. On a 502 or 422, fix what it names and call
+              again.
+              (4) Past postableUntil, where the read shows it, or past those 45 minutes the route only looks for the
+              credit, so still call. 409 PIX-0474: stop, and read the row's credit_park_reason now.
+              RETURNED_ON_RAIL or CREDIT_AFTER_RETURN: run "Returned on the rail", never a new credit, because the
+              payer has the money back. Any other: "The PIX-0474 procedure" for a transfer or "The refund PIX-0474
+              procedure" for a refund; the wrong one can pay twice. 409 PIX-0473 (refund PIX-0523): no longer
+              parked, never credit it. A 200 with status PROCESSING is not the end: run "Returned on the rail".
               (5) A closed account (ledgerCause ACCOUNT_CLOSED in the event, or Midaz 0519) is final: escalate.
               Never credit by hand in the ledger outside those procedures, and never edit the row by SQL.
 {{- end }}

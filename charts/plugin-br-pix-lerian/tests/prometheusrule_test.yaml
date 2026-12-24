@@ -41,9 +41,9 @@ tests:
       - equal:
           path: spec.groups[0].rules[0].expr
           value: |-
-            (sum by (ispb, kind, reason, class, code, flow) (increase(pix_transfers_credit_parked_total[10m])) > 0)
+            (sum by (namespace, k8s_namespace_name, ispb, kind, reason, class, code, flow) (increase(pix_transfers_credit_parked_total[10m])) > 0)
             or
-            sum by (ispb, kind, reason, class, code, flow) (
+            sum by (namespace, k8s_namespace_name, ispb, kind, reason, class, code, flow) (
               pix_transfers_credit_parked_total
               unless
               pix_transfers_credit_parked_total offset 10m
@@ -56,4 +56,4 @@ tests:
           value: critical
       - equal:
           path: spec.groups[0].rules[0].annotations.summary
-          value: "Received Pix {{ $labels.kind }} not credited ({{ or $labels.class $labels.reason }}), ISPB {{ $labels.ispb }}"
+          value: "Received Pix {{ $labels.kind }} credit parked ({{ or $labels.class $labels.reason }}), ISPB {{ $labels.ispb }}"

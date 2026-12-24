@@ -235,6 +235,14 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: refuses MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true
+- it: refuses multi-tenant on 1.6.0-rc.1, cut before the Midaz base URL
+  set:
+    sisbajud:
+      image:
+        tag: 1.6.0-rc.1
+  asserts:
+  - failedTemplate:
+      errorPattern: refuses MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true
 - it: routes multi-tenant into the tick drainer, refusing an empty tick
   set:
     sisbajud:
@@ -303,7 +311,7 @@ tests:
   - equal:
       path: data.MENSAGERIA_PERMANENT_BLOCK_ENABLED
       value: 'true'
-- it: serves the Mensageria permanent block on 2.0.0
+- it: serves the Mensageria permanent block on 1.6.0
   set:
     global:
       streaming:
@@ -311,7 +319,7 @@ tests:
         brokers: redpanda.example.invalid:9092
     sisbajud:
       image:
-        tag: 2.0.0
+        tag: 1.6.0
       mensageria:
         permanentBlockEnabled: true
   asserts:

@@ -244,8 +244,8 @@ sisbajud:
     # -- MENSAGERIA_PERMANENT_BLOCK_ENABLED (default false). true: permanent block
     #    through the Mensageria. Needs global.streaming.enabled=true (written) and
     #    brokers, global.auth.enabled, and the result emitter not "false".
-    #    Multi-tenant: one switch for every client, image >= 2.0.0-beta.32 (not
-    #    2.0.0-rc.1) and deploymentStrategy.type=Recreate (see the README).
+    #    Multi-tenant: one switch for every client, image >= 1.6.0 (stable) or >= 2.0.0-beta.32
+    #    (pre-release, not 2.0.0-rc.1) and deploymentStrategy.type=Recreate (see the README).
     permanentBlockEnabled: false
     ca:
       # -- Secret holding the CA that issued the Mensageria server certificate,

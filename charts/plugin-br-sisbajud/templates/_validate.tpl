@@ -156,13 +156,13 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- include "plugin-br-sisbajud.validateMidazConnection" . -}}
 {{- include "plugin-br-sisbajud.validateShutdownBudget" . -}}
 
-{{- /* 2.0.0-beta.32 is the first image that serves the permanent emitter multi-tenant (the
-   stream turns it on); rc.1 predates it but sorts above it. validateMidazConnection already
-   refused a non-canonical tag in multi-tenant. */ -}}
+{{- /* 1.6.0 (stable) and 2.0.0-beta.32 (pre-release) first serve the permanent emitter (on with the
+   stream) multi-tenant; rc.1 predates it but sorts above it. validateMidazConnection already
+   refused a non-canonical tag. */ -}}
 {{- if and $mtOn (eq $emit "true") -}}
 {{- $pbTag := .Values.sisbajud.image.tag | default .Chart.AppVersion | toString -}}
-{{- if not (semverCompare ">=2.0.0-beta.32, != 2.0.0-rc.1" (trimPrefix "v" $pbTag)) -}}
-{{- include $f (dict "msg" (printf "image tag %q refuses the boot with the permanent result emitter on (it follows the stream; the Mensageria permanent block needs it) and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 2.0.0-beta.32 (not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false and global.streaming.enabled=false (only with no ACTIVE permanent and nothing owed to the court: app runbook, Turning it off)") -}}
+{{- if not (semverCompare ">=1.6.0 || >=2.0.0-beta.32, != 2.0.0-rc.1" (trimPrefix "v" $pbTag)) -}}
+{{- include $f (dict "msg" (printf "image tag %q refuses the boot with the permanent result emitter on (it follows the stream; the Mensageria permanent block needs it) and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 1.6.0 (stable) or 2.0.0-beta.32 (pre-release, not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false and global.streaming.enabled=false (only with no ACTIVE permanent and nothing owed to the court: app runbook, Turning it off)") -}}
 {{- end -}}
 {{- end -}}
 
@@ -427,12 +427,13 @@ trusted.
 {{- include $f (dict "msg" "MIDAZ_BASE_URL is required: the executor takes the Midaz connection from the environment." "set" "sisbajud.midaz.baseUrl=https://<host>") -}}
 {{- end -}}
 {{- if $mtOn -}}
-{{- /* Images before 2.0.0-beta.27 refuse MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true. */ -}}
+{{- /* Images before 1.6.0 (stable) and 2.0.0-beta.27 (pre-release) refuse MIDAZ_BASE_URL with
+   MULTI_TENANT_ENABLED=true. ">=1.6.0" alone matches no pre-release. */ -}}
 {{- $mtTag := $.Values.sisbajud.image.tag | default $.Chart.AppVersion | toString -}}
-{{- $mtMin := "2.0.0-beta.27" -}}
+{{- $mtMin := "1.6.0 (stable) or 2.0.0-beta.27 (pre-release)" -}}
 {{- if not (regexMatch "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\\.(0|[1-9][0-9]*))?$" $mtTag) -}}
 {{- include $f (dict "msg" (printf "image tag %q is not in the canonical form vX.Y.Z[-(alpha|beta|rc).N], so the chart cannot verify it is >= %s (older images refuse MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true)." $mtTag $mtMin) "set" (printf "a canonical sisbajud.image.tag >= %s" $mtMin)) -}}
-{{- else if semverCompare (printf "<%s" $mtMin) (trimPrefix "v" $mtTag) -}}
+{{- else if not (semverCompare ">=1.6.0 || >=2.0.0-beta.27" (trimPrefix "v" $mtTag)) -}}
 {{- include $f (dict "msg" (printf "image tag %q refuses MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true, and multi-tenant requires it." $mtTag) "set" (printf "sisbajud.image.tag >= %s" $mtMin)) -}}
 {{- end -}}
 {{- $tm := "must not be set in multi-tenant: each client's Midaz credential comes from the Tenant Manager." -}}

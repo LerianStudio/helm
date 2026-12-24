@@ -1950,5 +1950,5 @@ monitoring:
   prometheusRule:
     # -- Render the PrometheusRule
     enabled: false
-    # -- Extra labels on the PrometheusRule (the Operator selects rules by label)
+    # -- Extra labels on the PrometheusRule (the Operator selects rules by label and by namespace)
     labels: {}

@@ -38,12 +38,16 @@ tests:
       - equal:
           path: spec.groups[0].rules[0].alert
           value: PixInboundCreditParked
-      - matchRegex:
+      - equal:
           path: spec.groups[0].rules[0].expr
-          pattern: increase\(pix_transfers_credit_parked_total\[10m\]\)
-      - matchRegex:
-          path: spec.groups[0].rules[0].expr
-          pattern: unless\s+pix_transfers_credit_parked_total offset 10m
+          value: |-
+            (sum by (ispb, kind, reason, class, code, flow) (increase(pix_transfers_credit_parked_total[10m])) > 0)
+            or
+            sum by (ispb, kind, reason, class, code, flow) (
+              pix_transfers_credit_parked_total
+              unless
+              pix_transfers_credit_parked_total offset 10m
+            )
       - equal:
           path: spec.groups[0].rules[0].for
           value: 0m

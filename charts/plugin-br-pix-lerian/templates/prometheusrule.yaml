@@ -29,5 +29,25 @@ spec:
             severity: critical
           annotations:
             summary: "Received Pix {{ `{{ $labels.kind }}` }} not credited ({{ `{{ or $labels.class $labels.reason }}` }}), ISPB {{ `{{ $labels.ispb }}` }}"
-            description: "An incoming Pix (kind transfer) or returned Pix (kind refund) settled at BACEN, but its ledger credit did not post: the money waits in PROCESSING for the account holder (ISPB {{ `{{ $labels.ispb }}` }}, class {{ `{{ $labels.class }}` }}, reason {{ `{{ $labels.reason }}` }}, code {{ `{{ $labels.code }}` }}, flow {{ `{{ $labels.flow }}` }}). While the transfer or refund read shows nextAttemptAt, the plugin retries classes routing-missing (apply the route of the flow), antifraud-unavailable (restore the antifraud), ledger-unavailable (restore the ledger or fix its configuration) and uncertain (repeated for 45 minutes only, then check the ledger). Classes antifraud-refused and refused wait for a person: decide or fix the cause, then call POST /spi/v1/transfers/{id}/credit or /spi/v1/refunds/{id}/credit. A park with a reason label and no class is not retried: a person credits it through the same route. outcome_unknown and settle_interrupted: call at once. account_blocked and ledger_refused: fix the cause first, because the first call starts a 45-minute limit."
+            description: "An incoming Pix (kind transfer) or returned Pix (kind refund) settled at BACEN, but its ledger credit did not post: the money waits in PROCESSING for the account holder. Institution ISPB {{ `{{ $labels.ispb }}` }}, class {{ `{{ $labels.class }}` }}, reason {{ `{{ $labels.reason }}` }}, code {{ `{{ $labels.code }}` }}, flow {{ `{{ $labels.flow }}` }}."
+            action: >-
+              Find the parked rows: the id and the credited account (accountId) are in the event
+              inbound_transfer.credit_parked or refund.credit_parked, and the id is in the ERROR line
+              "inbound credit parked" or "inbound refund credit parked". Look for every one: a second park
+              with the same labels does not alert again. The route is POST /spi/v1/transfers/{id}/credit
+              (kind transfer) or POST /spi/v1/refunds/{id}/credit (kind refund), with X-Account-Id = the
+              credited account.
+              With a class, the plugin retries by itself while the transfer or refund read shows nextAttemptAt.
+              routing-missing: apply the route of the flow. antifraud-unavailable: restore the antifraud.
+              ledger-unavailable: restore the ledger, or for PIX-0650, PIX-0655 and PIX-0658 set the plugin's
+              spi.blocking_account_alias to an account of the ledger and give the credited account an alias.
+              uncertain: wait until postableUntil. antifraud-refused and refused wait for a person: decide or
+              fix the cause, then call the route. No nextAttemptAt means no retry: call the route. When the
+              read shows postableUntil, call before it, because after it the route no longer posts.
+              Without a class, a person credits it. outcome_unknown and settle_interrupted: call at once, and
+              retry a 502 until 45 minutes after the park. account_blocked and ledger_refused: fix the cause
+              first, because the first call starts a 45-minute limit.
+              A closed account is final: escalate. A 409 PIX-0474 means that the route does not post any more:
+              run the PIX-0474 procedure of the plugin's runbook (spi-inbound-credit-parked) with operations.
+              Never credit by hand in the ledger outside that procedure, and never edit the row by SQL.
 {{- end }}

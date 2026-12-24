@@ -1,5 +1,14 @@
 # Plugin-br-pix-lerian Changelog
 
+## [2.6.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.6.0)
+
+✨ Features:
+- Operators are now alerted when a received Pix payment is held outside the customer's account instead of being credited to it. (#3766, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-lerian-v2.5.1...plugin-br-pix-lerian-v2.6.0)
+
+---
+
 ## [2.5.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.5.1)
 
 🧰 Maintenance:

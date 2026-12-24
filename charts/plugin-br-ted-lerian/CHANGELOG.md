@@ -1,5 +1,14 @@
 # Plugin-br-ted-lerian Changelog
 
+## [1.4.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.4.1)
+
+🛠️ Fixes:
+- The alert shown when a TED transfer is refused now names the new ways out, so you can see which options are available to proceed. (#3762, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-ted-lerian-v1.4.0...plugin-br-ted-lerian-v1.4.1)
+
+---
+
 ## [1.4.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.4.0)
 
 ✨ Features:

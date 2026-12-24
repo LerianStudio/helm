@@ -1,5 +1,14 @@
 # Plugin-br-sisbajud Changelog
 
+## [1.9.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-sisbajud-v1.9.1)
+
+✨ Features:
+- The plugin now accepts the stable `1.6.0` release when running in multi-tenant mode. (#3763, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-sisbajud-v1.9.0...plugin-br-sisbajud-v1.9.1)
+
+---
+
 ## [1.9.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-sisbajud-v1.9.0)
 
 ✨ Features:

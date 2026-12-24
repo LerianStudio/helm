@@ -4,6 +4,7 @@
 
 - **[Overview](#overview)**
 - **[Application version update](#application-version-update)**
+- **[Image registry and pull credential](#image-registry-and-pull-credential)**
 - **[Values formatting changes](#values-formatting-changes)**
   - [1. Comment indentation normalization](#1-comment-indentation-normalization)
   - [2. Whitespace cleanup](#2-whitespace-cleanup)
@@ -69,6 +70,31 @@ brCcs:
 - The new application version may include bug fixes, security patches, or feature enhancements — consult the application's release notes for details on changes between 1.2.0 and 1.3.1
 
 > **Note:** The chart does not enforce a minimum or maximum application version. Operators may continue running application version 1.2.0 (or earlier) by explicitly setting `brCcs.image.tag` in their values file, but this is not recommended for production environments.
+
+## Image registry and pull credential
+
+The chart pulls the application image from GitHub Container Registry. The default repository is `ghcr.io/lerianstudio/br-ccs`, and tags 1.2.0 and 1.3.1 are both published there.
+
+This is unchanged from 1.1.1: if the 1.1.1 pods already pull the image, no new secret is needed.
+
+The image is not public: ask Lerian for read access, then create a ghcr.io pull secret in the namespace the pods run in (the release namespace, or `namespaceOverride` when set; replace `br-ccs` in the example with that namespace) and name it in `brCcs.imagePullSecrets`. Read the credential from an environment variable and do not paste it inline. `GHCR_USERNAME` is the GitHub account Lerian granted read access to, and `GHCR_READ_TOKEN` is a personal access token (classic) of that account with the `read:packages` scope:
+
+```bash
+kubectl -n br-ccs create secret docker-registry ghcr-pull \
+  --docker-server=ghcr.io \
+  --docker-username="$GHCR_USERNAME" \
+  --docker-password="$GHCR_READ_TOKEN"
+```
+
+```yaml
+brCcs:
+  imagePullSecrets:
+    - name: ghcr-pull
+```
+
+Put that block in the values file you pass to `helm install` or `helm upgrade` with `-f`. The Deployment and the migrations Job both read `brCcs.imagePullSecrets`.
+
+If you set `brCcs.image.repository` to `lerianstudio/br-ccs` (as earlier versions of this guide showed), remove that override or set it to `ghcr.io/lerianstudio/br-ccs`, because Docker Hub does not carry 1.2.0 or 1.3.1.
 
 ## Values formatting changes
 
@@ -155,7 +181,7 @@ brCcs:
 # Using chart defaults; brCcs.image.tag not set in values file
 brCcs:
   image:
-    repository: "lerianstudio/br-ccs"
+    repository: "ghcr.io/lerianstudio/br-ccs"
     pullPolicy: IfNotPresent
     # tag: "1.2.0" (inherited from chart default)
 ```
@@ -165,7 +191,7 @@ brCcs:
 **Result after upgrade:**
 
 ```yaml
-# Rendered Deployment uses image: lerianstudio/br-ccs:1.3.1
+# Rendered Deployment uses image: ghcr.io/lerianstudio/br-ccs:1.3.1
 ```
 
 **Verification:**
@@ -174,7 +200,7 @@ brCcs:
 kubectl -n br-ccs get deployment br-ccs -o jsonpath='{.spec.template.spec.containers[0].image}'
 ```
 
-Expected output: `lerianstudio/br-ccs:1.3.1`
+Expected output: `ghcr.io/lerianstudio/br-ccs:1.3.1`
 
 ---
 
@@ -197,12 +223,12 @@ Remove the explicit `brCcs.image.tag` override from your values file to inherit 
 ```yaml
 brCcs:
   image:
-    repository: "lerianstudio/br-ccs"
+    repository: "ghcr.io/lerianstudio/br-ccs"
     pullPolicy: IfNotPresent
     # tag removed; inherits chart default 1.3.1
 ```
 
-**Result after upgrade:** Application pods restart with image `lerianstudio/br-ccs:1.3.1`.
+**Result after upgrade:** Application pods restart with image `ghcr.io/lerianstudio/br-ccs:1.3.1`.
 
 #### Option 2: Continue using application version 1.2.0
 

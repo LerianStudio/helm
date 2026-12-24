@@ -390,6 +390,10 @@ tests:
   - equal:
       path: data.KMS_AWS_KEY_MODE
       value: provided
+- it: leaves the return-file page size to the app default when unset
+  asserts:
+  - notExists:
+      path: data.RETURN_FILE_GENERATION_LIMIT
 ---
 suite: brSisbajud tenancy modes, Jobs and initContainers
 set:

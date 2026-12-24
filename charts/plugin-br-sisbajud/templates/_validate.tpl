@@ -135,7 +135,7 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if and (eq $emit "true") (ne $se "true") -}}
 {{- include $f (dict "msg" "EXECUTOR_PERMANENT_RESULT_EMITTER_ENABLED=true needs STREAMING_ENABLED=true and STREAMING_BROKERS (the permanent path it publishes from runs only on the balance-change stream; the app refuses the boot otherwise)." "set" "global.streaming.enabled=true and global.streaming.brokers, or sisbajud.direct.permanentResultEmitterEnabled=\"\" (follows the stream) / \"false\"") -}}
 {{- end -}}
-{{- if and (eq $emit "true") $tlsOn (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "STREAMING_TLS_CA_CERT"))) -}}
+{{- if and $mtOn (eq $emit "true") $tlsOn (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "STREAMING_TLS_CA_CERT"))) -}}
 {{- include $f (dict "msg" "STREAMING_TLS_CA_CERT is required with STREAMING_TLS_ENABLED=true and the permanent result emitter on, even for a public CA: without it the pod stays Ready and captures no credit." "set" "sisbajud.secrets.STREAMING_TLS_CA_CERT (or sisbajud.useExistingSecret)") -}}
 {{- end -}}
 {{- /* errPermanentWithoutEmitter: either switch on with the result emitter off. */ -}}

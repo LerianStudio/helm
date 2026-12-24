@@ -355,6 +355,17 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: refuses the boot with the permanent result emitter on
+- it: refuses the stream on the default appVersion
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+    sisbajud:
+      image:
+        tag: ""
+  asserts:
+  - failedTemplate: {}
 - it: refuses the TLS stream without the CA of the permanent consumer
   set:
     global:

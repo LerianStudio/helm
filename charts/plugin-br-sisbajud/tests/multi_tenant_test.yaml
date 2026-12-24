@@ -273,3 +273,159 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: TED_BASE_URL must be an https URL with a host
+- it: serves the Mensageria permanent block on 2.0.0-beta.32
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+    sisbajud:
+      image:
+        tag: 2.0.0-beta.32
+      mensageria:
+        permanentBlockEnabled: true
+  asserts:
+  - equal:
+      path: data.MENSAGERIA_PERMANENT_BLOCK_ENABLED
+      value: 'true'
+- it: serves the Mensageria permanent block on v2.0.0-rc.2
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+    sisbajud:
+      image:
+        tag: v2.0.0-rc.2
+      mensageria:
+        permanentBlockEnabled: true
+  asserts:
+  - equal:
+      path: data.MENSAGERIA_PERMANENT_BLOCK_ENABLED
+      value: 'true'
+- it: serves the Mensageria permanent block on 2.0.0
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+    sisbajud:
+      image:
+        tag: 2.0.0
+      mensageria:
+        permanentBlockEnabled: true
+  asserts:
+  - equal:
+      path: data.MENSAGERIA_PERMANENT_BLOCK_ENABLED
+      value: 'true'
+- it: refuses the Mensageria permanent block on 2.0.0-beta.31
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+    sisbajud:
+      image:
+        tag: 2.0.0-beta.31
+      mensageria:
+        permanentBlockEnabled: true
+  asserts:
+  - failedTemplate:
+      errorPattern: refuses the boot with the permanent result emitter on
+- it: refuses the Mensageria permanent block on 2.0.0-rc.1
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+    sisbajud:
+      image:
+        tag: 2.0.0-rc.1
+      mensageria:
+        permanentBlockEnabled: true
+  asserts:
+  - failedTemplate:
+      errorPattern: refuses the boot with the permanent result emitter on
+- it: refuses the stream on 2.0.0-rc.1 with the permanent block off
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+  asserts:
+  - failedTemplate:
+      errorPattern: refuses the boot with the permanent result emitter on
+- it: checks the chart appVersion when no image tag is set
+  chart:
+    appVersion: 2.0.0-beta.30
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+    sisbajud:
+      image:
+        tag: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: refuses the boot with the permanent result emitter on
+- it: refuses the TLS stream without the CA of the permanent consumer
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+        tlsEnabled: true
+    sisbajud:
+      image:
+        tag: 2.0.0-beta.32
+  asserts:
+  - failedTemplate:
+      errorPattern: STREAMING_TLS_CA_CERT is required
+- it: single-tenant serves the TLS stream without the CA
+  set:
+    global:
+      multiTenant:
+        enabled: false
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+        tlsEnabled: true
+    sisbajud:
+      kms:
+        awsKeyNamespace: ''
+        awsKeyRoleArn: ''
+      executor:
+        streamingHubTenantId: default
+      secrets:
+        MENSAGERIA_CLIENT_ID: render-fixture-only
+        MENSAGERIA_CLIENT_SECRET: render-fixture-only
+        EXECUTOR_HUB_WEBHOOK_SECRET: render-fixture-only
+  asserts:
+  - notFailedTemplate: {}
+- it: serves the TLS stream with the CA
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+        tlsEnabled: true
+    sisbajud:
+      image:
+        tag: 2.0.0-beta.32
+      secrets:
+        STREAMING_TLS_CA_CERT: render-fixture-only
+  asserts:
+  - notFailedTemplate: {}
+- it: refuses the DIRECT permanent block
+  set:
+    global:
+      streaming:
+        enabled: true
+        brokers: redpanda.example.invalid:9092
+    sisbajud:
+      direct:
+        permanentBlockEnabled: true
+  asserts:
+  - failedTemplate:
+      errorPattern: the DIRECT permanent block is not served multi-tenant

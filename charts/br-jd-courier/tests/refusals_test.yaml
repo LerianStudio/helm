@@ -49,6 +49,13 @@ tests:
       - failedTemplate:
           errorPattern: 'config\.SOAP_SERVER_ADDRESS is refused'
 
+  - it: refuses HEALTH_PORT as a value (the chart derives it)
+    set:
+      config.HEALTH_PORT: "9000"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.HEALTH_PORT is refused'
+
   - it: refuses the OTLP endpoint shadowed from config
     set:
       config.OTEL_EXPORTER_OTLP_ENDPOINT: "x:4317"

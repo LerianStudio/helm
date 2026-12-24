@@ -35,6 +35,13 @@
 {{ printf "%s:%s" (index .Values "jd-courier" "image").repository ((index .Values "jd-courier" "image").tag | default .Chart.AppVersion) }}
 {{- end -}}
 
+{{- /* "true" when the image serves its probes on HEALTH_PORT: every tag except 1.0.x to 1.2.x and
+     1.3.0-beta.1 to beta.7, whose images serve them on the http port only. */ -}}
+{{- define "br-jd-courier.hasHealthPort" -}}
+{{- $tag := toString ((index .Values "jd-courier" "image").tag | default .Chart.AppVersion) -}}
+{{- if not (regexMatch "^v?1\\.([0-2]\\.|3\\.0-beta\\.[1-7]$)" $tag) -}}true{{- end -}}
+{{- end -}}
+
 {{- define "br-jd-courier.labels" -}}
 app.kubernetes.io/name: {{ include "br-jd-courier.name" .ctx }}
 app.kubernetes.io/instance: {{ .ctx.Release.Name }}
@@ -74,7 +81,7 @@ what the chart cannot, and the chart catches what never reaches a boot.
 {{- end -}}
 {{- $soapTls := "roles.spbSender.soapTls and roles.spbSender.ingress" -}}
 {{- $transit := "roles.admin.pixTransit" -}}
-{{- range $key, $source := dict "SERVER_ADDRESS" "ports.*" "SOAP_SERVER_ADDRESS" "ports.*" "SOAP_TLS_CERT_FILE" $soapTls "SOAP_TLS_KEY_FILE" $soapTls "SOAP_TLS_TERMINATED_UPSTREAM" $soapTls "PIX_TRANSIT_SERVER_ADDRESS" $transit "PIX_TRANSIT_TLS_CERT_FILE" $transit "PIX_TRANSIT_TLS_KEY_FILE" $transit "PIX_TRANSIT_TLS_TERMINATED_UPSTREAM" $transit -}}
+{{- range $key, $source := dict "HEALTH_PORT" "jd-courier.image.tag" "SERVER_ADDRESS" "ports.*" "SOAP_SERVER_ADDRESS" "ports.*" "SOAP_TLS_CERT_FILE" $soapTls "SOAP_TLS_KEY_FILE" $soapTls "SOAP_TLS_TERMINATED_UPSTREAM" $soapTls "PIX_TRANSIT_SERVER_ADDRESS" $transit "PIX_TRANSIT_TLS_CERT_FILE" $transit "PIX_TRANSIT_TLS_KEY_FILE" $transit "PIX_TRANSIT_TLS_TERMINATED_UPSTREAM" $transit -}}
 {{- if hasKey $.Values.config $key -}}
 {{- fail (printf "config.%s is refused: the chart derives it from %s" $key $source) -}}
 {{- end -}}
@@ -122,6 +129,8 @@ One role's Deployment. Called from deployment-<role>.yaml with
 {{- $soapCert := and (has "soap" .ports) $values.soapTls.existingSecret -}}
 {{- $transit := has "pixTransit" .ports -}}
 {{- $transitCert := and $transit $values.pixTransit.tls.existingSecret -}}
+{{- $healthPort := include "br-jd-courier.hasHealthPort" $ctx -}}
+{{- $probePort := ternary "health" "http" (eq $healthPort "true") -}}
 {{- /* TLS Secrets this role mounts, by volume name, at /etc/jd-courier/<name>. */ -}}
 {{- $tls := dict -}}
 {{- with $soapCert }}{{ $_ := set $tls "soap-tls" . }}{{ end -}}
@@ -204,12 +213,16 @@ spec:
             - name: ALLOW_INSECURE_OTEL
               value: "node-local collector on the pod's own node"
             {{- end }}
-            # The listeners follow ports.*, so the probes and Services never
-            # point at a port nothing listens on.
+            # The listeners follow ports.*, so the Services and the probes on the
+            # http port never point at a port nothing listens on.
             - name: SERVER_ADDRESS
               value: {{ printf ":%v" $ctx.Values.ports.http | quote }}
             - name: SOAP_SERVER_ADDRESS
               value: {{ printf ":%v" $ctx.Values.ports.soap | quote }}
+            {{- if $healthPort }}
+            - name: HEALTH_PORT
+              value: "8099"
+            {{- end }}
             # Named, not left to envFrom: a Secret without LICENSE_KEY stops the
             # container at creation (CreateContainerConfigError) instead of
             # booting a process that then refuses its own licence.
@@ -253,6 +266,10 @@ spec:
             - name: {{ kebabcase . }}
               containerPort: {{ index $ctx.Values.ports . }}
             {{- end }}
+            {{- if $healthPort }}
+            - name: health
+              containerPort: 8099
+            {{- end }}
           # /health answers on every role, the consumer included. A revoked
           # licence never fails it: the pod stays up and says why. It
           # fails when a started single-writer rail worker has ended (the SPB
@@ -262,14 +279,14 @@ spec:
           livenessProbe:
             httpGet:
               path: /health
-              port: http
+              port: {{ $probePort }}
             periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /readyz
-              port: http
+              port: {{ $probePort }}
             periodSeconds: 10
-            # /readyz gives its database ping 2 s; the kubelet's default is 1 s.
+            # Below 1.3.0-beta.8, /readyz pings the database for up to 2 s; the kubelet's default is 1 s.
             timeoutSeconds: 3
           securityContext:
             allowPrivilegeEscalation: false

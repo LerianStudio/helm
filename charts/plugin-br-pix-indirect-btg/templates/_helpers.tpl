@@ -238,11 +238,11 @@ Antifraud deploy-level guards, run once from validateRequired (a failed render, 
    be exactly "true" (the app accepts only that), and the schedule Deployment must not run zero pods
    (replicaCount 0, or autoscaling minReplicas 0). Its tick calls expire-due, the only thing that releases a
    held Pix or a cautelar block.
-3. ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED truthy also needs SCHEDULE_WORKER_INTERVAL <= 60s. The app's decideBy
-   is createdAt + min(Manual window 30/60 min, tenant window) - 3 min, and /resolve is refused at decideBy;
-   the cut runs only on a tick, so a held Pix sits past decideBy by up to one interval. Above 60s the
-   debit stays held beyond the Manual deadline (the 3 min margin) once a cut retry (1 min) is counted.
-   The app's own default is 15s; this chart's default is 15m and does not satisfy the guard.
+3. The tick interval is bounded per flag (Lerian docs, Pix BTG antifraud page and environment variables
+   page): ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED "true" needs SCHEDULE_WORKER_INTERVAL <= 30s (a Pix in analysis
+   that reaches decideBy waits for the next tick), ANTIFRAUD_IN_CAUTELAR_ENABLED "true" needs <= 1m (a block
+   that is due waits for the next tick). Both on: the stricter, 30s, applies. The app's own default is 15s;
+   this chart's default is 15m and satisfies neither bound.
 */}}
 {{- define "plugin-br-pix-indirect-btg.antifraudGuards" -}}
 {{- $pix := .Values.pix -}}
@@ -281,16 +281,17 @@ Antifraud deploy-level guards, run once from validateRequired (a failed render, 
 {{- if $zero -}}
 {{- fail (printf "plugin-br-pix-indirect-btg: %s true needs a running schedule worker, but the schedule Deployment would run zero pods (schedule.replicaCount 0, or schedule.autoscaling.minReplicas 0). Its tick calls expire-due, the only release of a held Pix or a cautelar block. Set schedule.replicaCount to 1 or more" $flags) -}}
 {{- end -}}
-{{- if $hold -}}
 {{- $ivRaw := ternary (index $sx "SCHEDULE_WORKER_INTERVAL") (index $scm "SCHEDULE_WORKER_INTERVAL") (hasKey $sx "SCHEDULE_WORKER_INTERVAL") -}}
 {{- $iv := trim (toString (default "15m" $ivRaw)) | default "15m" -}}
 {{- $secs := include "plugin-br-pix-indirect-btg.durationSeconds" $iv -}}
 {{- if eq $secs "invalid" -}}
-{{- fail (printf "plugin-br-pix-indirect-btg: SCHEDULE_WORKER_INTERVAL %q is not a duration (15s, 1m, 1h30m or a bare number of seconds), so the review hold interval cannot be checked" (toString $ivRaw)) -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: SCHEDULE_WORKER_INTERVAL %q is not a duration (15s, 30s, 1m, 1h30m or a bare number of seconds), so the interval needed by %s cannot be checked" (toString $ivRaw) $flags) -}}
 {{- end -}}
-{{- if gt (float64 $secs) 60.0 -}}
-{{- fail (printf "plugin-br-pix-indirect-btg: ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 1m or less, got %q (the chart default is 15m). The schedule worker tick is the only release of a held Pix: the app's decision deadline (decideBy) is 30 min minus a 3 min margin after creation, /resolve is refused from decideBy on, and the cut runs only on a tick. Set schedule.configmap.SCHEDULE_WORKER_INTERVAL to 1m or less (the app default is 15s)" $iv) -}}
+{{- if and $hold (gt (float64 $secs) 30.0) -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less, got %q (the chart default is 15m). The schedule worker tick is the only release of a held Pix: a Pix in analysis that reaches its decision deadline (decideBy) waits for the next tick, and /resolve is refused from decideBy on. Set schedule.configmap.SCHEDULE_WORKER_INTERVAL to 30s or less (the app default is 15s)" $iv) -}}
 {{- end -}}
+{{- if and $caut (gt (float64 $secs) 60.0) -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: ANTIFRAUD_IN_CAUTELAR_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 1m or less, got %q (the chart default is 15m). The schedule worker tick is the only release of a cautelar block: a block that is due waits for the next tick. Set schedule.configmap.SCHEDULE_WORKER_INTERVAL to 1m or less (the app default is 15s)" $iv) -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

@@ -261,13 +261,14 @@ pix:
     # Exact hosts (no port, no path), comma-separated, exempt from the https/private-address check; empty by default.
     # ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: ""
     # Hold outbound transfers sent to review ("false" by default). Needs the schedule worker on
-    # (schedule.configmap.SCHEDULE_WORKER_ENABLED) with SCHEDULE_WORKER_INTERVAL <= 1m: its tick is the
-    # only releaser of a held Pix (decideBy is 30 min - 3 min margin; /resolve is refused from decideBy).
+    # (schedule.configmap.SCHEDULE_WORKER_ENABLED) with SCHEDULE_WORKER_INTERVAL <= 30s: its tick is the
+    # only releaser of a held Pix (a Pix in analysis that reaches decideBy waits for the next tick; /resolve is refused from decideBy).
     # The render fails otherwise; this chart's default interval is 15m, so lower it first.
     ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "false"
     # Inbound cautelar handling ("false" by default). The app refuses to boot with it true unless
-    # Midaz >= 4.1.0; it also needs the schedule worker on (schedule.configmap.SCHEDULE_WORKER_ENABLED;
-    # the render fails with it off).
+    # Midaz >= 4.1.0; it also needs the schedule worker on (schedule.configmap.SCHEDULE_WORKER_ENABLED)
+    # with SCHEDULE_WORKER_INTERVAL <= 1m (its tick releases a block at the deadline). The render fails otherwise;
+    # this chart's default interval is 15m, so lower it first.
     ANTIFRAUD_IN_CAUTELAR_ENABLED: "false"
   # -- Secrets for storing sensitive data
   # -- All secrets are declared in the templates/secrets.yaml
@@ -753,8 +754,9 @@ schedule:
     # ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
     # Chart-level explicit defaults: worker active with a 15m polling loop.
     SCHEDULE_WORKER_ENABLED: "true"
-    # Must be <= 1m (the app default is 15s) when pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED is true:
-    # the tick is the only releaser of a held Pix. The render fails otherwise.
+    # Must be <= 30s when pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED is true, and <= 1m when
+    # ANTIFRAUD_IN_CAUTELAR_ENABLED is true (the app default is 15s): the tick is the only releaser of
+    # a held Pix or a cautelar block. The render fails otherwise.
     SCHEDULE_WORKER_INTERVAL: "15m"
     SCHEDULE_WORKER_BATCH_SIZE: "50"
     SCHEDULE_WORKER_STALE_THRESHOLD: "5m"

@@ -57,3 +57,6 @@ tests:
       - equal:
           path: spec.groups[0].rules[0].annotations.summary
           value: "Received Pix {{ $labels.kind }} credit parked ({{ or $labels.class $labels.reason }}), ISPB {{ $labels.ispb }}"
+      - matchRegex:
+          path: spec.groups[0].rules[0].annotations.description
+          pattern: Namespace \{\{ or \$labels\.k8s_namespace_name \$labels\.namespace \}\}

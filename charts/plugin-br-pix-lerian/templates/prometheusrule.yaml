@@ -29,13 +29,14 @@ spec:
             severity: critical
           annotations:
             summary: "Received Pix {{ `{{ $labels.kind }}` }} credit parked ({{ `{{ or $labels.class $labels.reason }}` }}), ISPB {{ `{{ $labels.ispb }}` }}"
-            description: "An incoming Pix (kind transfer) or returned Pix (kind refund) settled at BACEN, but its ledger credit, or the block due with it, is not confirmed. Namespace {{ `{{ or $labels.namespace $labels.k8s_namespace_name }}` }}, institution ISPB {{ `{{ $labels.ispb }}` }}, class {{ `{{ $labels.class }}` }}, reason {{ `{{ $labels.reason }}` }}, code {{ `{{ $labels.code }}` }}, flow {{ `{{ $labels.flow }}` }}."
+            description: "An incoming Pix (kind transfer) or returned Pix (kind refund) settled at BACEN, but its ledger credit, or the block due with it, is not confirmed. Namespace {{ `{{ or $labels.k8s_namespace_name $labels.namespace }}` }}, institution ISPB {{ `{{ $labels.ispb }}` }}, class {{ `{{ $labels.class }}` }}, reason {{ `{{ $labels.reason }}` }}, code {{ `{{ $labels.code }}` }}, flow {{ `{{ $labels.flow }}` }}."
             runbook_url: "https://docs.lerian.studio/en/interfaces/pix-lerian/pix-lerian-spi#credit-a-received-pix-that-is-parked"
             action: >-
-              Start now: for some causes the credit route posts only until 45 minutes after the park. First read the
-              reason the parked row holds now, because it can be newer than the one here: for RETURNED_ON_RAIL the
-              payer already has the money back. Then follow the step for that reason in runbook_url. Look for every
-              parked row: a second park with the same labels does not alert again. Never post or reverse the credit by
+              Start now: for some causes the credit route posts only until 45 minutes after the park. In the SPI
+              database, list every row with credit_park_reason set, in transfers (kind transfer) and in refunds (kind
+              refund): a second park with the same labels does not alert again. The reason there can be newer than the
+              one here: for RETURNED_ON_RAIL the payer already has the money back. Then follow the step for each
+              reason in runbook_url. Never post or reverse the credit by
               hand in the ledger and never edit the row by SQL: when the guide has no step left, escalate to Lerian
               support with the transfer or refund ID.
 {{- end }}

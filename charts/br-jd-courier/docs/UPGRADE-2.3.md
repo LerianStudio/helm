@@ -26,7 +26,7 @@ TOKEN=<token>
 
 The commands assume the default ports. `values.yaml` is the values file of your release.
 
-**This guide assumes `migrations.enabled: true`, the default. With `false` no Job runs: apply migrations 43 to 47 to every Courier database before you change the image tag. Every multi-tenant install has `false`: there, apply them to each tenant through the tenant manager.** Without them 1.3.0 answers `503` to every SPB send and reads nothing from JD, while its pods read Ready.
+**This guide is for single-tenant installs with `migrations.enabled: true`, the default.** With `false` no Job runs: apply migrations 43 to 47 before you change the image tag. Without them 1.3.0 answers `503` to every SPB send and reads nothing from JD, while its pods read Ready. For a multi-tenant install, ask Lerian for the procedure before you change the image tag.
 
 ---
 
@@ -55,10 +55,10 @@ Do each step before the upgrade window.
 2. **Check the licence.** Ask Lerian to confirm that your key was issued for product `br-jd-courier` in Lerian's production licence environment and is not expired. This applies to a test install too. Every pod start needs an answer from `license.lerian.io` on port 443, without TLS inspection. 1.2.1 served up to 6 hours without that answer; 1.3.0 serves nothing. The node clock must not be more than 5 minutes behind. Check now: the migration runs before any pod checks the licence.
 3. **Ask JD for permission.** The JD user in `JD_USER_CODE` needs permission for each [new message code](#new-message-codes) you will send. Without it JD answers `ACE12` and that control number is used up. After JD grants the permission, send the message again under a new control number.
 4. **Clean the configuration and the Secret.**
-   - Remove `SHUTDOWN_TIMEOUT` from both. A value below 90 seconds stops the 1.3.0 `spb-consumer` from starting, so nothing reads JD, while the other roles read Ready.
+   - Remove `SHUTDOWN_TIMEOUT` from both. The chart refuses it under `config` with image 1.3.0. In the Secret, a value below 90 seconds stops the `spb-consumer` from starting, so nothing reads JD, while the other roles read Ready.
    - Keep `ORGANIZATION_IDS` exactly as Lerian issued it. 1.3.0 ignores it, but 1.2.1 does not start without it.
+   - If Lerian replaces your licence key, keep the old one. Put it back in the Secret before any return to 1.2.1, which can refuse the new key.
    - Set `config.AWS_REGION` to the region of your engine credentials if it is empty. 1.3.0 reads `AWS_DEFAULT_REGION` and the AWS config profile before it falls back to `us-east-1`.
-   - No value under `ports` may be `8099`.
    - `POSTGRES_PORT` and `POSTGRES_SSLMODE` (and the replica keys) must hold one value, with no space or line break after it.
 
    ```bash
@@ -166,6 +166,8 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
    - Not there: the record is right.
    - There: **JD received it and your core was told `ALN01`.** Read its final status at JD. If it was paid, ask your core's team whether it was paid again, and under which control number, before anyone pays. Record this outside the Courier.
 
+   Then repeat [step 6 of section 2](#2-before-you-move-to-image-130): a send that 1.2.1 left open during the swap stays open.
+
 5. **Only now send the new message codes.**
 
 ### New message codes
@@ -180,7 +182,7 @@ The table is not complete. 1.3.0 decides by the field, not by the code: it now a
 
 ### New admin actions
 
-A person with role `admin` can close and release retained messages. So can your own admin application, unless it is registered as the credential of a core. Both answer `403` until the Access Manager accepts the new permissions.
+A person with role `admin` can close and release retained messages. So can any machine credential of yours with that role, unless it is registered as the credential of a core. Both answer `403` until the Access Manager accepts the new permissions.
 
 | Action | Treats | What it does |
 |---|---|---|
@@ -295,7 +297,7 @@ kubectl -n "$NS" logs job/courier-migrate-manual
     WHERE control_field <> 'NumCtrlIF';
    ```
 
-5. List the open sends. Look for each one in JD's console and [close it by hand](#close-an-open-send-by-hand). **Tell your core's team which sends JD has and must not be paid again.** 1.2.1 marks a send as not delivered on any `ALN01`, even after a close by hand.
+5. List the open sends. Look for each one in JD's console and [close it by hand](#close-an-open-send-by-hand). Repeat until the list is empty: one call shows at most 200. **Tell your core's team which sends JD has and must not be paid again.** 1.2.1 marks a send as not delivered on any `ALN01`, even after a close by hand.
 
    ```bash
    curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200'

@@ -60,7 +60,7 @@ Deployment sets `COURIER_ROLES` to its own role; the chart refuses an override.
 
 The chart picks the probe port from the image tag. A tag that is not a version
 counts as current. Port 8099 has no authentication and stays inside the cluster.
-No value under `ports` may be 8099.
+The chart refuses it under `ports` from 1.3.0 on.
 
 ## Environment
 

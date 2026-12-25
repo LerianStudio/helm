@@ -7,7 +7,7 @@ cliente. Todos os números vêm de medição em produção, não de estimativa.
 
 **Sem `destination.queue.size`, o papel `node` guarda 12 MiB por sinal (logs, métricas, traces), contados em bytes.** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 15 min; a 100 linhas/s, menos de 2 min.
 
-Este guia existe para reter mais que isso. Um número em `size` troca a unidade para **lotes**. Até ~25 linhas/s por pod, a fila de 30 min cabe no limite padrão (512 Mi).
+Este guia existe para reter mais que isso. Um número em `size` troca a unidade para **lotes**. Até ~10 linhas/s por pod, a fila de 30 min cabe no limite padrão (512 Mi).
 
 ⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 um lote fechava em 200 ms; agora fecha em 5 s e guarda até 25 vezes mais linhas. `--reuse-values` mantém o padrão antigo de 1000 lotes: use `--reset-then-reuse-values`.
 
@@ -53,32 +53,30 @@ Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600).
 
 | linhas/s/pod | linhas em 30 min | `size` (lotes) | RAM da fila | limite | request |
 |---|---|---|---|---|---|
-| até 10 | 18.000 | 360 | 50 MiB | **512 Mi** (padrão) | 256 Mi |
-| até 25 | 45.000 | 360 | 125 MiB | **512 Mi** | 256 Mi |
-| até 50 | 90.000 | 360 | 250 MiB | **768 Mi** | 768 Mi |
-| até 100 | 180.000 | 360 | 499 MiB | **1280 Mi** | 1280 Mi |
+| até 10 | 18.000 | 360 | 69 MiB | **512 Mi** (padrão) | 256 Mi |
+| até 25 | 45.000 | 360 | 172 MiB | **640 Mi** | 640 Mi |
+| até 50 | 90.000 | 360 | 343 MiB | **1024 Mi** | 1024 Mi |
 
-Acima de 100 linhas/s, prefira reter menos tempo: 30 min custariam gigabytes por nó.
-O arredondamento do limite deixa de 40 a 130 MiB para métricas e traces.
+Acima de 50 linhas/s, prefira reter menos tempo: 30 min custam gigabytes por nó.
+O arredondamento do limite deixa de 75 a 135 MiB para métricas e traces.
 
 ### A fórmula, se precisar de um valor fora da tabela
 
     linhas     = linhas/s/pod x segundos_de_retencao
     size       = segundos_de_retencao / 5     (até ~200 linhas/s/pod)
     size       = linhas / 1024                (acima disso)
-    RAM        = linhas x 909 bytes x 3,2
+    RAM        = linhas x 4 KB
     limite     = (RAM + 140 MB) / 0,6
 
 `size` conta lotes, não linhas: o papel `node` fecha um lote de logs a cada 5 s ou 1024 linhas, o que vier primeiro. ⚠️ Não use o número de linhas como `size`: a fila nunca encheria, o alerta de saturação ficaria mudo e o `memory_limiter` recusaria dados de todos os sinais.
 
-O mesmo `size` vale para métricas e traces. Traces fecham um lote por segundo (até 512 spans/s), então 360 lotes guardam uns 6 min deles. A fórmula cobre só os logs: para os outros sinais, some itens/s x segundos x bytes por item x 3,2. O tamanho do item está em `otelcol_processor_batch_batch_send_size_bytes`, no `/metrics` do agente.
+O mesmo `size` vale para métricas e traces, que geram mais lotes: 360 guardam no máximo uns 6 min de traces e uns 25 min de métricas, menos em clusters com mais nós. A fórmula cobre só os logs: se os outros sinais forem volumosos, some 4 KB por span ou ponto retido.
 
-Os quatro fatores são medidos:
+Os três fatores são medidos:
 
 | fator | valor | de onde |
 |---|---|---|
-| tamanho médio da linha | **909 bytes** | média medida em produção |
-| memória por byte na fila | **3,2×** | pior caso do teste de carga com o destino fora |
+| memória por linha na fila | **~4 KB** | registro de ~1,25 KB x 3,2 bytes de memória por byte na fila, o pior caso do teste de carga com o destino fora |
 | uso base do agente | **~140 MB** | pods estáveis |
 | margem do `memory_limiter` | **60%** | o agente recusa dados a partir de 60% do limite (`limit` 80% menos `spike` 20%) |
 
@@ -103,7 +101,7 @@ node:
         memory: 512Mi
 ```
 
-Sem mudar `retry.maxElapsedTime`, cada um dos 10 consumidores descarta seu lote após 5 min e pega outro: numa queda de 30 min somem uns 5 min de logs, com a fila longe de encher.
+Sem mudar `retry.maxElapsedTime`, cada um dos 10 consumidores descarta seu lote após 5 min e pega outro: numa queda de 30 min somem uns 5 min de logs, antes de a fila encher.
 
 ⚠️ **É DaemonSet: o request se multiplica por nó.** Um request de 1 Gi num cluster de
 20 nós reserva 20 Gi da capacidade do cliente. Suba o request junto com o limite, só
@@ -117,7 +115,7 @@ memória, e a fila vai junto.
 | **é média, não pico** | O volume por hora é média de uma hora. Um pico de 3× triplica a RAM da fila, e o agente recusa dados de todos os sinais antes de ela encher. Dimensione pela hora de maior volume, não pela média do dia |
 | **a fila é volátil** | reinício de pod perde a fila inteira. Persistência está fora de escopo — exigiria baixar o piso de estabilidade do agente globalmente |
 | **não protege contra queda longa** | passando de `retry.maxElapsedTime` (5 min por padrão), descarta independentemente do tamanho da fila |
-| **um lote grande demais some inteiro** | sem `size`, a fila recusa um lote acima de 12 MiB (1024 linhas com média de 12 KB), mesmo vazia e com o destino no ar. Aparece só em `otelcol_exporter_enqueue_failed_*`, não no alerta de saturação |
+| **um lote grande demais some inteiro** | sem `size`, a fila recusa um lote acima de 12 MiB (1024 linhas com média de 12 KB), mesmo vazia e com o destino no ar. Leva junto os logs de outros pods e só aparece em `otelcol_exporter_enqueue_failed_*`: alerte sobre ele também |
 
 ## O que torna isso verificável
 
@@ -130,4 +128,4 @@ descobre. Ver o comentário de `singletonSize` no `values.yaml`.
 
 ## Nota sobre o Fleet
 
-Com `fleetManagement.enabled: true` (o padrão), o exportador do papel `node`, com o `queue_size`, vem da configuração publicada no Fleet. Essa configuração é uma só para todos os clientes e é renderizada de `examples/values-cliente.yaml`. Um `destination.queue.size` no `values.yaml` do cliente só vale com o Fleet desligado.
+Com `fleetManagement.enabled: true` (o padrão), o exportador do papel `node`, com o `queue_size`, vem da configuração publicada no Fleet. Essa configuração é uma só para todos os clientes e é renderizada de `examples/values-cliente.yaml`. No `values.yaml` do cliente, `destination.queue.size` e `destination.retry.maxElapsedTime` só valem para o papel `node` com o Fleet desligado.

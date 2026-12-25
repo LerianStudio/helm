@@ -1,5 +1,14 @@
 # Plugin-br-pix-lerian Changelog
 
+## [2.7.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.7.0)
+
+✨ Features:
+- The plugin now raises alerts when blocks get stuck and when MED returns occur, so operators can spot and handle them sooner. (#3782, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-lerian-v2.6.0...plugin-br-pix-lerian-v2.7.0)
+
+---
+
 ## [2.6.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-lerian-v2.6.0)
 
 ✨ Features:

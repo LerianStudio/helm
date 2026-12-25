@@ -29,6 +29,13 @@ tests:
       - failedTemplate:
           errorPattern: "blockOnOverflow: true"
 
+  - it: reads a quoted false as false
+    set:
+      fleetManagement.enabled: false
+      destination.queue.blockOnOverflow: "false"
+    asserts:
+      - notFailedTemplate: {}
+
   - it: sends logs and metrics every 5s and traces every 1s through their own exporter
     set:
       fleetManagement.enabled: false
@@ -64,3 +71,6 @@ tests:
       - matchRegex:
           path: data["config.alloy"]
           pattern: 'metrics = \[otelcol\.processor\.batch\.red\.input\]'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'send_batch_max_size = 1024\s+output \{\s+metrics = \[otelcol\.exporter\.otlphttp\.destino\.input\]'

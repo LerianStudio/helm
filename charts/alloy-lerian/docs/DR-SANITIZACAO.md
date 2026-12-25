@@ -54,9 +54,8 @@ local, e o agente sobe sem depender do Fleet.
 
 ⚠️ Com `destination.queue.size` abaixo de 8 MiB (inclusive o antigo padrão de 1000 que
 `--reuse-values` mantém) ou `blockOnOverflow: true`, o render falha. Apagar a chave não
-basta quando o Helm reaproveita os valores da instalação. Sobrescreva as duas:
-
-    --set destination.queue.size=12582912 --set destination.queue.blockOnOverflow=false
+basta quando o Helm reaproveita os valores da instalação. Sobrescreva só a que a mensagem
+recusou: `--set destination.queue.size=12582912` ou `--set destination.queue.blockOnOverflow=false`.
 
 Quando o Fleet voltar: `true` e upgrade de novo.
 

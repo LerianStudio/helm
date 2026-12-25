@@ -85,8 +85,8 @@ otelcol.receiver.otlp "entrada" {
   http {
     endpoint = "0.0.0.0:4318"
     // The queue refuses a call above its size with a retryable 503. This limit
-    // answers 400 instead. It counts the body as sent, so it also refuses JSON
-    // that would fit the queue as protobuf.
+    // answers 400 instead. It counts the decompressed body, so it also refuses
+    // JSON that would fit the queue as protobuf.
     max_request_body_size = "{{ min $fila 20971520 }}B"
 {{- if .Values.receiver.preserveLegacyTimeouts }}
     // Restores the pre-v1.18.0 behaviour of no timeout. Set only for an

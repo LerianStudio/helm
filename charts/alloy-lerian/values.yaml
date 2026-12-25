@@ -137,8 +137,9 @@ destination:
     # ⚠️ Para cliente de alto volume a fila não protege (retenção por volume em
     # docs/DIMENSIONAMENTO-FILA.md).
     #
-    # `true` só vale no singleton. No papel `node` o render recusa: no Alloy deste
-    # chart a fila pode travar quando um envio bloqueado expira.
+    # `true` só vale no singleton, com o Fleet ligado. Com ele desligado o render
+    # recusa: no Alloy deste chart a fila do `node` pode travar quando um envio
+    # bloqueado expira.
     blockOnOverflow: false
 
   retry:

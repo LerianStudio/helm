@@ -109,10 +109,9 @@ destination:
   # gain — retry on transient failure — does not depend on persistence and does
   # not exist today.
   queue:
-    # Node role. Unset = 12 MiB per signal. A number counts batches, and a batch
-    # holds up to 5s of logs: recompute values set for chart 2.0.10 or older
-    # (docs/DIMENSIONAMENTO-FILA.md).
-    size: null
+    # Node role, in BYTES per signal (12 MiB). Up to chart 2.0.10 it counted
+    # batches: the render refuses anything under 8 MiB (docs/DIMENSIONAMENTO-FILA.md).
+    size: 12582912
     consumers: 10
     # Singleton role only, counted in batches.
     #

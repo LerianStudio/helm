@@ -21,7 +21,7 @@ address, bank account and branch, Pix keys, credentials.
 */}}
 {{- define "alloy-lerian.config.sanitizacao" -}}
 {{- $nome := .nome | default "sanitizacao" -}}
-{{- $saida := .saida | default "otelcol.processor.batch.agrupamento.input" -}}
+{{- $saida := .saida | default "otelcol.exporter.otlphttp.destino.input" -}}
 otelcol.processor.transform {{ $nome | quote }} {
   // "ignore" keeps a malformed rule from halting the pipeline. This is also
   // why correctness is asserted in CI rather than trusted at runtime: a wrong

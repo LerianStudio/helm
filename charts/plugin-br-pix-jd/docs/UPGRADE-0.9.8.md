@@ -76,11 +76,17 @@ api:
    | External PostgreSQL (default) | Job `plugin-br-pix-jd-migrations`, `pre-upgrade` hook | in step 1 of the upgrade, before any pod rolls out |
    | Bundled PostgreSQL (`postgresql.enabled=true`) | the same Job, `post-upgrade` hook | in step 1 of the upgrade, after the manifests are applied: the worker logs errors until the Job finishes |
    | Multi-tenant (`MULTI_TENANT_ENABLED=true`) | the Tenant Manager, in each tenant database | the chart renders no Job: confirm that every tenant database is at `000115` before step 1 |
+   | Job turned off (`migrations.enabled=false`) | you | the chart renders no Job: apply the migrations before step 1 |
 
 3. **Check `api.configmap.TRUSTED_PROXIES` if your values file already sets it.** The value starts to apply on this upgrade. It must cover the proxies and load balancers in front of the API and the network Product Console calls it from, and no wider range. With an IP allowlist active, a call from Product Console answers `403` when the value does not cover its network.
-4. **If your organization or a partner keeps an IP allowlist, set the three values.** They are `configmap.TRUSTED_PROXIES` in the Product Console chart, `auth.configmap.TRUSTED_PROXIES` in the Access Manager chart, and `api.configmap.TRUSTED_PROXIES` here. Each takes a different value. Set the Product Console one first. The `auth` one must cover the API **and** the network Product Console calls the Access Manager from, added to the ranges it already holds: if it misses Product Console, or Product Console's own value is empty, every sign-in and session refresh in an organization with a list is refused. The [chart README](../README.md#optional-values) describes the other two, and what happens while one is unset.
+4. **If your organization or a partner keeps an IP allowlist, set the three values.** They are `configmap.TRUSTED_PROXIES` in the Product Console chart, `auth.configmap.TRUSTED_PROXIES` in the Access Manager chart, and `api.configmap.TRUSTED_PROXIES` here. Each takes a different value. Set the Product Console one first. The `auth` one must cover three networks, added to the ranges it already holds: the ingress and load balancers in front of the Access Manager, the API, and the network Product Console calls the Access Manager from. If it misses the first, every sign-in through that ingress is refused for an organization or partner with a list. If it misses Product Console, or Product Console's own value is empty, every sign-in and session refresh through Product Console in an organization with a list is refused. List no wider range than you need, and not the whole pod network: any pod inside a listed range can choose the address checked at sign-in. The [chart README](../README.md#optional-values) describes the other two, and what happens while one is unset.
 5. **If a client will send `holdIds` to the MED effectuation**, first run the API and the worker on 1.10.0. Set `OUTBOX_ENABLED`, `STREAMING_ENABLED` and `STREAMING_BROKERS` in `api.configmap`, which the chart also gives to the worker. The worker and both flags are off by default.
-6. **If an institution posts by flow name** (it holds no route id, or `posting.name_mode_organizations` lists it), check two things in its ledger. Every limit control that enforces needs a binding that selects `REFUND` in audit mode, placed before the enforcing ones: without it, the control can refuse the return of a Pix Automático, and the payer stays debited. The ledger also needs `allowDebtSettlementSkip` if a control can refuse a settled Pix. Switch an institution to flow names only after every API and worker pod runs 1.10.0.
+6. **If an institution posts by flow name** (it holds no route id, or the plugin setting `tenant_policy/posting.name_mode_organizations` lists it), check its ledger before step 1. It must run Midaz `v4.8.0-beta.50` or later:
+   - `settings.overrides.allowFeeSkip` is on. Without it, every return of a settled Pix Automático debit is refused with `PIX-0186`, and the payer stays debited.
+   - `settings.overrides.allowDebtSettlementSkip` is on, under the conditions of item 1, if the Tracer can refuse a settled Pix.
+   - If the Tracer enforces, every Tracer policy published for the ledger has two bindings, one that selects `REFUND` and one that selects `PIX-CAUTELAR`. Each has rules **and** limits set to `AUDIT` and comes before any enforcing binding. The ledger reads bindings only with `tracer.flow` set to `decide`. Without the first, the Tracer can refuse the return of a Pix Automático, and the payer stays debited. Without the second, a settled Pix that the Tracer refused can stay uncredited until an operator acts.
+
+   Switch an institution from route ids to flow names only after every API and worker pod runs 1.10.0 **and** its routes are applied to its Midaz, not only simulated. Nothing checks the routes at the switch: without them, every sent Pix is refused with `PIX-0105` and every received credit waits as `ROUTING_MISSING`.
 
 ## Mixed versions during the rollout
 
@@ -107,7 +113,7 @@ helm diff upgrade plugin-br-pix-jd oci://ghcr.io/lerianstudio/plugin-br-pix-jd-h
 
 Replace `plugin-br-pix-jd` after `helm upgrade` with your release name if it differs.
 
-1. Move the worker to 1.10.0 and keep the API on 1.9.1. This step also runs the migrations Job, except in a multi-tenant install. Wait for the worker:
+1. Move the worker to 1.10.0 and keep the API on 1.9.1. This step also runs the migrations Job, except in a multi-tenant install or with `migrations.enabled=false`. Wait for the worker:
 
    ```bash
    helm upgrade plugin-br-pix-jd oci://ghcr.io/lerianstudio/plugin-br-pix-jd-helm -n midaz-plugins --version 0.9.8 -f <your-values>.yaml --set api.image.tag=1.9.1 --timeout 15m
@@ -124,7 +130,7 @@ Replace `plugin-br-pix-jd` after `helm upgrade` with your release name if it dif
 
 4. Open the MED effectuation calls again.
 
-With `worker.enabled=false`, run step 1 too, without its `rollout status` command: in a single-tenant install it applies the migrations while the API stays on 1.9.1. Then continue at step 2.
+With `worker.enabled=false`, run step 1 too, without its `rollout status` command: where the chart renders the migrations Job (item 2), it applies the migrations while the API stays on 1.9.1. Then continue at step 2.
 
 With Argo CD, use two commits. The first moves the chart to 0.9.8 and pins `api.image.tag: "1.9.1"` in the values. Push the commit that removes the pin only after Argo CD shows the sync of the first commit as succeeded, its migrations Job included, every worker pod (if you run the worker) is on 1.10.0, and step 2 is done. If that sync failed, fix it first: a ready worker does not prove that the migrations ran. Argo CD applies two commits that land within one poll as one sync.
 

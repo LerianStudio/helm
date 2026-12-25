@@ -40,7 +40,11 @@ tests:
           value: |-
             sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry",result=~"failed|skipped"}[15m])) >= 5
             or
-            sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry"}[15m])) == 0
+            (
+              group by (namespace, k8s_namespace_name) (present_over_time(tenant_ticker_runs_total{ticker="spi-cautelar-expiry"}[1d] offset 15m))
+              unless
+              sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry"}[15m])) > 0
+            )
       - equal:
           path: spec.groups[1].rules[0].for
           value: 0m

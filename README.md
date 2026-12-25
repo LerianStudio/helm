@@ -94,7 +94,7 @@ component that changed, so their tags may legitimately differ.
 
 | Chart Version | API Version | Worker Version |
 | :---: | :---: | :---: |
-| `0.9.7` | 1.9.1 | 1.9.1 |
+| `0.9.8` | 1.10.0 | 1.10.0 |
 -----------------
 
 ### BR JD Courier

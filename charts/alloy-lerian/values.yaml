@@ -419,6 +419,7 @@ collection:
   #
   #   a fila está saturando?      queue_size vs queue_capacity
   #   houve descarte PERMANENTE?  send_failed_* (o que o retry não recupera)
+  #   a fila cheia jogou fora?    enqueue_failed_*
   #   o destino está recusando?   refused_* / failed_*
   #   a raspagem falhou?          up / scrape_samples_scraped
   #   o agente está saudável?     alloy_build_info, cpu, memória
@@ -434,6 +435,9 @@ collection:
     - otelcol_exporter_send_failed_metric_points_total
     - otelcol_exporter_send_failed_log_records_total
     - otelcol_exporter_send_failed_spans_total
+    - otelcol_exporter_enqueue_failed_metric_points_total
+    - otelcol_exporter_enqueue_failed_log_records_total
+    - otelcol_exporter_enqueue_failed_spans_total
     - otelcol_exporter_queue_size
     - otelcol_exporter_queue_capacity
     - otelcol_receiver_accepted_metric_points_total

@@ -16,7 +16,7 @@ tests:
       global.key: own-key
       opentelemetry-collector.config.exporters:
         otlphttp/server:
-          endpoint: null
+          endpoint: "{{ .Values.global.backend }}"
           headers:
             x-api-key: "{{ .Values.global.key }}"
           logs_endpoint: "{{ .Values.global.backend }}/v1/logs"
@@ -24,7 +24,7 @@ tests:
     asserts:
       - matchRegex:
           path: data.relay
-          pattern: 'otlphttp/server-metrics-logs:\n +endpoint: ''''\n +headers:\n +x-api-key: ''own-key''\n +logs_endpoint: ''http://own\.example/v1/logs''\n +metrics_endpoint: ''http://own\.example/v1/metrics''\n'
+          pattern: 'otlphttp/server-metrics-logs:\n +endpoint: ''http://own\.example''\n +headers:\n +x-api-key: ''own-key''\n +logs_endpoint: ''http://own\.example/v1/logs''\n +metrics_endpoint: ''http://own\.example/v1/metrics''\n'
 
   - it: refuses a null otlphttp/server
     set:

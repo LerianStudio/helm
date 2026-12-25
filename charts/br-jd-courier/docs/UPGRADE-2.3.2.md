@@ -29,9 +29,9 @@ Your core still receives each answer of JD unchanged. **An `ALN01` that comes le
 
 ### Check a send in JD's console
 
-Do this if your core took an early `ALN01` as final or does not ask again, and for every `ALN01` of a [new message code](UPGRADE-2.3.md#new-message-codes). Look only once the send is 15 minutes old: the console can also miss a send that JD has not registered yet.
+Do this if your core took an early `ALN01` as final or does not ask again, and for every `ALN01` of a [new message code](UPGRADE-2.3.md#new-message-codes). **Trust the console only for a send that is at least 15 minutes old**, a second payment included: it can also miss a send that JD has not registered yet. Until then, nobody pays.
 
-Take what the console shows, final or not, to your core's team **before anyone pays**. The team first says whether the core returned the money to the payer, and whether it already paid again and under which control number. Check that number in the console too. If both sends are there and neither was rejected or cancelled, the payment was made twice or is about to be: the team stops or recovers one. Then, by the status of this send:
+Take what the console shows, final or not, to your core's team **before anyone pays**. The team first says whether the core returned the money to the payer, and whether it already paid again and under which control number. Check that number in the console too, by the same 15-minute rule. If both sends are there and neither was rejected or cancelled, the payment was made twice or is about to be: the team stops or recovers one. Then, by the status of this send:
 
 - **Paid:** nobody pays again. The core's team makes sure that the payer is debited exactly once and the beneficiary is paid exactly once.
 - **Pending:** nobody pays again. If the core returned the money, the team holds the amount again. Look again later.

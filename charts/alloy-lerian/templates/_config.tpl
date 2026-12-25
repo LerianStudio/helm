@@ -363,8 +363,8 @@ otelcol.connector.spanmetrics "red" {
 // and batching destroys the connection context stage 2 depends on.
 otelcol.processor.batch "agrupamento" {
   timeout             = "5s"
-  send_batch_size     = 2048
-  send_batch_max_size = 2048
+  send_batch_size     = 1024
+  send_batch_max_size = 1024
 
   output {
     metrics = [otelcol.exporter.otlphttp.destino.input]

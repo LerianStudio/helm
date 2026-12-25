@@ -109,7 +109,9 @@ destination:
   # gain — retry on transient failure — does not depend on persistence and does
   # not exist today.
   queue:
-    # Node role. Unset = 12 MiB per signal; a number counts batches.
+    # Node role. Unset = 12 MiB per signal. A number counts batches, and a batch
+    # holds up to 5s of logs: recompute values set for chart 2.0.10 or older
+    # (docs/DIMENSIONAMENTO-FILA.md).
     size: null
     consumers: 10
     # Singleton role only, counted in batches.
@@ -144,7 +146,8 @@ destination:
     # saturação (`otelcol_exporter_queue_size` sobre `_capacity`), não o tamanho da fila.
     #
     # `true` inverte para contrapressão — MEDIDO: 50 aceitos, 30 bloqueados, zero
-    # descartes. Use apenas onde a aplicação tolerar bloqueio.
+    # descartes. Use apenas onde a aplicação tolerar bloqueio. Com `size` vazio, o
+    # bloqueio começa em 12 MiB por sinal.
     blockOnOverflow: false
 
   retry:

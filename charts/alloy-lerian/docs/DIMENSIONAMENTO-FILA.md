@@ -7,7 +7,9 @@ cliente. Todos os números vêm de medição em produção, não de estimativa.
 
 **Sem `destination.queue.size`, o papel `node` guarda 12 MiB por sinal (logs, métricas, traces), contados em bytes.** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 15 min; a 100 linhas/s, menos de 2 min.
 
-Este guia existe para reter mais que isso. Um número em `size` troca a unidade para **lotes**. Até ~100 linhas/s por pod, a fila de 30 min cabe no limite padrão (512 Mi).
+Este guia existe para reter mais que isso. Um número em `size` troca a unidade para **lotes**. Até ~25 linhas/s por pod, a fila de 30 min cabe no limite padrão (512 Mi).
+
+⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 um lote fechava em 200 ms; agora fecha em 5 s e guarda até 25 vezes mais linhas. O mesmo vale para `--reuse-values`, que mantém o padrão antigo de 1000 lotes.
 
 ## Por que a fila importa
 
@@ -50,30 +52,35 @@ count(count by (k8s_node_name) (k8s_container_ready{client_id="<cliente>"}))
 
 Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600).
 
-| linhas/s/pod | linhas em 30 min | RAM da fila | limite | request |
-|---|---|---|---|---|
-| até 10 | 18.000 | 16 MB | **512 Mi** (padrão) | 256 Mi |
-| até 25 | 45.000 | 39 MB | **512 Mi** | 256 Mi |
-| até 50 | 90.000 | 78 MB | **512 Mi** | 256 Mi |
-| até 100 | 180.000 | 156 MB | **512 Mi** | 256 Mi |
-| até 200 | 360.000 | 312 MB | **768 Mi** | 256 Mi |
-| até 500 | 900.000 | 780 MB | **1536 Mi** | 256 Mi |
+| linhas/s/pod | linhas em 30 min | `size` (lotes) | RAM da fila | limite | request |
+|---|---|---|---|---|---|
+| até 10 | 18.000 | 360 | 47 MiB | **512 Mi** (padrão) | 256 Mi |
+| até 25 | 45.000 | 360 | 117 MiB | **512 Mi** | 256 Mi |
+| até 50 | 90.000 | 360 | 234 MiB | **640 Mi** | 256 Mi |
+| até 100 | 180.000 | 360 | 468 MiB | **1024 Mi** | 256 Mi |
+| até 200 | 360.000 | 360 | 936 MiB | **1800 Mi** | 256 Mi |
+| até 500 | 900.000 | 880 | 2341 MiB | **4200 Mi** | 256 Mi |
 
-Para 60 min, dobre as linhas e recalcule o limite pela fórmula abaixo.
+Para 60 min, dobre as linhas e o `size`, e recalcule o limite pela fórmula abaixo.
 
 ### A fórmula, se precisar de um valor fora da tabela
 
     linhas     = linhas/s/pod x segundos_de_retencao
-    RAM        = linhas x 909 bytes
+    size       = segundos_de_retencao / 5     (até ~200 linhas/s/pod)
+    size       = linhas / 1024                (acima disso)
+    RAM        = linhas x 909 bytes x 3
     limite     = (RAM + 140 MB) / 0,6
 
-`queue_size` conta lotes, não linhas: o papel `node` agrupa as linhas em lotes antes da fila. Cada lote tem ao menos uma linha, então usar o número de linhas como `queue_size` basta. É um teto folgado: um lote leva até 2048 linhas, então a fila pode passar da RAM da tabela, e aí o `memory_limiter` recusa dados de todos os sinais.
+`size` conta lotes, não linhas: o papel `node` fecha um lote de logs a cada 5 s ou 1024 linhas, o que vier primeiro. ⚠️ Não use o número de linhas como `size`: a fila nunca encheria, o alerta de saturação ficaria mudo e o `memory_limiter` recusaria dados de todos os sinais.
 
-Os três fatores são medidos:
+O mesmo `size` vale para métricas e traces. Traces fecham um lote por segundo, então 360 lotes guardam uns 6 min deles. A conta acima cobre só os logs: some a RAM dos outros sinais se forem volumosos.
+
+Os quatro fatores são medidos:
 
 | fator | valor | de onde |
 |---|---|---|
 | tamanho médio da linha | **909 bytes** | média medida em produção |
+| memória por byte na fila | **3×** | teste de carga com o destino fora (2,6 a 3,2) |
 | uso base do agente | **~140 MB** | pods estáveis |
 | margem do `memory_limiter` | **60%** | o agente recusa dados a partir de 60% do limite (`limit` 80% menos `spike` 20%) |
 
@@ -86,7 +93,7 @@ prometida.
 ```yaml
 destination:
   queue:
-    size: 105000        # calculado pela tabela
+    size: 360           # calculado pela tabela
 node:
   alloy:
     resources:

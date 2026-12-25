@@ -79,11 +79,13 @@ Do each step before the upgrade window.
    curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/channels
    ```
 
-6. **Bring the open sends to zero.** Your core asks `ConsultaNumCtrlIF` for each send on this list, until the list is empty. `sentTo` is the UTC time of 15 minutes ago, for example `2026-01-31T12:00:00Z`. **Do not ask about a newer send: JD can answer `ALN01` ("not found") for a TED that it has not registered yet and still settles.** Before your core asks, write down the sends from before today, by the date in Brasília. `ALN01` is no proof for them, because the query may no longer find an old send, but 1.2.1 still takes them off the list. If JD answers `ALN01` for one, your core keeps the money held until someone [checks it in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console).
+6. **Bring the open sends to zero.** Your core asks `ConsultaNumCtrlIF` for each send of today on this list. `sentFrom` is the start of today in Brasília, 03:00 UTC, and `sentTo` is the UTC time of 15 minutes ago, for example `2026-01-31T03:00:00Z` and `2026-01-31T12:00:00Z`. **Do not ask about a newer send: JD can answer `ALN01` ("not found") for a TED that it has not registered yet and still settles.**
 
    ```bash
-   curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentTo=<time>'
+   curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentFrom=<start>&sentTo=<time>'
    ```
+
+   Then list the older sends: leave out `sentFrom`, and set `sentTo` to the start of today. **An `ALN01` that comes on a later day than the send is no proof, because the query may no longer find an old send.** 1.2.1 still closes the send on it. If your core releases the money by itself on any `ALN01`, as Lerian's TED engine 3.11.3 and older do, its team must hold the money again at once. [Check each older send in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console). In both lists, one call shows the newest 200, and `&page=2` shows the next ones.
 
    After the upgrade, `ALN01` no longer settles a send recorded by 1.2.1. For a send that stays open, [check it in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) and [close it by hand](#close-an-open-send-by-hand) once its result is final. A send still pending at JD, or waiting for JD's answer, does not stop the upgrade. Write it down: [step 6 of section 4](#4-after-the-upgrade) checks it again.
 
@@ -168,7 +170,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
    [Check each row in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console). These sends are already closed, so record the result outside the Courier.
 
 5. **Only now send the new message codes.**
-6. **Look again at the sends that 1.2.1 left open.** `ALN01` never closes a send that 1.2.1 recorded, so a send that JD does not find stays open until someone checks it. Wait until 15 minutes after the last 1.2.1 `spb-sender` pod is gone. List the open sends, with `sentTo` set to the UTC time of 15 minutes ago. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console), tell your core's team the result, and [close it by hand](#close-an-open-send-by-hand) once the result is final. Look at the ones still open again later, until the list is empty. Check also the sends that you wrote down in [step 6 of section 2](#2-before-you-move-to-image-130): 1.2.1 can have closed one of them since then, and it is not on this list. One call shows the newest 200, and `&page=2` shows the next ones.
+6. **Look again at the sends that 1.2.1 left open.** `ALN01` never closes a send that 1.2.1 recorded, so a send that JD does not find stays open until someone checks it. Wait until 15 minutes after the last 1.2.1 `spb-sender` pod is gone. List the open sends, with `sentTo` set to the UTC time of 15 minutes ago. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console), tell your core's team the result, and [close it by hand](#close-an-open-send-by-hand) once the result is final. Look at the ones still open again later, until the list is empty. 1.2.1 can also have closed a send on an `ALN01` that is no proof, and that send is not on this list: run [this query](UPGRADE-2.3.2.md#check-the-sends-closed-on-an-aln01-that-is-no-proof) and check each send that it returns. Check also the sends that you wrote down in [step 6 of section 2](#2-before-you-move-to-image-130). One call shows the newest 200, and `&page=2` shows the next ones.
 
    ```bash
    curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentTo=<time>'

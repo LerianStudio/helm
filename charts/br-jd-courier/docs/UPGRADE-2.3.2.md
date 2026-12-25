@@ -27,7 +27,7 @@ Image 1.3.1 changes when a common TED (control number in `NumCtrlIF`) that got n
 
 Your core still receives each answer of JD unchanged. **An `ALN01` that comes less than 15 minutes after the send is not final. On it, your core must not mark the TED as failed, return the money to the payer or pay again.** Let it ask again after that time, on the same day: that `ALN01` closes the send. If you use the alert for sends without an answer, it can now stay on until your core asks again.
 
-**An `ALN01` that comes on a later day than the send, by the date in Brasília, is no proof either: the query may no longer find an old send.** Image 1.3.1 still closes that send as not delivered and stops its alert, unless 1.2.1 recorded it. Your core must keep the money held and not pay again until someone [checks the send in JD's console](#check-a-send-in-jds-console). If your core releases the money by itself on any `ALN01`, as Lerian's TED engine 3.11.3 and older do, its team must hold the money again at once.
+**An `ALN01` that comes on a later day than the send, by the date in Brasília, is no proof either: the query may no longer find an old send.** Image 1.3.1 still closes that send as not delivered and stops its alert, unless 1.2.1 recorded it. Your core must keep the money held and not pay again until someone [checks the send in JD's console](#check-a-send-in-jds-console). If your core releases the money by itself on any `ALN01`, as Lerian's TED engine does, its team must hold the money again at once.
 
 ### Check a send in JD's console
 
@@ -38,13 +38,13 @@ Take what the console shows, final or not, to your core's team **before anyone p
 - **Paid:** nobody pays again. The core's team makes sure that the payer is debited exactly once and the beneficiary is paid exactly once.
 - **Pending:** nobody pays again. Look again later.
 - **Rejected or cancelled, or sent today and not there:** this send moved no money. Only when every other send of this payment also moved no money, by this same rule, the core's team gives back to the payer what is still held or debited. Only then may the core pay again, with a new debit and a new control number.
-- **Not there, and sent before today:** this is no proof, because the console may no longer list an old send. Nobody pays again. Ask JD at once, in a ticket, for the result of this control number. JD's written answer is the status of this send. An `ALN01` to your core's query is not that answer: the query may no longer find an old send either. If JD writes that it never received it, or that it did not send it on and will not, this send moved no money, as in the bullet above.
+- **Not there, and sent before today:** this is no proof, because the console may no longer list an old send. Nobody pays again. Ask JD at once, in a ticket, for the result of this control number, unless `GET /v1/send-journal?controlId=<controlId>&limit=200` lists it and every row is `NOT_SENT`: then it never left the Courier, and this send moved no money, as in the bullet above. JD's written answer is the status of this send. An `ALN01` to your core's query is not that answer: the query may no longer find an old send either. If JD writes that it never received it, or that it did not send it on and will not, this send moved no money, as in the bullet above.
 
 [Close an open send by hand](UPGRADE-2.3.md#close-an-open-send-by-hand) only when you have a final result. The close is only a record: it stops the alert and tells your core nothing.
 
 ### Check the sends closed on an `ALN01` that is no proof
 
-Run this query after the upgrade, when no `spb-sender` pod of the older image is listed any more, `Terminating` included. It finds the sends closed too early or on a later day. Image 1.3.1 still closes a send on a later day, so run it again each day while you use that image. Run it in the Courier database, or, with `config.MULTI_TENANT_ENABLED: "true"`, in the database of each tenant. Check each send in JD's console as above. These sends are already closed, so record the result outside the Courier.
+Run this query after the upgrade, when no `spb-sender` pod of the older image is listed any more, `Terminating` included. It finds the sends closed too early or on a later day, but misses those that JD had accepted: your core's team must list the ones that the core failed on such an `ALN01`. Every image up to 1.3.1 closes a send on a later day, so run it again each day while you use one of them. Run it in the Courier database, or, with `config.MULTI_TENANT_ENABLED: "true"`, in the database of each tenant. Check each send in JD's console as above. These sends are already closed, so record the result outside the Courier.
 
 ```sql
 SELECT tenant_id, control_id, engine_id, sent_at, resolved_at
@@ -60,7 +60,7 @@ SELECT tenant_id, control_id, engine_id, sent_at, resolved_at
 There is no migration and no new setting.
 
 - **If you come from image 1.2.1, read [the guide to 2.3.0](UPGRADE-2.3.md) before you upgrade.** Use image `1.3.1` and `--version 2.3.2` where it says `1.3.0` and `--version 2.3.0`.
-- **If you already moved from 1.2.1 to 1.3.0, do [step 6 of section 4](UPGRADE-2.3.md#4-after-the-upgrade) of that guide now**, if you did not do it then.
+- **If you already moved from 1.2.1 to 1.3.0, do [step 6 of section 4](UPGRADE-2.3.md#4-after-the-upgrade) of that guide now**, with a token of each tenant, if you did not do it then.
 - If your values do not set `jd-courier.image.tag`, this upgrade moves you to image 1.3.1, also from 1.2.1.
 - If your values set it, change it to `1.3.1`. A pinned tag keeps the old image without any message.
 

@@ -281,7 +281,7 @@ kubectl -n "$NS" logs job/courier-migrate-manual
 
 **This stops SPB in both directions, common TEDs included. Plan a window and stop sends from your core.** Keep the admin running until the Helm step. The calls below use the admin port on 8080, opened as in [step 5 of section 2](#2-before-you-move-to-image-130).
 
-1. Stop sending the [new message codes](#new-message-codes). Wait for their returns: 1.2.1 cannot match them to the sender. Wait until 15 minutes after the last send, then let your core query its open sends ([step 6 of section 2](#2-before-you-move-to-image-130)): after step 3 nothing answers it.
+1. Stop sending the [new message codes](#new-message-codes). Wait for their returns: 1.2.1 cannot match them to the sender. Wait until 15 minutes after the last send, then let your core query its open sends ([step 6 of section 2](#2-before-you-move-to-image-130)): after step 3 nothing answers it. Close none by hand here: step 5 does that, and tells the core's team.
 2. 1.2.1 cannot [close or release](#new-admin-actions) retained messages. Finish only the ones you have already checked. The others stay retained, with their alert, and nothing is lost.
 3. Stop the two SPB roles and wait for the pods to go. Messages wait in JD's queue.
 

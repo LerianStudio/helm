@@ -52,7 +52,7 @@ Deployment sets `COURIER_ROLES` to its own role; the chart refuses an override.
 
 | Endpoint | Images up to 1.2.x | Images 1.3.0 and later |
 |---|---|---|
-| `/health` | `ports.http` | 8099 (liveness); `ports.http` always answers `200` |
+| `/health` | `ports.http` | 8099 (liveness); `ports.http` answers `200` once the licence is accepted, and checks nothing |
 | `/readyz` | `ports.http` | 8099 only |
 | `/metrics` | none | 8099 |
 | `/version` | `ports.http` | `ports.http` and 8099 |
@@ -321,7 +321,8 @@ Every role calls `license.lerian.io` on TCP 443. Allow it without TLS inspection
 ### Images 1.3.0 and later
 
 - Every pod start needs an answer. While the server is silent (no reply, `5xx`
-  or `429`), the pod is alive but not Ready, serves nothing and retries.
+  or `429`), the pod is alive but not Ready, serves nothing and retries. A deleted
+  licence also gets a `5xx`.
 - A refused key stops the process seconds after each start, and the pod ends in
   `CrashLoopBackOff`. It recovers on a restart after the licence is fixed.
 - A revoked licence: the process finishes what is in flight and exits.

@@ -57,7 +57,6 @@ Do each step before the upgrade window.
 4. **Clean the configuration and the Secret.**
    - Remove `SHUTDOWN_TIMEOUT` from both. The chart refuses it under `config` with image 1.3.0. In the Secret, a value below 90 seconds stops the `spb-consumer` from starting, so nothing reads JD, while the other roles read Ready.
    - Keep `ORGANIZATION_IDS` exactly as Lerian issued it. 1.3.0 ignores it, but 1.2.1 does not start without it.
-   - If Lerian replaces your licence key, do not edit the current Secret: 1.2.1 can refuse the new key. Put the new key in a copy of the Secret, and set `secrets.existingSecret` to that copy together with the new image tag. Ask Lerian to keep the old key active until you rule out a return to 1.2.1.
    - Set `config.AWS_REGION` to the region of your engine credentials if it is empty. 1.3.0 reads `AWS_DEFAULT_REGION` and the AWS config profile before it falls back to `us-east-1`.
    - `POSTGRES_PORT` and `POSTGRES_SSLMODE` (and the replica keys) must hold one value, with no space or line break after it.
 
@@ -67,6 +66,8 @@ Do each step before the upgrade window.
    ```
 
    `describe` prints the key names, not the values.
+
+   **If Lerian replaces your licence key**, leave the old key in this Secret: 1.2.1 can refuse the new one. Copy the Secret after the changes above, put the new key in the copy, and set `secrets.existingSecret` to the copy together with the new image tag. Until you rule out a return to 1.2.1, make every other Secret change in both, and ask Lerian to keep the old key active.
 
 5. **Check the SPB channel on 1.2.1.** Open the admin port in a second terminal, then list the channels. The `spb` channel must show `ACTIVE`. If it does not, and your core receives SPB messages through the Courier, stop and call Lerian: 1.3.0 would stop reading that queue.
 
@@ -147,7 +148,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
 
    `permission_declaration` must read `"status":"up"`. `degraded` means the Access Manager has not accepted the new permissions, and the pods are Ready anyway. `config.IDP_DECLARATION_ENABLED` must be `true`. If it stays `degraded`, check `IDP_HOST` and the pod log. After an `ERROR` line about the token or the declaration, fix the cause and run `kubectl -n "$NS" rollout restart deploy/"$FULL"-admin`.
 
-3. **Check the SPB channel.** Open the admin port on 8080 again. In the `spb` item of `GET /v1/channels`, `state.lease.held` must be `true` and `state.lease.state` must not be `halted_ambiguous`. The new consumer can need one minute to take the lease. If it is still wrong after that, nothing reads JD's queue: call Lerian. If it is halted, ask JD what it delivered around `state.lease.haltedAt` before anyone lifts the halt: a message may be lost.
+3. **Check the SPB channel.** Open the admin port on 8080 again. In the `spb` item of `GET /v1/channels`, `state.lease.held` must be `true` and `state.lease.state` must not be `halted_ambiguous`. The new consumer can need one minute to take the lease. If it is still wrong after that, nothing reads JD's queue: call Lerian. If it is halted, ask JD what it delivered after `state.lease.lastProgressAt` before anyone lifts the halt: a message may be lost.
 
    ```bash
    curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/channels
@@ -166,7 +167,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
    - Not there: the record is right.
    - There: **JD received it and your core was told `ALN01`.** Read its final status at JD. If it was paid, ask your core's team whether it was paid again, and under which control number, before anyone pays. Record this outside the Courier.
 
-   Then repeat [step 6 of section 2](#2-before-you-move-to-image-130) for the sends that 1.2.1 left open during the swap. Add `&sentTo=<time>` to the call, with the time the last 1.2.1 `spb-sender` pod stopped (`2026-01-31T12:00:00Z`), so new sends do not enter the list.
+   Then repeat [step 6 of section 2](#2-before-you-move-to-image-130) for the sends that 1.2.1 left open during the swap. Add `&sentTo=<time>` to the call, with the current UTC time (for example `2026-01-31T12:00:00Z`), so new sends do not enter the list.
 
 5. **Only now send the new message codes.**
 

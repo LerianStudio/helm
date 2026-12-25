@@ -1,4 +1,4 @@
-suite: parked inbound credit alert
+suite: SPI alerts
 templates:
   - templates/prometheusrule.yaml
 tests:
@@ -19,7 +19,7 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
-  - it: renders the parked credit group when enabled
+  - it: renders the three groups when enabled
     set:
       monitoring.prometheusRule.enabled: true
       monitoring.prometheusRule.labels: {release: kube-prometheus-stack}
@@ -31,7 +31,49 @@ tests:
           value: kube-prometheus-stack
       - lengthEqual:
           path: spec.groups
-          count: 1
+          count: 3
+      - equal:
+          path: spec.groups[1].rules[0].alert
+          value: PixCautelarExpiryFailing
+      - equal:
+          path: spec.groups[1].rules[0].expr
+          value: |-
+            sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry",result=~"failed|skipped"}[15m])) >= 5
+            or
+            sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry"}[15m])) == 0
+      - equal:
+          path: spec.groups[1].rules[0].for
+          value: 0m
+      - equal:
+          path: spec.groups[1].rules[0].labels.severity
+          value: critical
+      - equal:
+          path: spec.groups[2].rules[0].alert
+          value: PixMedReturnParked
+      - equal:
+          path: spec.groups[2].rules[0].expr
+          value: |-
+            (sum by (namespace, k8s_namespace_name) (increase(spi_hop_return_parked_total[10m])) > 0)
+            or
+            sum by (namespace, k8s_namespace_name) (
+              spi_hop_return_parked_total
+              unless
+              spi_hop_return_parked_total offset 10m
+            )
+            or
+            (sum by (namespace, k8s_namespace_name) (increase(dict_hop_return_parked_total[10m])) > 0)
+            or
+            sum by (namespace, k8s_namespace_name) (
+              dict_hop_return_parked_total
+              unless
+              dict_hop_return_parked_total offset 10m
+            )
+      - equal:
+          path: spec.groups[2].rules[0].for
+          value: 0m
+      - equal:
+          path: spec.groups[2].rules[0].labels.severity
+          value: critical
       - equal:
           path: spec.groups[0].name
           value: spi-inbound-credit-parked

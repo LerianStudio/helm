@@ -1945,7 +1945,8 @@ otel-collector-lerian:
   enabled: false
 
 # -- Prometheus Operator alerts. Off by default: a cluster without the Operator
-# has no PrometheusRule resource. Renders the spi-inbound-credit-parked group only.
+# has no PrometheusRule resource. Renders the SPI alerts
+# for a parked inbound credit, a failing blocked-Pix release and a parked MED return.
 monitoring:
   prometheusRule:
     # -- Render the PrometheusRule

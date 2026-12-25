@@ -197,7 +197,7 @@ A person with role `admin` can close and release retained messages. So can every
 
 Neither action credits anybody by itself.
 
-- **Before a release, confirm that nobody has already credited or returned the money by hand: the core will do it again.** The core you name receives the message on its next `RecebeMensagem` and decides to credit or return it. Confirm the result in that core. If someone has already moved the money, do not release the message and do not assign its account: call Lerian. The message also goes to a core by itself as soon as that core claims the account. Tell every core's team now: do not claim this account until Lerian answers, and block the credit and the automatic return of this message. A return that has left cannot be undone.
+- **Before a release, confirm that nobody has already credited or returned the money by hand: the core will do it again.** The core you name receives the message on its next `RecebeMensagem` and decides to credit or return it. Confirm the result in that core. If someone has already moved the money, do not release the message and do not assign its account: call Lerian. The message also goes to a core by itself as soon as that core claims the account. Tell every core's team now: do not claim this account until Lerian answers. Do not block or close the account in the core instead: Lerian's TED engine then returns the TED by itself, and a return that has left cannot be undone.
 - **Before a close, look for the message at JD. If it is a credit, make sure it was credited or returned outside the Courier first.** A closed message cannot be reopened. For Pix, also confirm that no engine credited it.
 
 Keep each answer: no API shows it later.

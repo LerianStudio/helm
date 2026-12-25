@@ -25,11 +25,20 @@ Image 1.3.1 changes when a common TED (control number in `NumCtrlIF`) that got n
 | less than 15 minutes after the send | closes the send as not delivered | keeps it open |
 | 15 minutes after the send, or later | closes the send as not delivered | the same |
 
-Your core still receives each answer of JD unchanged. **It must not pay again on an `ALN01` that comes less than 15 minutes after the send.** Let it ask again after that time: that `ALN01` closes the send. If it does not ask again, wait until 15 minutes after the send, look for it in JD's console and [close it by hand](UPGRADE-2.3.md#close-an-open-send-by-hand). JD's console can also miss a TED that JD has not registered yet.
+Your core still receives each answer of JD unchanged. **An `ALN01` that comes less than 15 minutes after the send is not final. On it, your core must not mark the TED as failed, return the money to the payer or pay again.** Let it ask again after that time: that `ALN01` closes the send. If you use the alert for sends without an answer, it can now stay on until your core asks again.
 
-If you use the alert for sends without an answer, expect to see it more often: it can now start 15 minutes after the send and stay until your core asks again.
+### Check a send in JD's console
 
-An older image can have closed some sends too early. This query, run in the Courier database, lists them. Look for each one in JD's console. If JD has it, ask your core's team whether it was paid again:
+Do this if your core took an early `ALN01` as final, or does not ask again. Look only once the send is 15 minutes old: the console can also miss a TED that JD has not registered yet.
+
+- **JD has it:** the TED was sent and must not be paid again. Tell your core's team before anyone pays. Ask them whether the core returned the money to the payer, and whether it paid again and under which control number. Look for that number in JD's console too.
+- **JD does not have it:** the TED was not sent. The core may pay again under a new control number.
+
+Only then [close the send by hand](UPGRADE-2.3.md#close-an-open-send-by-hand). The close is only a record: it stops the alert and tells your core nothing.
+
+### Check the sends that an older image closed too early
+
+Run this query after the upgrade, when no `spb-sender` pod of the older image is listed any more, `Terminating` included. Run it in the Courier database, or in the database of each tenant if you have more than one. Check each send in JD's console as above. These sends are already closed, so record the result outside the Courier.
 
 ```sql
 SELECT tenant_id, control_id, engine_id, sent_at
@@ -37,6 +46,8 @@ SELECT tenant_id, control_id, engine_id, sent_at
  WHERE actual_outcome = 'DID_NOT_REACH_VENDOR'
    AND resolved_at < sent_at + interval '15 minutes';
 ```
+
+### Before you upgrade
 
 There is no migration and no new setting.
 

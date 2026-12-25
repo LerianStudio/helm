@@ -5,9 +5,9 @@ cliente. Todos os números vêm de medição em produção, não de estimativa.
 
 ## Resumo executivo
 
-**Na maioria dos casos, não mexa no limite de memória.** O limite padrão (512 Mi) comporta a fila de 30 min de qualquer cliente até ~100 linhas/s por pod.
+**Sem `destination.queue.size`, o papel `node` guarda 12 MiB por sinal (logs, métricas, traces), contados em bytes.** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 15 min; a 100 linhas/s, menos de 2 min.
 
-Este guia existe para o caso em que um cliente cresça além disso.
+Este guia existe para reter mais que isso. Um número em `size` troca a unidade para **lotes**. Até ~100 linhas/s por pod, a fila de 30 min cabe no limite padrão (512 Mi).
 
 ## Por que a fila importa
 
@@ -56,8 +56,8 @@ Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600).
 | até 25 | 45.000 | 39 MB | **512 Mi** | 256 Mi |
 | até 50 | 90.000 | 78 MB | **512 Mi** | 256 Mi |
 | até 100 | 180.000 | 156 MB | **512 Mi** | 256 Mi |
-| até 200 | 360.000 | 312 MB | **640 Mi** | 256 Mi |
-| até 500 | 900.000 | 780 MB | **1152 Mi** | 256 Mi |
+| até 200 | 360.000 | 312 MB | **768 Mi** | 256 Mi |
+| até 500 | 900.000 | 780 MB | **1536 Mi** | 256 Mi |
 
 Para 60 min, dobre as linhas e recalcule o limite pela fórmula abaixo.
 
@@ -65,9 +65,9 @@ Para 60 min, dobre as linhas e recalcule o limite pela fórmula abaixo.
 
     linhas     = linhas/s/pod x segundos_de_retencao
     RAM        = linhas x 909 bytes
-    limite     = (RAM + 140 MB) / 0,8
+    limite     = (RAM + 140 MB) / 0,6
 
-`queue_size` conta lotes, não linhas: o papel `node` agrupa as linhas em lotes antes da fila. Cada lote tem ao menos uma linha, então usar o número de linhas como `queue_size` basta.
+`queue_size` conta lotes, não linhas: o papel `node` agrupa as linhas em lotes antes da fila. Cada lote tem ao menos uma linha, então usar o número de linhas como `queue_size` basta. É um teto folgado: um lote leva até 2048 linhas, então a fila pode passar da RAM da tabela, e aí o `memory_limiter` recusa dados de todos os sinais.
 
 Os três fatores são medidos:
 
@@ -75,9 +75,9 @@ Os três fatores são medidos:
 |---|---|---|
 | tamanho médio da linha | **909 bytes** | média medida em produção |
 | uso base do agente | **~140 MB** | pods estáveis |
-| margem do `memory_limiter` | **80%** | o agente descarta a 80% do limite — a fila nunca usa tudo |
+| margem do `memory_limiter` | **60%** | o agente recusa dados a partir de 60% do limite (`limit` 80% menos `spike` 20%) |
 
-⚠️ O divisor de 0,8 não é folga arbitrária. Sem ele o `memory_limiter` começaria a
+⚠️ O divisor de 0,6 não é folga arbitrária. Sem ele o `memory_limiter` começaria a
 descartar **antes** de a fila encher, e o dimensionamento não entregaria a retenção
 prometida.
 

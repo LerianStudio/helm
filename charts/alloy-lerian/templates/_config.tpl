@@ -282,11 +282,11 @@ otelcol.processor.filter "ruido" {
     // AND feeds the RED derivation. The concentrator downstream sees no
     // difference in the trace stream.
     traces  = [
-      otelcol.processor.batch.agrupamento.input,
+      otelcol.processor.batch.agrupamento_traces.input,
       otelcol.connector.spanmetrics.red.input,
     ]
 {{- else }}
-    traces  = [otelcol.processor.batch.agrupamento.input]
+    traces  = [otelcol.processor.batch.agrupamento_traces.input]
 {{- end }}
   }
 }
@@ -362,14 +362,25 @@ otelcol.connector.spanmetrics "red" {
 // STAGE 7 — batching. Must be last: enrichment operates on individual records,
 // and batching destroys the connection context stage 2 depends on.
 otelcol.processor.batch "agrupamento" {
-  timeout             = "200ms"
-  send_batch_size     = 512
-  send_batch_max_size = 1024
+  timeout             = "5s"
+  send_batch_size     = 2048
+  send_batch_max_size = 2048
 
   output {
     metrics = [otelcol.exporter.otlphttp.destino.input]
     logs    = [otelcol.exporter.otlphttp.destino.input]
-    traces  = [otelcol.exporter.otlphttp.destino.input]
+  }
+}
+
+// Traces wait 1s only: tail sampling at the destination decides seconds after
+// the root span arrives, and spans that arrive later miss the decision.
+otelcol.processor.batch "agrupamento_traces" {
+  timeout             = "1s"
+  send_batch_size     = 512
+  send_batch_max_size = 1024
+
+  output {
+    traces = [otelcol.exporter.otlphttp.destino.input]
   }
 }
 
@@ -392,7 +403,13 @@ otelcol.exporter.otlphttp "destino" {
 
   sending_queue {
     enabled       = true
-    queue_size    = {{ .Values.destination.queue.size | default 1000 }}
+{{- if .Values.destination.queue.size }}
+    queue_size    = {{ .Values.destination.queue.size }}
+{{- else }}
+    // 12 MiB per signal, counted in bytes so an outage cannot outgrow the memory limit.
+    sizer         = "bytes"
+    queue_size    = 12582912
+{{- end }}
     num_consumers = {{ .Values.destination.queue.consumers | default 10 }}
     // NAO bloquear no overflow: a contrapressao se propagaria as aplicacoes do
     // cliente, e isso nao cabe a nos impor. Telemetria e auxiliar; a transacao e
@@ -401,7 +418,7 @@ otelcol.exporter.otlphttp "destino" {
     //
     // ⚠️ E O CUSTO DISSO, MEDIDO, precisa estar visivel: fila cheia significa
     // DESCARTE, e a aplicacao recebe 200 — ela considera entregue o que foi
-    // jogado fora. Com a fila padrao (1000) e o destino fora:
+    // jogado fora. Com uma fila de 1000 lotes e o destino fora:
     //
     //   1800 envios -> 300 respostas 200, 58 retries, 800 DESCARTES
     //   level=error "Exporting failed. Rejecting data." error="sending queue is full"

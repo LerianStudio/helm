@@ -109,11 +109,12 @@ destination:
   # gain — retry on transient failure — does not depend on persistence and does
   # not exist today.
   queue:
-    size: 1000
+    # Node role. Unset = 12 MiB per signal; a number counts batches.
+    size: null
     consumers: 10
-    # Singleton role only, and deliberately deeper than `size` above.
+    # Singleton role only, counted in batches.
     #
-    # MEASURED on an internal cluster: with the node role's 1000, the singleton lost 256
+    # MEASURED on an internal cluster: with a 1000-batch queue, the singleton lost 256
     # event records in its first seconds — loki.source.kubernetes_events replays
     # the cluster's existing event history the moment it starts, so the opening
     # burst is far above steady state. No HTTP error at any point: the destination

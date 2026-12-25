@@ -68,17 +68,18 @@ api:
 
 ## Before you upgrade
 
-1. **Allow the debt settlement skip in the ledger.** Turn on `settings.overrides.allowDebtSettlementSkip` in every Midaz ledger at `v4.8.0-beta.50` or later that receives a Pix blocked by the cautelar rule. Without it, the ledger refuses the credit and the block with `422 0490`, and nothing is posted.
+1. **Allow the debt settlement skip in the ledger.** Turn on `settings.overrides.allowDebtSettlementSkip` in every Midaz ledger at `v4.8.0-beta.50` or later that receives a Pix blocked by the cautelar rule. Without it, the ledger refuses the credit and the block with `422 0490`, and nothing is posted. Turn it on only after every pod of that ledger runs such a version, and never roll that ledger back below it afterwards.
 2. **Apply migrations `000098` to `000115`.** 1.10.0 reads columns they add: while a database lacks them, its transaction and MED refund reads fail with SQLSTATE 42703. Who runs them depends on the install:
 
    | Install | Runs the migrations | When |
    |---------|---------------------|------|
    | External PostgreSQL (default) | Job `plugin-br-pix-jd-migrations`, `pre-upgrade` hook | in step 1 of the upgrade, before any pod rolls out |
-   | Bundled PostgreSQL (`postgresql.enabled=true`) | the same Job, `post-upgrade` hook | in step 1 of the upgrade, after the worker rolls out: the worker logs errors until the Job finishes |
+   | Bundled PostgreSQL (`postgresql.enabled=true`) | the same Job, `post-upgrade` hook | in step 1 of the upgrade, after the manifests are applied: the worker logs errors until the Job finishes |
    | Multi-tenant (`MULTI_TENANT_ENABLED=true`) | the Tenant Manager, in each tenant database | the chart renders no Job: confirm that every tenant database is at `000115` before step 1 |
 
 3. **Check `api.configmap.TRUSTED_PROXIES` if your values file already sets it.** The value starts to apply on this upgrade. It must cover the proxies and load balancers in front of the API and the network Product Console calls it from, and no wider range. With an IP allowlist active, a call from Product Console answers `403` when the value does not cover its network.
-4. **If your organization or a partner keeps an IP allowlist, set the three values.** They are `api.configmap.TRUSTED_PROXIES` here, `auth.configmap.TRUSTED_PROXIES` in the Access Manager chart, and `TRUSTED_PROXIES` in Product Console. The list is not checked on calls to this API while its own value is unset, or while every entry of it is dropped. The [chart README](../README.md#optional-values) describes the three.
+4. **If your organization or a partner keeps an IP allowlist, set the three values.** They are `api.configmap.TRUSTED_PROXIES` here, `auth.configmap.TRUSTED_PROXIES` in the Access Manager chart, and `configmap.TRUSTED_PROXIES` in the Product Console chart. Each takes a different value: the [chart README](../README.md#optional-values) says which, and what happens while one is unset.
+5. **If a client will send `holdIds` to the MED effectuation**, first run the API and the worker on 1.10.0, both with `OUTBOX_ENABLED` and `STREAMING_ENABLED` on. The chart turns the worker and both flags off by default.
 
 ## Mixed versions during the rollout
 
@@ -89,12 +90,9 @@ Roll the worker first, then the API, and let no MED effectuation (`POST /v1/med/
 
 ## Rolling back
 
-> **Warning:** Do not run 1.9.1 again in either case:
->
-> - an institution already posts to the ledger by flow name (`posting.name_mode_organizations`). 1.9.1 would post those rows without asking the Tracer.
-> - a MED refund that is not finished exists for a Pix that has, or had, a cautelar block. 1.9.1 can cancel the block and free the money to the holder. Stop the effectuation calls, wait at least 2 minutes and let those refunds finish first.
+> **Warning:** Do not roll the application back below 1.10.0 on your own, with `helm rollback`, with `helm upgrade --version 0.9.7` or by pinning the image tags. Talk to Lerian support first.
 
-Then roll the API back first and the worker after it. The chart runs `migrate up` only: 1.9.1 runs on the 1.10.0 schema after `helm rollback`, while `helm upgrade --version 0.9.7` fails in the migrations Job. Do not run the `down` files by hand. Talk to Lerian support before you roll back a production install.
+1.9.1 does not know states that 1.10.0 writes. It can free money a MED refund holds, post a Pix without asking the Tracer, or refuse every new Pix because it cannot read the stored organization catalog. A safe rollback needs checks in every tenant database, a change in the catalog and MED effectuation stopped. In some states, such as rows posted by flow name, there is no safe rollback. Do not run the `down` migrations by hand.
 
 ## Preview changes before upgrading
 
@@ -106,14 +104,16 @@ helm diff upgrade plugin-br-pix-jd oci://ghcr.io/lerianstudio/plugin-br-pix-jd-h
 
 ## Command to upgrade
 
-1. With `worker.enabled=true`, move the worker to 1.10.0 and keep the API on 1.9.1. This step also runs the migrations Job. Wait for the worker:
+Replace `plugin-br-pix-jd` after `helm upgrade` with your release name if it differs.
+
+1. Move the worker to 1.10.0 and keep the API on 1.9.1. This step also runs the migrations Job. Wait for the worker:
 
    ```bash
    helm upgrade plugin-br-pix-jd oci://ghcr.io/lerianstudio/plugin-br-pix-jd-helm -n midaz-plugins --version 0.9.8 -f <your-values>.yaml --set api.image.tag=1.9.1 --timeout 15m
    kubectl -n midaz-plugins rollout status deployment/plugin-br-pix-jd-worker
    ```
 
-2. Stop the MED effectuation calls before they reach the API, at your gateway or in the systems that send them. Wait at least 2 minutes, so a request already in flight ends.
+2. Stop the MED effectuation calls in every system that sends them. Product Console is one of them, and inside the cluster it does not go through your gateway. Wait at least 2 minutes, so a request already in flight ends.
 3. Move the API to 1.10.0 with the same command without the pin, and wait for it:
 
    ```bash
@@ -123,9 +123,9 @@ helm diff upgrade plugin-br-pix-jd oci://ghcr.io/lerianstudio/plugin-br-pix-jd-h
 
 4. Open the MED effectuation calls again.
 
-With `worker.enabled=false`, start at step 2.
+With `worker.enabled=false`, run step 1 too, without its `rollout status` command: it applies the migrations while the API stays on 1.9.1. Then continue at step 2.
 
-With Argo CD, use two commits: first pin `api.image.tag: "1.9.1"` in the values. After the worker finished and step 2 is done, push the commit that removes the pin. Argo CD applies two commits that land within one poll as one sync.
+With Argo CD, use two commits. The first moves the chart to 0.9.8 and pins `api.image.tag: "1.9.1"` in the values. After the worker finished and step 2 is done, push the commit that removes the pin. Argo CD applies two commits that land within one poll as one sync.
 
 > **Note:** Without `-f`, Helm reuses the stored values, so a corrected `TRUSTED_PROXIES` or tag never lands. With `-f`, Helm drops the stored values: repeat every `--set` and `--set-file` you used at install (signing key, certificate). Keep `--timeout` above `migrations.activeDeadlineSeconds`; the default `5m` is shorter than the Job's `600` seconds.
 <!-- {% endraw %} -->

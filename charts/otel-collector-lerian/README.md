@@ -138,8 +138,7 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | Parameter | Description | Default |
 | --- | --- | --- |
 | `opentelemetry-collector.config.exporters.otlphttp/server.endpoint` | Central telemetry endpoint | `https://telemetry.lerian.io:443` |
-| `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.sizer` | Unit of the export queue | `bytes` |
-| `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.queue_size` | Export queue size per signal, in the unit above | `12582912` |
+| `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.queue_size` | Export queue size per signal, in bytes | `12582912` |
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.queue_size` | Export queue size for metrics and for logs, in bytes | `25165824` |
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.flush_timeout` | Batch timeout (metrics and logs) | `5s` |
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.min_size` | Batch size that is sent without waiting, in bytes | `524288` |
@@ -159,7 +158,7 @@ Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that 
 
 ## Telemetry Pipelines
 
-The chart configures the following pipelines. All pipelines follow the same processor ordering: `memory_limiter` first, and `k8sattributes` before any batching (batching drops the connection context that pod_association relies on). The traces pipeline ends with the `batch` processor so all enrichment runs on individual spans; metrics and logs are batched by their exporter.
+The chart configures the following pipelines. All pipelines follow the same processor ordering: `memory_limiter` first, and `k8sattributes` before any batching (batching drops the connection context that pod_association relies on). The traces pipeline ends with the `batch` processor so all enrichment runs on individual spans.
 
 ### Traces Pipeline
 1. Receives traces via OTLP

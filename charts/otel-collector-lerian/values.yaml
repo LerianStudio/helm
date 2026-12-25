@@ -461,10 +461,9 @@ opentelemetry-collector:
       # 10 MB request limit of the gateway. Traces stay on the batch processor: a
       # refused trace would be sent again and counted twice by spanmetrics.
       otlphttp/server-metrics-logs:
-        # Follows the endpoint and x-api-key set on otlphttp/server.
-        endpoint: '{{ (index .Values.config.exporters "otlphttp/server").endpoint }}'
+        endpoint: '{{ tpl (index .Values.config.exporters "otlphttp/server").endpoint . }}'
         headers:
-          x-api-key: '{{ dig "headers" "x-api-key" "" (index .Values.config.exporters "otlphttp/server") | default "" }}'
+          x-api-key: '{{ with (index .Values.config.exporters "otlphttp/server").headers }}{{ tpl (index . "x-api-key" | default "") $ }}{{ end }}'
         # 24 MiB: a span metrics flush enters the queue as one request, and a request above queue_size is refused.
         sending_queue:
           sizer: bytes

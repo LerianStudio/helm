@@ -27,7 +27,7 @@ Image 1.3.1 changes when a common TED (control number in `NumCtrlIF`) that got n
 
 Your core still receives each answer of JD unchanged. **An `ALN01` that comes less than 15 minutes after the send is not final. On it, your core must not mark the TED as failed, return the money to the payer or pay again.** Let it ask again after that time, on the same day: that `ALN01` closes the send. If you use the alert for sends without an answer, it can now stay on until your core asks again.
 
-**An `ALN01` that comes on a later day than the send, by the date in Brasília, is no proof either: the query may no longer find an old send.** Image 1.3.1 still closes that send as not delivered and stops its alert, unless 1.2.1 recorded it. Your core must keep the money held and not pay again until someone [checks the send in JD's console](#check-a-send-in-jds-console). If your core releases the money by itself on any `ALN01`, as Lerian's TED engine does, its team must hold the money again at once.
+**An `ALN01` that comes on a later day than the send, by the date in Brasília, is no proof either: the query may no longer find an old send.** Image 1.3.1 still closes that send as not delivered and stops its alert, unless 1.2.1 recorded it. Your core must keep the money held and not pay again until someone [checks the send in JD's console](#check-a-send-in-jds-console). If your core releases the money by itself on any `ALN01`, as Lerian's TED engine does, its team must hold the money again at once. Set an alert on the engine's log line `reconciliation.failed_not_found`, which it writes at that moment, and act when the send is from an earlier day.
 
 ### Check a send in JD's console
 

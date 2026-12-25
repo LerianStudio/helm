@@ -64,7 +64,7 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 
 ### Processors
 - **memory_limiter**: Prevents out-of-memory situations (`check_interval: 1s`, `limit_percentage: 80`)
-- **batch**: Batches traces for efficient export (last in the traces pipeline, after enrichment). Metrics and logs are batched by their exporter
+- **batch**: Batches traces for efficient export (last in the traces pipeline, after enrichment)
 - **k8sattributes**: Enriches telemetry with Kubernetes metadata (pod name, namespace, deployment). Uses a two-tier `pod_association` strategy: primary resolves identity from the `k8s.pod.ip` resource attribute (set by `lib-observability`-based apps via `OTEL_RESOURCE_ATTRIBUTES`); fallback uses the connection source IP (requires `hostNetwork: true` on the collector pod).
 - **resource/add_client_id**: Adds `client.id` for multi-tenancy support
 - **transform/remove_sensitive_attributes**: Removes sensitive payload data from spans (`app.request.payload`)
@@ -131,7 +131,7 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | `opentelemetry-collector.config.processors.batch.send_batch_size` | Batch size (traces) | `512` |
 | `opentelemetry-collector.config.processors.batch.send_batch_max_size` | Maximum batch size (traces) | `1024` |
 
-`processors.batch` applies to traces only. A metrics or logs pipeline that you list yourself with `batch` and `otlphttp/server` keeps working, and waits 1s instead of 5s.
+`processors.batch` applies to traces only. A metrics or logs pipeline that you list yourself with `batch` and `otlphttp/server` keeps working, and waits 1s instead of 5s. If you set your own `exporters` on a metrics or logs pipeline, use `otlphttp/server-metrics-logs`, or add `batch` to its `processors`: the chart no longer batches those pipelines before the exporter.
 
 ### Exporter Configuration
 
@@ -145,9 +145,9 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.min_size` | Batch size that is sent without waiting, in bytes | `524288` |
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.max_size` | Maximum batch size, in bytes | `8388608` |
 
-`otlphttp/server-metrics-logs` follows the endpoint set on `otlphttp/server`. Only the endpoint follows: set any other change, such as the `x-api-key` header, on both exporters.
+`otlphttp/server-metrics-logs` follows the endpoint and the `x-api-key` header set on `otlphttp/server`. Set any other change on both exporters.
 
-Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: remove it or convert it. The queue also refuses any single batch larger than `queue_size`, so raise it if you raise the batch size.
+Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: remove it or convert it. The queue also refuses any single batch larger than `queue_size`.
 
 ### Client Configuration
 

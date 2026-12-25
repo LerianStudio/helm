@@ -1,0 +1,156 @@
+# Images from 1.3.0-beta.8 serve /readyz and the real liveness on the health port,
+# only when HEALTH_PORT is set; older ones serve both on the main port.
+# Every case pins its own tag: a release rewrites the one in values.yaml.
+# Each assert runs against all four role Deployments unless it names a template.
+suite: br-jd-courier health port by image line
+templates:
+  - templates/admin/deployment.yaml
+  - templates/pix-ingress/deployment.yaml
+  - templates/spb-consumer/deployment.yaml
+  - templates/spb-sender/deployment.yaml
+release:
+  name: t
+values:
+  - values/ci.yaml
+tests:
+  - it: probes the main port on 1.2.1
+    set:
+      jd-courier.image.tag: "1.2.1"
+    asserts: &mainPort
+      - hasDocuments:
+          count: 1
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HEALTH_PORT
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: health
+          any: true
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+
+  - it: probes the main port on 1.3.0-beta.7
+    set:
+      jd-courier.image.tag: "v1.3.0-beta.7"
+    asserts: *mainPort
+
+  - it: probes the health port on 1.3.0-beta.8
+    set:
+      jd-courier.image.tag: "1.3.0-beta.8"
+    asserts: &healthPort
+      - hasDocuments:
+          count: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HEALTH_PORT
+            value: "8099"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SHUTDOWN_TIMEOUT
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: health
+            containerPort: 8099
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /health
+              port: health
+            periodSeconds: 10
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 10
+            timeoutSeconds: 3
+
+  - it: probes the health port on a two-digit beta
+    set:
+      jd-courier.image.tag: "1.3.0-beta.10"
+    asserts: *healthPort
+
+  - it: probes the health port on 1.3.0
+    set:
+      jd-courier.image.tag: "1.3.0"
+    asserts: *healthPort
+
+  - it: probes the health port on a tag that is not SemVer
+    set:
+      jd-courier.image.tag: latest
+    asserts: *healthPort
+
+  - it: probes the health port on a mirror tag of 1.3.0 with a suffix
+    set:
+      jd-courier.image.tag: "1.3.0-amd64"
+    asserts: *healthPort
+
+  - it: falls back to an old appVersion when the tag is empty
+    chart:
+      appVersion: "1.2.1"
+    set:
+      jd-courier.image.tag: ""
+    asserts: *mainPort
+
+  - it: falls back to a current appVersion when the tag is empty
+    chart:
+      appVersion: "1.3.0"
+    set:
+      jd-courier.image.tag: ""
+    asserts: *healthPort
+
+  - it: gives the spb-consumer its 115 s drain budget
+    template: templates/spb-consumer/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 115
+---
+suite: br-jd-courier health port stays inside the pod
+release:
+  name: t
+values:
+  - values/ci.yaml
+tests:
+  - it: exposes the health port on no Service
+    templates:
+      - templates/admin/service.yaml
+      - templates/pix-ingress/service.yaml
+      - templates/spb-sender/service.yaml
+    set:
+      jd-courier.image.tag: "1.3.0"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - notContains:
+          path: spec.ports
+          content:
+            port: 8099
+          any: true
+      - notContains:
+          path: spec.ports
+          content:
+            targetPort: health
+          any: true

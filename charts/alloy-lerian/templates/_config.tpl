@@ -107,9 +107,7 @@ otelcol.processor.memory_limiter "admissao" {
   }
 }
 
-// STAGE 2 — context enrichment. Must precede batching: the connection-based
-// association path reads the peer address, which batching discards. Getting
-// this wrong yields telemetry with no pod attribution and NO error.
+// STAGE 2 — context enrichment.
 //
 // Two tiers, first match wins. The resource-attribute tier is preferred; the
 // connection tier exists because not every application declares k8s.pod.ip.
@@ -398,7 +396,7 @@ otelcol.exporter.otlphttp {{ $nome | quote }} {
     batch {
       flush_timeout = {{ $espera | quote }}
       sizer         = "bytes" // not inherited from the queue: the default counts items
-      min_size      = 524288  // under the 5% of the queue that the saturation alert reads
+      min_size      = 524288  // 4% of the default queue, under the 5% the saturation alert reads
       max_size      = 8388608
     }
   }

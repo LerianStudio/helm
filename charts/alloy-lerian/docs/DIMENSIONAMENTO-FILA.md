@@ -101,7 +101,7 @@ memória, e a fila vai junto.
 
 | | |
 |---|---|
-| **é média, não pico** | O volume por hora é média de uma hora. Um pico de 3× enche a fila em um terço do tempo. Dimensione pela hora de maior volume, não pela média do dia |
+| **é média, não pico** | O volume por hora é média de uma hora. Um pico de 3× enche a fila em um terço do tempo. Dimensione pela hora de maior volume, não pela média do dia, e pelo nó mais carregado quando as aplicações rodam em poucos nós |
 | **a fila é volátil** | reinício de pod perde a fila inteira. Persistência está fora de escopo — exigiria baixar o piso de estabilidade do agente globalmente |
 | **não protege contra queda longa** | passando de `retry.maxElapsedTime` (5 min por padrão), descarta independentemente do tamanho da fila |
 

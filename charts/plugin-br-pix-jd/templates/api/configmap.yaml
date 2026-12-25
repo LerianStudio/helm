@@ -62,6 +62,8 @@
       "MAX_PAGINATION_LIMIT" (include "plugin-br-pix-jd.cfg" (dict "configmap" $cfg "key" "MAX_PAGINATION_LIMIT" "default" "100"))
       "MAX_PAGINATION_MONTH_DATE_RANGE" (include "plugin-br-pix-jd.cfg" (dict "configmap" $cfg "key" "MAX_PAGINATION_MONTH_DATE_RANGE" "default" "3"))
       "SWAGGER_ENABLED" (include "plugin-br-pix-jd.cfg" (dict "configmap" $cfg "key" "SWAGGER_ENABLED" "default" "false")) -}}
+{{- /* Read by lib-auth, which sends the caller IP to the Access Manager; the worker authorizes no request. */ -}}
+{{- with index $cfg "TRUSTED_PROXIES" }}{{- $_ := set $http "TRUSTED_PROXIES" . -}}{{- end -}}
 {{- if eq (index $http "SWAGGER_ENABLED" | toString) "true" -}}
 {{- /* SWAGGER_HOST has no default: openapi.go short-circuits on an empty host and
    emits an empty `servers` list, so a Swagger UI that renders but cannot issue a

@@ -29,16 +29,19 @@ Your core still receives each answer of JD unchanged. **An `ALN01` that comes le
 
 ### Check a send in JD's console
 
-Do this if your core took an early `ALN01` as final, or does not ask again. Look only once the send is 15 minutes old: the console can also miss a TED that JD has not registered yet.
+Do this if your core took an early `ALN01` as final or does not ask again, and for every `ALN01` of a [new message code](UPGRADE-2.3.md#new-message-codes). Look only once the send is 15 minutes old: the console can also miss a send that JD has not registered yet.
 
-- **JD has it:** the TED was sent and must not be paid again. Tell your core's team before anyone pays. Ask them whether the core returned the money to the payer, and whether it paid again and under which control number. Look for that number in JD's console too.
-- **JD does not have it:** the TED was not sent. The core may pay again under a new control number.
+Read its final status there and take it to your core's team **before anyone pays**:
 
-Only then [close the send by hand](UPGRADE-2.3.md#close-an-open-send-by-hand). The close is only a record: it stops the alert and tells your core nothing.
+- **Paid:** nobody pays again. The core's team makes sure that the payer is debited exactly once and the beneficiary is paid exactly once.
+- **Pending:** wait, and look again later.
+- **Not there, or rejected or cancelled:** this send moved no money. The core's team gives back to the payer whatever this send still holds or debited, and says whether the core already paid again. If it did, check that control number in the same way before anyone pays. If it did not, the core may pay again, with a new debit and a new control number.
+
+[Close an open send by hand](UPGRADE-2.3.md#close-an-open-send-by-hand) only when you have a final result. The close is only a record: it stops the alert and tells your core nothing.
 
 ### Check the sends that an older image closed too early
 
-Run this query after the upgrade, when no `spb-sender` pod of the older image is listed any more, `Terminating` included. Run it in the Courier database, or in the database of each tenant if you have more than one. Check each send in JD's console as above. These sends are already closed, so record the result outside the Courier.
+Run this query after the upgrade, when no `spb-sender` pod of the older image is listed any more, `Terminating` included. Run it in the Courier database, or, with `config.MULTI_TENANT_ENABLED: "true"`, in the database of each tenant. Check each send in JD's console as above. These sends are already closed, so record the result outside the Courier.
 
 ```sql
 SELECT tenant_id, control_id, engine_id, sent_at

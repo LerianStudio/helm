@@ -179,7 +179,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
 
 The table is not complete. 1.3.0 decides by the field, not by the code: it now also accepts messages with the control number in `NumCtrlIF_LDL`, `NumCtrlIEME`, `NumCtrlPSPI` or `NumCtrlPart`. Others move money too, for example `LPI0002`, `LPI0003`, `LDL0006` and some `TES` messages. In this guide, "new message codes" means all of them.
 
-**`ALN01` for any of them is no proof that the message was not sent. Nobody pays again under a new control number before looking in JD's console.** Agree this with your core's team before the first send.
+**`ALN01` for any of them is no proof that the message was not sent. Nobody pays again under a new control number before [checking JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console).** Agree this with your core's team before the first send.
 
 ### New admin actions
 

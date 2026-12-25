@@ -78,8 +78,9 @@ api:
    | Multi-tenant (`MULTI_TENANT_ENABLED=true`) | the Tenant Manager, in each tenant database | the chart renders no Job: confirm that every tenant database is at `000115` before step 1 |
 
 3. **Check `api.configmap.TRUSTED_PROXIES` if your values file already sets it.** The value starts to apply on this upgrade. It must cover the proxies and load balancers in front of the API and the network Product Console calls it from, and no wider range. With an IP allowlist active, a call from Product Console answers `403` when the value does not cover its network.
-4. **If your organization or a partner keeps an IP allowlist, set the three values.** They are `api.configmap.TRUSTED_PROXIES` here, `auth.configmap.TRUSTED_PROXIES` in the Access Manager chart, and `configmap.TRUSTED_PROXIES` in the Product Console chart. Each takes a different value: the [chart README](../README.md#optional-values) says which, and what happens while one is unset.
-5. **If a client will send `holdIds` to the MED effectuation**, first run the API and the worker on 1.10.0, both with `OUTBOX_ENABLED` and `STREAMING_ENABLED` on. The chart turns the worker and both flags off by default.
+4. **If your organization or a partner keeps an IP allowlist, set the three values.** They are `configmap.TRUSTED_PROXIES` in the Product Console chart, `auth.configmap.TRUSTED_PROXIES` in the Access Manager chart, and `api.configmap.TRUSTED_PROXIES` here. Each takes a different value. Set the Product Console one first. The `auth` one must cover the API **and** the network Product Console calls the Access Manager from, added to the ranges it already holds: if it misses Product Console, or Product Console's own value is empty, every sign-in and session refresh in an organization with a list is refused. The [chart README](../README.md#optional-values) describes the other two, and what happens while one is unset.
+5. **If a client will send `holdIds` to the MED effectuation**, first run the API and the worker on 1.10.0. Set `OUTBOX_ENABLED`, `STREAMING_ENABLED` and `STREAMING_BROKERS` in `api.configmap`, which the chart also gives to the worker. The worker and both flags are off by default.
+6. **If an institution posts by flow name** (it holds no route id, or `posting.name_mode_organizations` lists it), check two things in its ledger. Every limit control that enforces needs a binding that selects `REFUND` in audit mode, placed before the enforcing ones: without it, the control can refuse the return of a Pix Automático, and the payer stays debited. The ledger also needs `allowDebtSettlementSkip` if a control can refuse a settled Pix. Switch an institution to flow names only after every API and worker pod runs 1.10.0.
 
 ## Mixed versions during the rollout
 
@@ -106,7 +107,7 @@ helm diff upgrade plugin-br-pix-jd oci://ghcr.io/lerianstudio/plugin-br-pix-jd-h
 
 Replace `plugin-br-pix-jd` after `helm upgrade` with your release name if it differs.
 
-1. Move the worker to 1.10.0 and keep the API on 1.9.1. This step also runs the migrations Job. Wait for the worker:
+1. Move the worker to 1.10.0 and keep the API on 1.9.1. This step also runs the migrations Job, except in a multi-tenant install. Wait for the worker:
 
    ```bash
    helm upgrade plugin-br-pix-jd oci://ghcr.io/lerianstudio/plugin-br-pix-jd-helm -n midaz-plugins --version 0.9.8 -f <your-values>.yaml --set api.image.tag=1.9.1 --timeout 15m
@@ -123,9 +124,9 @@ Replace `plugin-br-pix-jd` after `helm upgrade` with your release name if it dif
 
 4. Open the MED effectuation calls again.
 
-With `worker.enabled=false`, run step 1 too, without its `rollout status` command: it applies the migrations while the API stays on 1.9.1. Then continue at step 2.
+With `worker.enabled=false`, run step 1 too, without its `rollout status` command: in a single-tenant install it applies the migrations while the API stays on 1.9.1. Then continue at step 2.
 
-With Argo CD, use two commits. The first moves the chart to 0.9.8 and pins `api.image.tag: "1.9.1"` in the values. After the worker finished and step 2 is done, push the commit that removes the pin. Argo CD applies two commits that land within one poll as one sync.
+With Argo CD, use two commits. The first moves the chart to 0.9.8 and pins `api.image.tag: "1.9.1"` in the values. Push the commit that removes the pin only after Argo CD shows the sync of the first commit as succeeded, its migrations Job included, every worker pod (if you run the worker) is on 1.10.0, and step 2 is done. If that sync failed, fix it first: a ready worker does not prove that the migrations ran. Argo CD applies two commits that land within one poll as one sync.
 
 > **Note:** Without `-f`, Helm reuses the stored values, so a corrected `TRUSTED_PROXIES` or tag never lands. With `-f`, Helm drops the stored values: repeat every `--set` and `--set-file` you used at install (signing key, certificate). Keep `--timeout` above `migrations.activeDeadlineSeconds`; the default `5m` is shorter than the Job's `600` seconds.
 <!-- {% endraw %} -->

@@ -39,4 +39,63 @@ spec:
               back. Then follow the step for each reason in runbook_url. Never post or reverse the credit by
               hand in the ledger and never edit the row by SQL: when the guide has no step left, escalate to Lerian
               support with the transfer or refund ID.
+    - name: spi-cautelar-expiry
+      interval: 1m
+      rules:
+        - alert: PixCautelarExpiryFailing
+          expr: |-
+            sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry",result=~"failed|skipped"}[15m])) >= 5
+            or
+            (
+              group by (namespace, k8s_namespace_name) (present_over_time(tenant_ticker_runs_total{ticker="spi-cautelar-expiry"}[1d] offset 15m))
+              unless
+              sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry",result!="busy"}[15m])) > 0
+            )
+          for: 0m
+          labels:
+            severity: critical
+          annotations:
+            summary: "The release of blocked received Pix at their deadline keeps failing or stopped"
+            description: "The SPI pass that frees a blocked received Pix at its deadline, run every minute, failed or was skipped at least 5 times in 15 minutes, or did not run at all in that time, in namespace {{ `{{ or $labels.k8s_namespace_name $labels.namespace }}` }}. A customer's blocked money may stay blocked past its legal deadline (72 hours)."
+            action: >-
+              In the SPI log, find "ticker: tenant run not ok" for ticker spi-cautelar-expiry: it has the tenant
+              (multi-tenant) and the error, and is written when the failures start, not on every run. With no such
+              line, the pass is not running: check that the SPI pods are up, and look for errors reading the tenant
+              list. If both are fine, check that the SPI metrics still reach Prometheus. Clear the cause; the pass
+              retries by itself. If it keeps failing, contact Lerian support. While this alert is on, check the log for
+              other tenants too: their failures send no new alert. It clears about a day after the SPI stops exporting
+              the metric: a cleared alert does not prove that the pass runs.
+    - name: spi-hop-return-parked
+      interval: 1m
+      rules:
+        - alert: PixMedReturnParked
+          expr: |-
+            (sum by (namespace, k8s_namespace_name) (increase(spi_hop_return_parked_total[10m])) > 0)
+            or
+            sum by (namespace, k8s_namespace_name) (
+              spi_hop_return_parked_total
+              unless
+              spi_hop_return_parked_total offset 10m
+            )
+            or
+            (sum by (namespace, k8s_namespace_name) (increase(dict_hop_return_parked_total[10m])) > 0)
+            or
+            sum by (namespace, k8s_namespace_name) (
+              dict_hop_return_parked_total
+              unless
+              dict_hop_return_parked_total offset 10m
+            )
+          for: 0m
+          labels:
+            severity: critical
+          annotations:
+            summary: "A MED return is waiting for a person"
+            description: "A Pix MED return could not be booked, or not in full, in namespace {{ `{{ or $labels.k8s_namespace_name $labels.namespace }}` }}. The customer's money may still be blocked or not yet debited."
+            action: >-
+              Find every CRITICAL "hop return" log line (SPI and DICT hub) from 30 minutes before this alert started,
+              and from further back after a gap in the metrics: the park is logged before the alert, and a second park
+              does not alert again. For each end_to_end_id, check the rail's refund record and the blocking account in
+              Midaz. The parked part is not booked by itself. Never send a second return for the same request, and never book the
+              debit by hand in the ledger. Contact Lerian support with each end_to_end_id and its whole log line, which
+              decides the next step.
 {{- end }}

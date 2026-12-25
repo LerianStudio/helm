@@ -144,7 +144,7 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.min_size` | Batch size that is sent without waiting, in bytes | `524288` |
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.max_size` | Maximum batch size, in bytes | `8388608` |
 
-`otlphttp/server-metrics-logs` follows the endpoint and the `x-api-key` header set on `otlphttp/server`. Set any other change on both exporters.
+`otlphttp/server-metrics-logs` follows the endpoint and the `x-api-key` header set on `otlphttp/server`, and nothing else. When you upgrade from chart 5.0.1 or earlier, copy any other setting you made on `otlphttp/server` (`proxy_url`, `tls`, another header, a per-signal endpoint) to `otlphttp/server-metrics-logs`. Without it, metrics and logs may not arrive.
 
 Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: remove it or convert it. The queue also refuses any single batch larger than `queue_size`.
 

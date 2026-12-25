@@ -197,7 +197,11 @@ A person with role `admin` can close and release retained messages. So can every
 
 Neither action credits anybody by itself.
 
-- **Before a release, confirm that nobody has already credited or returned the money by hand: the core will do it again.** The core you name receives the message on its next `RecebeMensagem` and decides to credit or return it. Confirm the result in that core. If someone has already moved the money, do not release the message and do not assign its account: call Lerian. The message also goes to a core by itself as soon as that core claims the account. Tell every core's team now: until Lerian answers, do not claim this account, and stop every automatic claim of accounts. Lerian's TED and Pix engines claim every account of their CRM when `COURIER_ACCOUNT_CLAIMS_ENABLED` is `"true"`: turn it off and restart the engine. **Until you turn it on again, TED credits to its other new accounts wait, but the Courier refuses every Pix to them with `AC03` (account not found).** So assign each of those accounts by hand as soon as it is opened: `POST /v1/ownership/assignments` with `{"keyKind":"ACCOUNT","branch":"<branch>","account":"<account>","engineId":"<engineId>"}`. Leave `branch` out for a payment account. Do not block or close the account in the core instead: Lerian's TED engine then returns the TED by itself, and a return that has left cannot be undone.
+- **Before a release, confirm that nobody has already credited or returned the money by hand: the core will do it again.** The core you name receives the message on its next `RecebeMensagem` and decides to credit or return it. Confirm the result in that core.
+- **If someone has already moved the money, call Lerian. Do not release the message and do not assign its account.** The message also goes to a core by itself as soon as that core claims the account. Until Lerian answers:
+  - Every core's team stops claiming this account, and stops its automatic claim of accounts. Lerian's TED and Pix engines claim every account of their CRM when `COURIER_ACCOUNT_CLAIMS_ENABLED` is `"true"`: turn it off and restart the engine. If the engine serves more than one tenant, this stops the claims of all of them: ask Lerian first.
+  - **While a core does not claim its new accounts, TED credits to them wait, but the Courier refuses every Pix to them with `AC03` (account not found).** So assign each new account by hand, as soon as it is opened, to the core that holds it. The command is below. Leave `branch` out for a payment account.
+  - Do not block or close the account of the message in the core: Lerian's TED engine then returns the TED by itself, and a return that has left cannot be undone.
 - **Before a close, look for the message at JD. If it is a credit, make sure it was credited or returned outside the Courier first.** A closed message cannot be reopened. For Pix, also confirm that no engine credited it.
 
 Keep each answer: no API shows it later.
@@ -212,6 +216,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique
   -d '{"note":"<10 to 500 characters>"}' "http://localhost:8080/v1/retained/<messageId>/close"
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique-key>" -H "Content-Type: application/json" \
   -d '{"engineId":"<engine>","note":"<10 to 500 characters>"}' "http://localhost:8080/v1/retained/<messageId>/release"
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique-key>" -H "Content-Type: application/json" \
+  -d '{"keyKind":"ACCOUNT","branch":"<branch>","account":"<account>","engineId":"<engine>"}' "http://localhost:8080/v1/ownership/assignments"
 ```
 
 After a `4xx` answer, fix the cause and use a new `X-Idempotency` key.

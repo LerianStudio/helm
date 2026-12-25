@@ -1,0 +1,12 @@
+dependencies:
+- name: lerian-common-helm
+  repository: oci://ghcr.io/lerianstudio
+  version: 2.6.0
+- name: postgresql
+  repository: https://charts.bitnami.com/bitnami
+  version: 16.3.5
+- name: valkey
+  repository: oci://registry-1.docker.io/bitnamicharts
+  version: 2.4.7
+digest: sha256:7b2516d603dbf949108409e5031fdfe65b0301ba41a8902101ba1e96e003abc3
+generated: "2026-11-02T08:47:53.66596205Z"

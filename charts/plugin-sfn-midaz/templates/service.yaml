@@ -1,0 +1,11 @@
+{{- if (index .Values "plugin-sfn-midaz").enabled }}
+{{- $h := include "plugin-sfn-midaz.health" . | fromYaml }}
+{{- include "lerian-common.service" (dict
+      "service" (index .Values "plugin-sfn-midaz").service
+      "name" (include "plugin-sfn-midaz.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "plugin-sfn-midaz.labels" (dict "context" . "component" (index .Values "plugin-sfn-midaz").name "name" (index .Values "plugin-sfn-midaz").name))
+      "selector" (include "plugin-sfn-midaz.selectorLabels" (dict "context" . "name" (index .Values "plugin-sfn-midaz").name))
+      "ports" $h.servicePorts
+    ) }}
+{{- end }}

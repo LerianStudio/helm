@@ -473,13 +473,14 @@ spanMetrics:
   # Series with no new datapoint for this long are dropped.
   expiration: "5m"
 
-  # Ceiling on distinct dimension combinations per agent; 0 disables it. Past
+  # Ceiling on distinct dimension combinations per service; 0 disables it. Past
   # the ceiling, new combinations fold into one entry labelled
-  # `otel.metric.overflow="true"`, so hitting the limit is visible at the
-  # destination. `span_name` is always a dimension, so one service that puts an
-  # id in its span names can reach the ceiling. 20000 caps a runaway, not
-  # normal traffic.
-  cardinalityLimit: 20000
+  # `otel.metric.overflow="true"`. `span_name` is always a dimension, so one
+  # service that puts an id in its span names can reach the ceiling.
+  # A node's flush is one request to the exporter queue, about 1.1 KB per
+  # combination, and a request above `destination.queue.size` is refused whole,
+  # every flush: at 12 MiB, from about 11,000 combinations across all services.
+  cardinalityLimit: 5000
 
   # Every dimension multiplies cardinality, and each combination is a billable
   # series. `http.method` and `http.status_code` repeat the canonical

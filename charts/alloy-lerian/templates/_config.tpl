@@ -334,11 +334,10 @@ otelcol.connector.spanmetrics "red" {
   metrics_flush_interval = {{ include "alloy-lerian.spanMetricsFlushInterval" . }}
 {{- if gt (int .Values.spanMetrics.cardinalityLimit) 0 }}
 
-  // Runaway guard. Past this many distinct dimension combinations, further ones
-  // fold into a single entry labelled otel.metric.overflow="true" — visible at
-  // the destination, not discarded in silence. It exists mainly because
-  // span_name is an unavoidable dimension and a badly named span in one service
-  // is enough to blow up cardinality.
+  // Runaway guard, counted per service: further combinations fold into one entry
+  // labelled otel.metric.overflow="true". span_name is always a dimension. A
+  // flush costs about 1.1 KB per combination, and one above the exporter
+  // queue_size is refused whole: at 12 MiB, from about 11,000 per node.
   aggregation_cardinality_limit = {{ int .Values.spanMetrics.cardinalityLimit }}
 {{- end }}
 

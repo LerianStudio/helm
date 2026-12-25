@@ -9,7 +9,7 @@ cliente. Todos os números vêm de medição em produção, não de estimativa.
 
 Este guia existe para reter mais que isso. Um número em `size` troca a unidade para **lotes**. Até ~25 linhas/s por pod, a fila de 30 min cabe no limite padrão (512 Mi).
 
-⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 um lote fechava em 200 ms; agora fecha em 5 s e guarda até 25 vezes mais linhas. O mesmo vale para `--reuse-values`, que mantém o padrão antigo de 1000 lotes.
+⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 um lote fechava em 200 ms; agora fecha em 5 s e guarda até 25 vezes mais linhas. `--reuse-values` mantém o padrão antigo de 1000 lotes: use `--reset-then-reuse-values`.
 
 ## Por que a fila importa
 
@@ -29,8 +29,7 @@ silenciosa, e é por isso que o **alerta de saturação** é obrigatório, não 
 
 ⚠️ **O erro mais fácil aqui é esquecer o item 2.** O volume do cliente se reparte entre
 os nós. Calcular como se fosse um pod só superdimensiona por um fator igual ao número
-de nós — foi o erro cometido na primeira estimativa desta análise, que apontou 1,8 GB
-onde o correto eram 182 MB.
+de nós.
 
 ### Como obter
 
@@ -54,33 +53,32 @@ Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600).
 
 | linhas/s/pod | linhas em 30 min | `size` (lotes) | RAM da fila | limite | request |
 |---|---|---|---|---|---|
-| até 10 | 18.000 | 360 | 47 MiB | **512 Mi** (padrão) | 256 Mi |
-| até 25 | 45.000 | 360 | 117 MiB | **512 Mi** | 256 Mi |
-| até 50 | 90.000 | 360 | 234 MiB | **640 Mi** | 256 Mi |
-| até 100 | 180.000 | 360 | 468 MiB | **1024 Mi** | 256 Mi |
-| até 200 | 360.000 | 360 | 936 MiB | **1800 Mi** | 256 Mi |
-| até 500 | 900.000 | 880 | 2341 MiB | **4200 Mi** | 256 Mi |
+| até 10 | 18.000 | 360 | 50 MiB | **512 Mi** (padrão) | 256 Mi |
+| até 25 | 45.000 | 360 | 125 MiB | **512 Mi** | 256 Mi |
+| até 50 | 90.000 | 360 | 250 MiB | **768 Mi** | 768 Mi |
+| até 100 | 180.000 | 360 | 499 MiB | **1280 Mi** | 1280 Mi |
 
-Para 60 min, dobre as linhas e o `size`, e recalcule o limite pela fórmula abaixo.
+Acima de 100 linhas/s, prefira reter menos tempo: 30 min custariam gigabytes por nó.
+O arredondamento do limite deixa de 40 a 130 MiB para métricas e traces.
 
 ### A fórmula, se precisar de um valor fora da tabela
 
     linhas     = linhas/s/pod x segundos_de_retencao
     size       = segundos_de_retencao / 5     (até ~200 linhas/s/pod)
     size       = linhas / 1024                (acima disso)
-    RAM        = linhas x 909 bytes x 3
+    RAM        = linhas x 909 bytes x 3,2
     limite     = (RAM + 140 MB) / 0,6
 
 `size` conta lotes, não linhas: o papel `node` fecha um lote de logs a cada 5 s ou 1024 linhas, o que vier primeiro. ⚠️ Não use o número de linhas como `size`: a fila nunca encheria, o alerta de saturação ficaria mudo e o `memory_limiter` recusaria dados de todos os sinais.
 
-O mesmo `size` vale para métricas e traces. Traces fecham um lote por segundo, então 360 lotes guardam uns 6 min deles. A conta acima cobre só os logs: some a RAM dos outros sinais se forem volumosos.
+O mesmo `size` vale para métricas e traces. Traces fecham um lote por segundo (até 512 spans/s), então 360 lotes guardam uns 6 min deles. A fórmula cobre só os logs: para os outros sinais, some itens/s x segundos x bytes por item x 3,2. O tamanho do item está em `otelcol_processor_batch_batch_send_size_bytes`, no `/metrics` do agente.
 
 Os quatro fatores são medidos:
 
 | fator | valor | de onde |
 |---|---|---|
 | tamanho médio da linha | **909 bytes** | média medida em produção |
-| memória por byte na fila | **3×** | teste de carga com o destino fora (2,6 a 3,2) |
+| memória por byte na fila | **3,2×** | pior caso do teste de carga com o destino fora |
 | uso base do agente | **~140 MB** | pods estáveis |
 | margem do `memory_limiter` | **60%** | o agente recusa dados a partir de 60% do limite (`limit` 80% menos `spike` 20%) |
 
@@ -93,25 +91,33 @@ prometida.
 ```yaml
 destination:
   queue:
-    size: 360           # calculado pela tabela
+    size: 360             # calculado pela tabela
+  retry:
+    maxElapsedTime: 30m   # a retenção desejada
 node:
   alloy:
     resources:
+      requests:
+        memory: 256Mi     # os dois valores da tabela
       limits:
-        memory: 512Mi   # só mude se a tabela pedir
+        memory: 512Mi
 ```
 
-⚠️ **É DaemonSet: o limite se multiplica por nó.** Subir de 512 Mi para 1 Gi num
-cluster de 20 nós reserva 20 Gi a mais da capacidade do cliente. Não suba o limite sem
-que a tabela peça.
+Sem mudar `retry.maxElapsedTime`, cada um dos 10 consumidores descarta seu lote após 5 min e pega outro: numa queda de 30 min somem uns 5 min de logs, com a fila longe de encher.
+
+⚠️ **É DaemonSet: o request se multiplica por nó.** Um request de 1 Gi num cluster de
+20 nós reserva 20 Gi da capacidade do cliente. Suba o request junto com o limite, só
+quando a tabela pedir: acima do request, o pod é dos primeiros a sair num nó sem
+memória, e a fila vai junto.
 
 ## Ressalvas que o número não captura
 
 | | |
 |---|---|
-| **é média, não pico** | O volume por hora é média de uma hora. Se o cliente tem pico de 3× em horário comercial, a fila de 30 min vira 10 min. Dimensione pela hora de maior volume, não pela média do dia |
+| **é média, não pico** | O volume por hora é média de uma hora. Um pico de 3× triplica a RAM da fila, e o agente recusa dados de todos os sinais antes de ela encher. Dimensione pela hora de maior volume, não pela média do dia |
 | **a fila é volátil** | reinício de pod perde a fila inteira. Persistência está fora de escopo — exigiria baixar o piso de estabilidade do agente globalmente |
-| **não protege contra queda longa** | `retry.maxElapsedTime` é 5 min por padrão; passando disso, descarta independentemente do tamanho da fila |
+| **não protege contra queda longa** | passando de `retry.maxElapsedTime` (5 min por padrão), descarta independentemente do tamanho da fila |
+| **um lote grande demais some inteiro** | sem `size`, a fila recusa um lote acima de 12 MiB (1024 linhas com média de 12 KB), mesmo vazia e com o destino no ar. Aparece só em `otelcol_exporter_enqueue_failed_*`, não no alerta de saturação |
 
 ## O que torna isso verificável
 

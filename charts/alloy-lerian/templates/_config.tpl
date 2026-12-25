@@ -953,7 +953,7 @@ otelcol.exporter.otlphttp "destino" {
   // carry a burst that steady-state sizing does not cover. The node role never
   // sees this — applications push at their own pace.
   //
-  // Deeper queue than the node role for that reason. Still bounded: a burst that
+  // Deep queue, counted in batches, for that reason. Still bounded: a burst that
   // outlasts the queue should drop rather than grow without limit.
   sending_queue {
     enabled       = true

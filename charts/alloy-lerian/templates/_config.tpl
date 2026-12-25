@@ -423,10 +423,7 @@ otelcol.exporter.otlphttp "destino" {
     //   1800 envios -> 300 respostas 200, 58 retries, 800 DESCARTES
     //   level=error "Exporting failed. Rejecting data." error="sending queue is full"
     //
-    // Quanto a fila aguenta, com linha media de 909 bytes medida em producao:
-    // ~17 min em ambiente interno, ~18 s em cliente A (prd), ~1,7 s em cliente B (prd).
-    //
-    // ⚠️ Logo a fila NAO e a protecao para cliente de alto volume. O que torna
+    // ⚠️ A fila NAO e a protecao para cliente de alto volume. O que torna
     // essa perda percebida e o ALERTA de saturacao (`otelcol_exporter_queue_size`
     // sobre `_capacity`), nao o tamanho da fila. Sem ele o dado some em silencio.
     //

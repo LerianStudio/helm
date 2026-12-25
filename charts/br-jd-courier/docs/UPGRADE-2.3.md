@@ -315,7 +315,7 @@ If you upgrade to 1.3.0 again later, use the list you saved in step 4 for these 
 
 ### Close an open send by hand
 
-The close is only a record. It takes the send off the open list and its alert, so look in JD's console first.
+The close is only a record. It takes the send off the open list and its alert, so [check it in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) first and close it only when its result is final.
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique-key>" -H "Content-Type: application/json" \

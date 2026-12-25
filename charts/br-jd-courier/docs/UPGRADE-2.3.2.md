@@ -29,13 +29,13 @@ Your core still receives each answer of JD unchanged. **An `ALN01` that comes le
 
 ### Check a send in JD's console
 
-Do this if your core took an early `ALN01` as final or does not ask again, and for every `ALN01` of a [new message code](UPGRADE-2.3.md#new-message-codes). **Trust the console only for a send that is at least 15 minutes old**, a second payment included: it can also miss a send that JD has not registered yet. Until then, nobody pays.
+Do this for every send that stays open, for every send whose early `ALN01` your core took as final, and for every `ALN01` of a [new message code](UPGRADE-2.3.md#new-message-codes). **Trust the console only for a send that is at least 15 minutes old**, a second payment included: it can also miss a send that JD has not registered yet. Until then, nobody pays.
 
-Take what the console shows, final or not, to your core's team **before anyone pays**. The team first says whether the core returned the money to the payer, and whether it already paid again and under which control number. Check that number in the console too, by the same 15-minute rule. If both sends are there and neither was rejected or cancelled, the payment was made twice or is about to be: the team stops or recovers one. Then, by the status of this send:
+Take what the console shows, final or not, to your core's team **before anyone pays**. The team first says whether the core returned the money to the payer, and whether it already paid again and under which control numbers. Check each of them in the console too, by the same 15-minute rule. If more than one send of this payment is there and was not rejected or cancelled, it was paid twice or is about to be: the team stops or recovers all but one. Then, by the status of this send:
 
 - **Paid:** nobody pays again. The core's team makes sure that the payer is debited exactly once and the beneficiary is paid exactly once.
 - **Pending:** nobody pays again. If the core returned the money, the team holds the amount again. Look again later.
-- **Not there, or rejected or cancelled:** this send moved no money. The core's team gives back to the payer whatever this send still holds or debited. If the core already paid again, the status of that second send decides whether anyone pays. If it did not, the core may pay again, with a new debit and a new control number.
+- **Not there, or rejected or cancelled:** this send moved no money. The core's team gives back to the payer whatever this send still holds or debited. The core may pay again, with a new debit and a new control number, only when every other send of this payment is also not there, or rejected or cancelled.
 
 [Close an open send by hand](UPGRADE-2.3.md#close-an-open-send-by-hand) only when you have a final result. The close is only a record: it stops the alert and tells your core nothing.
 

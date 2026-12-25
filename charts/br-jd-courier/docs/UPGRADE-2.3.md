@@ -168,7 +168,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
    [Check each row in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console). These sends are already closed, so record the result outside the Courier.
 
 5. **Only now send the new message codes.**
-6. **Look again at the sends that 1.2.1 left open.** `ALN01` never closes a send that 1.2.1 recorded, so a send that JD does not find stays open until someone checks it. Wait until 15 minutes after the last 1.2.1 `spb-sender` pod is gone. List the open sends, with `sentTo` set to the UTC time of 15 minutes ago. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console), tell your core's team the result, and [close it by hand](#close-an-open-send-by-hand) once the result is final. Look at the ones still open again later, until the list is empty. One call shows the newest 200, and `&page=2` shows the next ones.
+6. **Look again at the sends that 1.2.1 left open.** `ALN01` never closes a send that 1.2.1 recorded, so a send that JD does not find stays open until someone checks it. Wait until 15 minutes after the last 1.2.1 `spb-sender` pod is gone. List the open sends, with `sentTo` set to the UTC time of 15 minutes ago. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console), tell your core's team the result, and [close it by hand](#close-an-open-send-by-hand) once the result is final. Look at the ones still open again later, until the list is empty. Check also the sends that you wrote down in [step 6 of section 2](#2-before-you-move-to-image-130): 1.2.1 can have closed one of them since then, and it is not on this list. One call shows the newest 200, and `&page=2` shows the next ones.
 
    ```bash
    curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentTo=<time>'
@@ -195,7 +195,7 @@ A person with role `admin` can close and release retained messages. So can every
 
 Neither action credits anybody by itself.
 
-- **Before a release, confirm that nobody has already credited or returned the money by hand: the core will do it again.** The core you name receives the message on its next `RecebeMensagem` and decides to credit or return it. Confirm the result in that core. If someone has already moved the money, do not release the message and do not assign its account: call Lerian.
+- **Before a release, confirm that nobody has already credited or returned the money by hand: the core will do it again.** The core you name receives the message on its next `RecebeMensagem` and decides to credit or return it. Confirm the result in that core. If someone has already moved the money, do not release the message and do not assign its account: call Lerian. The message also goes to a core by itself as soon as that core claims the account. Tell every core's team now: do not claim this account until Lerian answers and, if the message still arrives, undo the second credit or return.
 - **Before a close, look for the message at JD. If it is a credit, make sure it was credited or returned outside the Courier first.** A closed message cannot be reopened. For Pix, also confirm that no engine credited it.
 
 Keep each answer: no API shows it later.

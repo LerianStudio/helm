@@ -79,11 +79,13 @@ Do each step before the upgrade window.
    curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/channels
    ```
 
-6. **Bring the open sends to zero.** Your core asks `ConsultaNumCtrlIF` for each open send, until the list is empty. After the upgrade, `ALN01` (JD's answer "not found") no longer settles a send recorded by 1.2.1. For a send that stays open, look for it in JD's console and [close it by hand](#close-an-open-send-by-hand).
+6. **Bring the open sends to zero.** Your core asks `ConsultaNumCtrlIF` for each send on this list, until the list is empty. `sentTo` is the UTC time of 15 minutes ago, for example `2026-01-31T12:00:00Z`. **Do not ask about a newer send: JD can answer `ALN01` ("not found") for a TED that it has not registered yet and still settles.**
 
    ```bash
-   curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200'
+   curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentTo=<time>'
    ```
+
+   After the upgrade, `ALN01` no longer settles a send recorded by 1.2.1. For a send that stays open, look for it in JD's console and [close it by hand](#close-an-open-send-by-hand).
 
 7. **Plan the database window.** Choose a time of low traffic. Run no `pg_dump` and no long query from the start of the upgrade until the migration Job ends: they block migrations 43 to 47.
 8. **Open the health port.** If you use a NetworkPolicy, allow the node to reach the pods on 8099. No Ingress, Service or load balancer needs it. An ALB health check stays `/health` on 8080.
@@ -166,8 +168,6 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
    For each row, look for the control number in JD's console.
    - Not there: the record is right.
    - There: **JD received it and your core was told `ALN01`.** Read its final status at JD. If it was paid, ask your core's team whether it was paid again, and under which control number, before anyone pays. Record this outside the Courier.
-
-   Then repeat [step 6 of section 2](#2-before-you-move-to-image-130) for the sends that 1.2.1 left open during the swap. Add `&sentTo=<time>` to the call, with the current UTC time (for example `2026-01-31T12:00:00Z`), so new sends do not enter the list.
 
 5. **Only now send the new message codes.**
 
@@ -281,7 +281,7 @@ kubectl -n "$NS" logs job/courier-migrate-manual
 
 **This stops SPB in both directions, common TEDs included. Plan a window and stop sends from your core.** Keep the admin running until the Helm step. The calls below use the admin port on 8080, opened as in [step 5 of section 2](#2-before-you-move-to-image-130).
 
-1. Stop sending the [new message codes](#new-message-codes). Wait for their returns: 1.2.1 cannot match them to the sender. Let your core query its open sends (`ConsultaNumCtrlIF`) now: after step 3 nothing answers it.
+1. Stop sending the [new message codes](#new-message-codes). Wait for their returns: 1.2.1 cannot match them to the sender. Wait until 15 minutes after the last send, then let your core query its open sends ([step 6 of section 2](#2-before-you-move-to-image-130)): after step 3 nothing answers it.
 2. 1.2.1 cannot [close or release](#new-admin-actions) retained messages. Finish only the ones you have already checked. The others stay retained, with their alert, and nothing is lost.
 3. Stop the two SPB roles and wait for the pods to go. Messages wait in JD's queue.
 

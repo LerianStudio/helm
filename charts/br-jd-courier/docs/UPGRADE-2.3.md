@@ -298,7 +298,7 @@ kubectl -n "$NS" logs job/courier-migrate-manual
     WHERE control_field <> 'NumCtrlIF';
    ```
 
-5. List the open sends. Look for each one in JD's console and [close it by hand](#close-an-open-send-by-hand). Repeat until the list is empty: one call shows at most 200. **Tell your core's team which sends JD has and must not be paid again.** 1.2.1 marks a send as not delivered on any `ALN01`, even after a close by hand.
+5. List the open sends. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) and [close it by hand](#close-an-open-send-by-hand). Repeat until only sends still pending at JD are left: one call shows at most 200. Write those down and continue. **Tell your core's team which sends JD paid or still has pending: they must not be paid again.** 1.2.1 marks a send as not delivered on any `ALN01`, even after a close by hand.
 
    ```bash
    curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200'

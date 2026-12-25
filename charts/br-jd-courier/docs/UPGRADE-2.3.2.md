@@ -31,11 +31,11 @@ Your core still receives each answer of JD unchanged. **An `ALN01` that comes le
 
 Do this if your core took an early `ALN01` as final or does not ask again, and for every `ALN01` of a [new message code](UPGRADE-2.3.md#new-message-codes). Look only once the send is 15 minutes old: the console can also miss a send that JD has not registered yet.
 
-Read its final status there and take it to your core's team **before anyone pays**:
+Take what the console shows, final or not, to your core's team **before anyone pays**. The team first says whether the core returned the money to the payer, and whether it already paid again and under which control number. Check that number in the console too. If both sends are there and neither was rejected or cancelled, the payment was made twice or is about to be: the team stops or recovers one. Then, by the status of this send:
 
 - **Paid:** nobody pays again. The core's team makes sure that the payer is debited exactly once and the beneficiary is paid exactly once.
-- **Pending:** wait, and look again later.
-- **Not there, or rejected or cancelled:** this send moved no money. The core's team gives back to the payer whatever this send still holds or debited, and says whether the core already paid again. If it did, check that control number in the same way before anyone pays. If it did not, the core may pay again, with a new debit and a new control number.
+- **Pending:** nobody pays again. If the core returned the money, the team holds the amount again. Look again later.
+- **Not there, or rejected or cancelled:** this send moved no money. The core's team gives back to the payer whatever this send still holds or debited. If the core already paid again, the status of that second send decides whether anyone pays. If it did not, the core may pay again, with a new debit and a new control number.
 
 [Close an open send by hand](UPGRADE-2.3.md#close-an-open-send-by-hand) only when you have a final result. The close is only a record: it stops the alert and tells your core nothing.
 

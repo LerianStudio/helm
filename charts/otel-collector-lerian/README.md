@@ -64,7 +64,7 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 
 ### Processors
 - **memory_limiter**: Prevents out-of-memory situations (`check_interval: 1s`, `limit_percentage: 80`)
-- **batch**: Batches traces for efficient export (last in the traces pipeline, after enrichment)
+- **batch**: Batches traces and span metrics for efficient export (last in those pipelines, after enrichment)
 - **k8sattributes**: Enriches telemetry with Kubernetes metadata (pod name, namespace, deployment). Uses a two-tier `pod_association` strategy: primary resolves identity from the `k8s.pod.ip` resource attribute (set by `lib-observability`-based apps via `OTEL_RESOURCE_ATTRIBUTES`); fallback uses the connection source IP (requires `hostNetwork: true` on the collector pod).
 - **resource/add_client_id**: Adds `client.id` for multi-tenancy support
 - **transform/remove_sensitive_attributes**: Removes sensitive payload data from spans (`app.request.payload`)
@@ -127,11 +127,11 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | --- | --- | --- |
 | `opentelemetry-collector.config.processors.memory_limiter.limit_percentage` | Memory limit percentage | `80` |
 | `opentelemetry-collector.config.processors.memory_limiter.spike_limit_percentage` | Spike limit percentage | `20` |
-| `opentelemetry-collector.config.processors.batch.timeout` | Batch timeout (traces) | `1s` |
-| `opentelemetry-collector.config.processors.batch.send_batch_size` | Batch size (traces) | `512` |
-| `opentelemetry-collector.config.processors.batch.send_batch_max_size` | Maximum batch size (traces) | `1024` |
+| `opentelemetry-collector.config.processors.batch.timeout` | Batch timeout (traces and span metrics) | `1s` |
+| `opentelemetry-collector.config.processors.batch.send_batch_size` | Batch size (traces and span metrics) | `512` |
+| `opentelemetry-collector.config.processors.batch.send_batch_max_size` | Maximum batch size (traces and span metrics) | `1024` |
 
-`processors.batch` applies to traces only. A metrics or logs pipeline that you list yourself with `batch` and `otlphttp/server` keeps working, and waits 1s instead of 5s. If you set your own `exporters` on a metrics or logs pipeline, use `otlphttp/server-metrics-logs`, or add `batch` to its `processors`: the chart no longer batches those pipelines before the exporter.
+Up to chart 5.0.1 `processors.batch` applied to every signal. It now applies to traces and span metrics only: for the other metrics and for logs, set `sending_queue.batch` on `otlphttp/server-metrics-logs`, in bytes. A metrics or logs pipeline that you list yourself with `batch` and `otlphttp/server` keeps working, and waits 1s instead of 5s. If you set your own `exporters` on a metrics or logs pipeline, use `otlphttp/server-metrics-logs`, or add `batch` to its `processors`: the chart no longer batches those pipelines before the exporter.
 
 ### Exporter Configuration
 
@@ -144,9 +144,9 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.min_size` | Batch size that is sent without waiting, in bytes | `524288` |
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.max_size` | Maximum batch size, in bytes | `8388608` |
 
-`otlphttp/server-metrics-logs` follows the endpoint and the `x-api-key` header set on `otlphttp/server`, and nothing else. When you upgrade from chart 5.0.1 or earlier, copy any other setting you made on `otlphttp/server` (`proxy_url`, `tls`, another header, a per-signal endpoint) to `otlphttp/server-metrics-logs`. Without it, metrics and logs may not arrive.
+`otlphttp/server-metrics-logs` follows the endpoint and the `x-api-key` header set on `otlphttp/server`, and ignores every other setting there (`proxy_url`, `tls`, another header, a per-signal endpoint). When you upgrade from chart 5.0.1 or earlier, copy those settings to it. Without them, metrics and logs go straight to that endpoint, even if you had sent them to your own backend or through a proxy.
 
-Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: remove it or convert it. The queue also refuses any single batch larger than `queue_size`.
+Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: remove it or convert it. The queue also refuses any single batch larger than `queue_size`. On `otlphttp/server-metrics-logs`, a `max_size` or a `queue_size` below `min_size` stops the collector.
 
 ### Client Configuration
 
@@ -158,7 +158,7 @@ Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that 
 
 ## Telemetry Pipelines
 
-The chart configures the following pipelines. All pipelines follow the same processor ordering: `memory_limiter` first, and `k8sattributes` before any batching (batching drops the connection context that pod_association relies on). The traces pipeline ends with the `batch` processor so all enrichment runs on individual spans.
+The chart configures the following pipelines. All pipelines follow the same processor ordering: `memory_limiter` first, and `k8sattributes` before any batching (batching drops the connection context that pod_association relies on). The traces and span metrics pipelines end with the `batch` processor so all enrichment runs on individual records.
 
 ### Traces Pipeline
 1. Receives traces via OTLP
@@ -182,7 +182,7 @@ Accepts OTLP-pushed metrics from applications. Required so apps using `lib-obser
 Carries the RED metrics derived from spans by the `spanmetrics` connector.
 
 1. Receives metrics from the `spanmetrics` connector
-2. `memory_limiter` → `k8sattributes` → `resource/add_client_id`
+2. `memory_limiter` → `k8sattributes` → `resource/add_client_id` → `batch`
 3. Exports to central backend (`otlphttp/server-metrics-logs`)
 
 (No `filter/include_midaz_namespaces` here because spans were already filtered upstream in the `traces` pipeline.)

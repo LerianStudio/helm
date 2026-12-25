@@ -5,7 +5,7 @@
 # - Processors: memory_limiter, k8sattributes, resource/add_client_id,
 #   filter/include_midaz_namespaces, filter/drop_node_metrics,
 #   transform/remove_sensitive_attributes, transform/normalize_http_semconv,
-#   transform/mask_body_sensitive_data_replace_* (log PII masking), batch (traces)
+#   transform/mask_body_sensitive_data_replace_* (log PII masking), batch (traces, span metrics)
 # - Connectors: spanmetrics
 # - Exporters (OTLP/HTTP): otlphttp/server (traces), otlphttp/server-metrics-logs
 # - client.id: `resource/add_client_id` ships the placeholder `change-me`. Set your
@@ -182,8 +182,8 @@ opentelemetry-collector:
         check_interval: 1s
         limit_percentage: 80
         spike_limit_percentage: 20
-      # Traces. 1s only: tail sampling at the destination decides seconds after
-      # the root span arrives, and later spans miss the decision.
+      # Traces and span metrics. 1s only: tail sampling at the destination decides
+      # seconds after the root span arrives, and later spans miss the decision.
       batch:
         timeout: 1s
         send_batch_size: 512
@@ -464,7 +464,8 @@ opentelemetry-collector:
         endpoint: '{{ tpl (index .Values.config.exporters "otlphttp/server").endpoint . }}'
         headers:
           x-api-key: '{{ with (index .Values.config.exporters "otlphttp/server").headers }}{{ tpl (index . "x-api-key" | default "") $ }}{{ end }}'
-        # 24 MiB: a span metrics flush enters the queue as one request, and a request above queue_size is refused.
+        # 24 MiB holds a span metrics flush of about 18,000 series. `batch` splits the flush
+        # first: a request above queue_size is refused whole.
         sending_queue:
           sizer: bytes
           queue_size: 25165824
@@ -531,6 +532,7 @@ opentelemetry-collector:
             - memory_limiter
             - k8sattributes
             - resource/add_client_id
+            - batch
           exporters: [otlphttp/server-metrics-logs]
 
         # Pipeline for cluster-only metrics (k8s_cluster receiver + kubeletstats).

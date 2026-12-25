@@ -49,7 +49,7 @@ spec:
             (
               group by (namespace, k8s_namespace_name) (present_over_time(tenant_ticker_runs_total{ticker="spi-cautelar-expiry"}[1d] offset 15m))
               unless
-              sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry"}[15m])) > 0
+              sum by (namespace, k8s_namespace_name) (increase(tenant_ticker_runs_total{ticker="spi-cautelar-expiry",result!="busy"}[15m])) > 0
             )
           for: 0m
           labels:
@@ -61,7 +61,9 @@ spec:
               In the SPI log, find "ticker: tenant run not ok" for ticker spi-cautelar-expiry: it has the tenant
               (multi-tenant) and the error, and is written when the failures start, not on every run. With no such
               line, the pass is not running: check that the SPI pods are up, and look for errors reading the tenant
-              list. Clear the cause; the pass retries by itself. If it keeps failing, contact Lerian support.
+              list. If both are fine, check that the SPI metrics still reach Prometheus. Clear the cause; the pass
+              retries by itself. If it keeps failing, contact Lerian support. A stopped pass stops alerting about a day
+              after its last run: a cleared alert does not prove that the pass runs.
     - name: spi-hop-return-parked
       interval: 1m
       rules:
@@ -89,8 +91,10 @@ spec:
             summary: "A MED return is waiting for a person"
             description: "A Pix MED return could not be booked, or not in full, in namespace {{ `{{ or $labels.k8s_namespace_name $labels.namespace }}` }}. The customer's money may still be blocked or not yet debited."
             action: >-
-              Find every CRITICAL "hop return" log line (SPI and DICT hub) since this alert started: a second park
+              Find every CRITICAL "hop return" log line (SPI and DICT hub) from 30 minutes before this alert started,
+              and from further back after a gap in the metrics: the park is logged before the alert, and a second park
               does not alert again. For each end_to_end_id, check the rail's refund record and the blocking account in
-              Midaz. Never send a second return for the same request, and never book the debit by hand in the ledger:
-              the plugin books it when the return is released. Then contact Lerian support with each end_to_end_id.
+              Midaz. Nothing is booked by itself. Never send a second return for the same request, and never book the
+              debit by hand in the ledger. Contact Lerian support with each end_to_end_id and its whole log line, which
+              decides the next step.
 {{- end }}

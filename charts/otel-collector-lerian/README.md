@@ -131,7 +131,7 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | `opentelemetry-collector.config.processors.batch.send_batch_size` | Batch size (traces and span metrics) | `512` |
 | `opentelemetry-collector.config.processors.batch.send_batch_max_size` | Maximum batch size (traces and span metrics) | `1024` |
 
-Up to chart 5.0.1 `processors.batch` applied to every signal. It now applies to traces and span metrics only: for the other metrics and for logs, set `sending_queue.batch` on `otlphttp/server-metrics-logs`, in bytes. A metrics or logs pipeline that you list yourself with `batch` and `otlphttp/server` keeps working, and waits 1s instead of 5s. If you set your own `exporters` on a metrics or logs pipeline, use `otlphttp/server-metrics-logs`, or add `batch` to its `processors`: the chart no longer batches those pipelines before the exporter.
+`processors.batch` applies to traces and span metrics. The `metrics`, `metrics/cluster` and `logs` pipelines have no `batch`: `otlphttp/server-metrics-logs` batches them by bytes.
 
 ### Exporter Configuration
 
@@ -144,9 +144,15 @@ Up to chart 5.0.1 `processors.batch` applied to every signal. It now applies to 
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.min_size` | Batch size that is sent without waiting, in bytes | `524288` |
 | `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.max_size` | Maximum batch size, in bytes | `8388608` |
 
-`otlphttp/server-metrics-logs` follows the endpoint and the `x-api-key` header set on `otlphttp/server`, and ignores every other setting there (`proxy_url`, `tls`, another header, a per-signal endpoint). When you upgrade from chart 5.0.1 or earlier, copy those settings to it. Without them, metrics and logs go straight to that endpoint, even if you had sent them to your own backend or through a proxy.
+The queue refuses any single batch larger than `queue_size`. The default holds a span metrics flush of about 18,000 series per node: what does not fit is dropped and counted in `otelcol_exporter_enqueue_failed_metric_points`.
 
-Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: remove it or convert it. The queue also refuses any single batch larger than `queue_size`. On `otlphttp/server-metrics-logs`, a `max_size` or a `queue_size` below `min_size` stops the collector.
+### Upgrading from chart 5.0.1 or earlier
+
+- **Batch settings:** `processors.batch` used to apply to every signal. For metrics and logs, set `sending_queue.batch` on `otlphttp/server-metrics-logs`, in bytes.
+- **Queue settings:** the sizes in `sending_queue` now count bytes, `batch.min_size` and `batch.max_size` included. Convert yours or remove them. On `otlphttp/server-metrics-logs`, a `queue_size` or a `max_size` below `min_size` stops the collector.
+- **Exporter settings:** `otlphttp/server-metrics-logs` follows the endpoints and the `x-api-key` header set on `otlphttp/server`. Copy any other setting (`proxy_url`, `tls`, `auth`, another header) to it. Without them, metrics and logs go around your proxy, or the endpoint refuses them and they are lost.
+- **Your own pipelines:** a metrics or logs pipeline that you list with `batch` and `otlphttp/server` keeps working, and waits up to 1s (200ms before).
+- **Your own `exporters`:** on the `metrics`, `metrics/cluster` or `logs` pipeline, use `otlphttp/server-metrics-logs`, or add `batch` last to its `processors`. With more than one exporter you need `batch`: without it, a full queue makes the application send the same data to all of them again.
 
 ### Client Configuration
 

@@ -378,7 +378,7 @@ destination:
 | `queue.blockOnOverflow` | `false` | Whether to block on queue full (default: discard) |
 | `retry.maxElapsedTime` | `5m` | Maximum retry window before discarding |
 
-> **Warning:** `blockOnOverflow: false` means **records are discarded** when the queue is full, and the application receives `200 OK`. Measured: 1800 sends → 300 responses, 58 retries, **800 discards**. Enable `blockOnOverflow: true` only if the application tolerates blocking. After 2.0.10, a full node queue refuses the call instead of discarding, once the new node configuration runs (published to Fleet, or Fleet off). `true` then works only with Fleet on, and only for the singleton.
+> **Warning:** `blockOnOverflow: false` means **records are discarded** when the queue is full, and the application receives `200 OK`. Measured: 1800 sends → 300 responses, 58 retries, **800 discards**. Enable `blockOnOverflow: true` only if the application tolerates blocking. After 2.0.10, a full node queue refuses the call instead of discarding, once the new node configuration runs (published to Fleet, or Fleet off). `true` then applies only to the singleton; the node role never blocks.
 
 ---
 

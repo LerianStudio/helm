@@ -137,9 +137,8 @@ destination:
     # ⚠️ Para cliente de alto volume a fila não protege (retenção por volume em
     # docs/DIMENSIONAMENTO-FILA.md).
     #
-    # `true` só vale no singleton, com o Fleet ligado. Com ele desligado o render
-    # recusa: no Alloy deste chart a fila do `node` pode travar quando um envio
-    # bloqueado expira.
+    # `true` vale só no singleton. O `node` nunca bloqueia: no Alloy deste chart a fila
+    # pode travar quando um envio bloqueado expira (opentelemetry-collector#15700).
     blockOnOverflow: false
 
   retry:

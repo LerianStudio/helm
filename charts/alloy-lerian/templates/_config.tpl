@@ -74,9 +74,6 @@ livedebugging {
 {{- if lt $fila 8388608 }}
 {{- fail (printf "\n\nalloy-lerian: `destination.queue.sizeBytes` = %d. O minimo e 8388608 (8 MiB, o maior lote).\n\nO padrao e 12582912; para outro valor: docs/DIMENSIONAMENTO-FILA.md.\n" $fila) }}
 {{- end }}
-{{- if eq (toString .Values.destination.queue.blockOnOverflow) "true" }}
-{{- fail "\n\nalloy-lerian: `destination.queue.blockOnOverflow: true` nao vale no papel node com o Fleet desligado: no Alloy deste chart a fila pode travar quando um envio bloqueado expira (opentelemetry-collector#15700).\n\nDefina `destination.queue.blockOnOverflow=false`.\n" }}
-{{- end }}
 
 otelcol.receiver.otlp "entrada" {
   grpc {

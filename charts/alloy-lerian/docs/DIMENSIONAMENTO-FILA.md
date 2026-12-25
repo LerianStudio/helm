@@ -7,7 +7,7 @@ cliente. A tabela é calculada (aritmética), não medida numa queda real.
 
 **`destination.queue.size` conta bytes por sinal (logs, métricas, traces) no papel `node`. O padrão é 12582912 (12 MiB).** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 17 min; a 50 linhas/s, uns 3 min.
 
-⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 o número contava lotes. O render recusa qualquer valor abaixo de 8388608 (8 MiB, o maior lote). `--reuse-values` mantém o padrão antigo de 1000 lotes: use `--reset-then-reuse-values`.
+⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 o número contava lotes. Com o Fleet desligado, o render recusa qualquer valor abaixo de 8388608 (8 MiB, o maior lote). `--reuse-values` mantém o padrão antigo de 1000 lotes: use `--reset-then-reuse-values`.
 
 ## Por que a fila importa
 
@@ -113,7 +113,8 @@ antes de a fila encher.
 
 ⚠️ Sem esse alerta, ninguém descobre que a fila está subdimensionada. No papel `node`,
 `otelcol_exporter_enqueue_failed_*` conta envios **recusados** à aplicação, não
-necessariamente perdidos. Ver o comentário de `singletonSize` no `values.yaml`.
+necessariamente perdidos; já a métrica que o próprio agente raspa ou deriva se perde quando
+recusada. Ver o comentário de `singletonSize` no `values.yaml`.
 
 ## Nota sobre o Fleet
 

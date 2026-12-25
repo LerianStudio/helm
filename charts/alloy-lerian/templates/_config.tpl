@@ -8,8 +8,9 @@ derives the wiring.
 
 Why the chain is closed: in this agent components form a graph through
 `output` references, not an ordered list. Swapping two stages produces no
-error — it produces telemetry without enrichment, silently. Three ordering
-constraints in this file were each verified by deliberately breaking them.
+error — it produces telemetry without enrichment, silently. The ordering
+constraint in this file (admission first) was verified by deliberately breaking
+it.
 
 Verified empirically against the pinned agent version (see the sanitisation
 evidence in the pre-dev artefacts):
@@ -334,10 +335,11 @@ otelcol.connector.spanmetrics "red" {
   metrics_flush_interval = {{ include "alloy-lerian.spanMetricsFlushInterval" . }}
 {{- if gt (int .Values.spanMetrics.cardinalityLimit) 0 }}
 
-  // Runaway guard, counted per service: further combinations fold into one entry
+  // Runaway guard, counted per pod: further combinations fold into one entry
   // labelled otel.metric.overflow="true". span_name is always a dimension. A
   // flush costs about 1.1 KB per combination, and one above the exporter
-  // queue_size is refused whole: at 12 MiB, from about 11,000 per node.
+  // queue_size is refused whole: at 12 MiB, from about 11,000 per node, all pods
+  // added up.
   aggregation_cardinality_limit = {{ int .Values.spanMetrics.cardinalityLimit }}
 {{- end }}
 
@@ -919,15 +921,13 @@ otelcol.exporter.otlphttp "destino" {
   // carry a burst that steady-state sizing does not cover. The node role never
   // sees this — applications push at their own pace.
   //
-  // Deep queue, counted in batches, for that reason. Still bounded: a burst that
+  // Deep queue, counted in requests, for that reason. Still bounded: a burst that
   // outlasts the queue should drop rather than grow without limit.
   sending_queue {
     enabled       = true
     queue_size    = {{ .Values.destination.queue.singletonSize | default 5000 }}
     num_consumers = {{ .Values.destination.queue.consumers | default 10 }}
-    // Mesma razao do papel node: contrapressao nao e nossa para impor. E o mesmo
-    // custo — fila cheia descarta em silencio, e o alerta de saturacao e o que
-    // torna isso percebido. Ver o comentario extenso la.
+    // Fila cheia descarta aqui: nenhuma aplicacao esta esperando para tentar de novo.
     block_on_overflow = {{ if kindIs "invalid" .Values.destination.queue.blockOnOverflow }}false{{ else }}{{ .Values.destination.queue.blockOnOverflow }}{{ end }}
   }
 

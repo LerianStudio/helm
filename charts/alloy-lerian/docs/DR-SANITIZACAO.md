@@ -125,10 +125,10 @@ Depende de onde a coleta para:
 | agente rodando, Fleet fora | **nada** — segue com a última configuração |
 | pod reinicia sem Fleet | tudo daquele nó, até o DR |
 | configuração sem receptor | a ingestão é recusada; o SDK da aplicação retém conforme sua política |
-| fila cheia | ⚠️ **descarte silencioso** — a aplicação recebe `200` |
+| fila cheia | envio recusado na hora; o SDK tenta de novo por uns 10 s |
 
-⚠️ O último é o mais perigoso e é deliberado: `blockOnOverflow: false`, porque
-contrapressão travaria a aplicação do cliente. Ver `docs/DIMENSIONAMENTO-FILA.md`.
+⚠️ Antes de desligar o Fleet, remova ou recalcule um `destination.queue.size` antigo:
+abaixo de 8 MiB o render falha. Ver `docs/DIMENSIONAMENTO-FILA.md`.
 
 ## Voltando para o Fleet, depois
 

@@ -110,12 +110,12 @@ destination:
   # not exist today.
   queue:
     # Node role, in BYTES per signal (12 MiB). Up to chart 2.0.10 it counted
-    # batches: the render refuses anything under 8 MiB (docs/DIMENSIONAMENTO-FILA.md).
+    # batches: with Fleet off, the render refuses anything under 8 MiB (docs/DIMENSIONAMENTO-FILA.md).
     size: 12582912
     consumers: 10
-    # Singleton role only, counted in batches.
+    # Singleton role only, counted in requests (one per scrape or event push).
     #
-    # MEASURED on an internal cluster: with a 1000-batch queue, the singleton lost 256
+    # MEASURED on an internal cluster: with a 1000-request queue, the singleton lost 256
     # event records in its first seconds — loki.source.kubernetes_events replays
     # the cluster's existing event history the moment it starts, so the opening
     # burst is far above steady state. No HTTP error at any point: the destination
@@ -130,12 +130,12 @@ destination:
     #
     # No papel `node`, fila cheia RECUSA o envio na hora ("unavailable"): o SDK da
     # aplicação tenta de novo em segundo plano, por uns 10 s, e só então desiste.
-    # `otelcol_exporter_enqueue_failed_*` conta essas recusas. No singleton não há
+    # `otelcol_exporter_enqueue_failed_*` conta essas recusas; métrica que o próprio
+    # agente raspa ou deriva se perde quando recusada. No singleton não há
     # aplicação esperando: ali a fila cheia DESCARTA (ver `singletonSize`).
     #
     # ⚠️ Para cliente de alto volume a fila não protege (retenção por volume em
-    # docs/DIMENSIONAMENTO-FILA.md). O que torna a saturação percebida é o ALERTA
-    # (`otelcol_exporter_queue_size` sobre `_capacity`), não o tamanho da fila.
+    # docs/DIMENSIONAMENTO-FILA.md).
     #
     # `true` inverte para contrapressão: o envio espera vaga na fila. Use apenas
     # onde a aplicação tolerar bloqueio.
@@ -406,7 +406,7 @@ collection:
   #
   #   a fila está saturando?      queue_size vs queue_capacity
   #   houve descarte PERMANENTE?  send_failed_* (o que o retry não recupera)
-  #   a fila cheia jogou fora?    enqueue_failed_*
+  #   a fila cheia recusou?       enqueue_failed_*
   #   o destino está recusando?   refused_* / failed_*
   #   a raspagem falhou?          up / scrape_samples_scraped
   #   o agente está saudável?     alloy_build_info, cpu, memória
@@ -473,14 +473,15 @@ spanMetrics:
   # Series with no new datapoint for this long are dropped.
   expiration: "5m"
 
-  # Ceiling on distinct dimension combinations per service; 0 disables it. Past
+  # Ceiling on distinct dimension combinations per pod; 0 disables it. Past
   # the ceiling, new combinations fold into one entry labelled
-  # `otel.metric.overflow="true"`. `span_name` is always a dimension, so one
-  # service that puts an id in its span names can reach the ceiling.
+  # `otel.metric.overflow="true"`. `span_name` is always a dimension, so a
+  # service that puts an id in its span names reaches it on every replica.
   # A node's flush is one request to the exporter queue, about 1.1 KB per
   # combination, and a request above `destination.queue.size` is refused whole,
-  # every flush: at 12 MiB, from about 11,000 combinations across all services.
-  cardinalityLimit: 5000
+  # every flush: at 12 MiB, from about 11,000 combinations across all pods of
+  # the node (six pods at the ceiling).
+  cardinalityLimit: 2000
 
   # Every dimension multiplies cardinality, and each combination is a billable
   # series. `http.method` and `http.status_code` repeat the canonical

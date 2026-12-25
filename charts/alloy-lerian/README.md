@@ -18,14 +18,12 @@ intent; the chart derives the wiring.
 
 That is deliberate. In this agent, components form a graph through `output`
 references rather than an ordered list, so swapping two stages produces **no
-error** — it produces telemetry without enrichment, silently. Three ordering
-constraints are contractual and each was verified by deliberately breaking it:
+error** — it produces telemetry without enrichment, silently. One ordering
+constraint is contractual and was verified by deliberately breaking it:
 
 | Constraint | What inverting it produces |
 |---|---|
 | Admission first | Load is allocated before being shed |
-| Enrichment before batching | Batching discards the connection context the association path reads, so telemetry arrives with no pod attribution |
-| Batching last | Enrichment operates on individual records |
 
 ## Profiles
 

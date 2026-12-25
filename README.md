@@ -109,7 +109,7 @@ The release bumps `jd-courier.image.tag`, which is the column below.
 
 | Chart Version | Br-Jd-Courier Version |
 | :---: | :---: |
-| `2.3.0` | 1.3.0 |
+| `2.3.1` | 1.3.0 |
 -----------------
 
 ### Plugin BR Pix Lerian

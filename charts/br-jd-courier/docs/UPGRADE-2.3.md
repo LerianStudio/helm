@@ -57,7 +57,7 @@ Do each step before the upgrade window.
 4. **Clean the configuration and the Secret.**
    - Remove `SHUTDOWN_TIMEOUT` from both. The chart refuses it under `config` with image 1.3.0. In the Secret, a value below 90 seconds stops the `spb-consumer` from starting, so nothing reads JD, while the other roles read Ready.
    - Keep `ORGANIZATION_IDS` exactly as Lerian issued it. 1.3.0 ignores it, but 1.2.1 does not start without it.
-   - If Lerian replaces your licence key, keep the old one. Put it back in the Secret before any return to 1.2.1, which can refuse the new key.
+   - If Lerian replaces your licence key, do not edit the current Secret: 1.2.1 can refuse the new key. Put the new key in a copy of the Secret, and set `secrets.existingSecret` to that copy together with the new image tag. Ask Lerian to keep the old key active until you rule out a return to 1.2.1.
    - Set `config.AWS_REGION` to the region of your engine credentials if it is empty. 1.3.0 reads `AWS_DEFAULT_REGION` and the AWS config profile before it falls back to `us-east-1`.
    - `POSTGRES_PORT` and `POSTGRES_SSLMODE` (and the replica keys) must hold one value, with no space or line break after it.
 
@@ -166,7 +166,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
    - Not there: the record is right.
    - There: **JD received it and your core was told `ALN01`.** Read its final status at JD. If it was paid, ask your core's team whether it was paid again, and under which control number, before anyone pays. Record this outside the Courier.
 
-   Then repeat [step 6 of section 2](#2-before-you-move-to-image-130): a send that 1.2.1 left open during the swap stays open.
+   Then repeat [step 6 of section 2](#2-before-you-move-to-image-130) for the sends that 1.2.1 left open during the swap. Add `&sentTo=<time>` to the call, with the time the last 1.2.1 `spb-sender` pod stopped (`2026-01-31T12:00:00Z`), so new sends do not enter the list.
 
 5. **Only now send the new message codes.**
 
@@ -182,7 +182,7 @@ The table is not complete. 1.3.0 decides by the field, not by the code: it now a
 
 ### New admin actions
 
-A person with role `admin` can close and release retained messages. So can any machine credential of yours with that role, unless it is registered as the credential of a core. Both answer `403` until the Access Manager accepts the new permissions.
+A person with role `admin` can close and release retained messages. So can every machine credential of yours, which holds that role by default, unless it is registered as the credential of a core. Both answer `403` until the Access Manager accepts the new permissions.
 
 | Action | Treats | What it does |
 |---|---|---|
@@ -304,7 +304,7 @@ kubectl -n "$NS" logs job/courier-migrate-manual
    ```
 
 6. Take the database back. With `migrations.enabled: false`, skip this step: 1.2.1 works on version 47. Run the [manual migration Job](#manual-migration-job) with `"goto", "42"` and the 1.3.0 image. Then run it with `"version"`: it must print `42` without `dirty`. If it prints `N (dirty)`, run `"force", "<N+1>"` and then `goto` again. If it prints another number without `dirty`, run `goto` again.
-7. Set `jd-courier.image.tag: "1.2.1"` in your values. Keep `ORGANIZATION_IDS` present and exactly as Lerian issued it. Upgrade on the same chart:
+7. Set `jd-courier.image.tag: "1.2.1"` in your values. If you changed the Secret for a new licence key, set `secrets.existingSecret` back to the old one: 1.2.1 does not start with a key it refuses. Keep `ORGANIZATION_IDS` present and exactly as Lerian issued it. Upgrade on the same chart:
 
    ```bash
    helm upgrade "$RELEASE" oci://ghcr.io/lerianstudio/br-jd-courier-helm --version 2.3.0 -n "$NS" -f values.yaml --timeout 15m
@@ -330,6 +330,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique
 
 **If 1.3.0 sent no [new message code](#new-message-codes), skip steps 1 to 7: you do not have to stop SPB.** This is certain if no 1.3.0 `spb-sender` pod ever became Ready. It is also certain if your core has stopped sending these codes and the query in step 4 then returns no row. In any other case do steps 1 to 5 first. After the rollback, do step 8.
 
+The rollback brings back the old Secret name, not the old Secret content. **If the old licence key is no longer in that Secret, put it back before the rollback:** 1.2.1 does not start with a key it refuses.
+
 `helm history` can show `1.2.1` for a revision that ran image 1.3.0. Check the image before you use a revision:
 
 ```bash
@@ -337,5 +339,5 @@ helm get manifest "$RELEASE" -n "$NS" --revision <revision> | grep 'image:'
 helm rollback "$RELEASE" <revision> -n "$NS"
 ```
 
-Set `jd-courier.image.tag: "1.2.1"` in your values now, or the next `helm upgrade` installs 1.3.0 again. With `1.2.1`, that upgrade fails in the Job with `no migration found for version 47` until you do [step 6](#6-return-to-121). The 1.2.1 pods can keep running during that step.
+Set `jd-courier.image.tag: "1.2.1"`, and the old `secrets.existingSecret` if you changed it, in your values now, or the next `helm upgrade` installs 1.3.0 again. With `1.2.1`, that upgrade fails in the Job with `no migration found for version 47` until you do [step 6](#6-return-to-121). The 1.2.1 pods can keep running during that step.
 <!-- {% endraw %} -->

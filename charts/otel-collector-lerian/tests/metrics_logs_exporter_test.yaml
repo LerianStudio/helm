@@ -1,0 +1,34 @@
+# otlphttp/server-metrics-logs copies its destination and key from otlphttp/server.
+# A broken copy still renders, and sends an install's metrics and logs to the wrong place.
+suite: metrics and logs follow otlphttp/server
+templates:
+  - charts/opentelemetry-collector/templates/configmap-agent.yaml
+tests:
+  - it: copies the default endpoint and key
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: 'otlphttp/server-metrics-logs:\n +endpoint: ''https://telemetry\.lerian\.io:443''\n +headers:\n +x-api-key: ''\$\{OTEL_API_KEY\}''\n +logs_endpoint: ''''\n +metrics_endpoint: ''''\n'
+
+  - it: copies templated values and per-signal endpoints
+    set:
+      global.backend: http://own.example
+      opentelemetry-collector.config.exporters:
+        otlphttp/server:
+          endpoint: null
+          headers:
+            x-api-key: own-key
+          logs_endpoint: "{{ .Values.global.backend }}/v1/logs"
+          metrics_endpoint: http://own.example/v1/metrics
+    asserts:
+      - matchRegex:
+          path: data.relay
+          pattern: 'otlphttp/server-metrics-logs:\n +endpoint: ''''\n +headers:\n +x-api-key: ''own-key''\n +logs_endpoint: ''http://own\.example/v1/logs''\n +metrics_endpoint: ''http://own\.example/v1/metrics''\n'
+
+  - it: refuses a null otlphttp/server
+    set:
+      opentelemetry-collector.config.exporters:
+        otlphttp/server: null
+    asserts:
+      - failedTemplate:
+          errorPattern: 'set otlphttp/server-metrics-logs to null too'

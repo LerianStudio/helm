@@ -64,7 +64,7 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 
 ### Processors
 - **memory_limiter**: Prevents out-of-memory situations (`check_interval: 1s`, `limit_percentage: 80`)
-- **batch** (traces) and **batch/metrics-logs**: Batch telemetry data for efficient export (last in every pipeline, after enrichment)
+- **batch**: Batches traces for efficient export (last in the traces pipeline, after enrichment). Metrics and logs are batched by their exporter
 - **k8sattributes**: Enriches telemetry with Kubernetes metadata (pod name, namespace, deployment). Uses a two-tier `pod_association` strategy: primary resolves identity from the `k8s.pod.ip` resource attribute (set by `lib-observability`-based apps via `OTEL_RESOURCE_ATTRIBUTES`); fallback uses the connection source IP (requires `hostNetwork: true` on the collector pod).
 - **resource/add_client_id**: Adds `client.id` for multi-tenancy support
 - **transform/remove_sensitive_attributes**: Removes sensitive payload data from spans (`app.request.payload`)
@@ -77,7 +77,8 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 - **spanmetrics**: Generates RED metrics (Rate, Errors, Duration) from trace spans
 
 ### Exporters
-- **otlphttp/server**: Exports telemetry to Lerian's central telemetry endpoint (`https://telemetry.lerian.io`)
+- **otlphttp/server**: Exports traces to Lerian's central telemetry endpoint (`https://telemetry.lerian.io`)
+- **otlphttp/server-metrics-logs**: Exports metrics and logs to the same endpoint and batches them by bytes
 
 ---
 
@@ -129,11 +130,8 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | `opentelemetry-collector.config.processors.batch.timeout` | Batch timeout (traces) | `1s` |
 | `opentelemetry-collector.config.processors.batch.send_batch_size` | Batch size (traces) | `512` |
 | `opentelemetry-collector.config.processors.batch.send_batch_max_size` | Maximum batch size (traces) | `1024` |
-| `opentelemetry-collector.config.processors.batch/metrics-logs.timeout` | Batch timeout (metrics and logs) | `5s` |
-| `opentelemetry-collector.config.processors.batch/metrics-logs.send_batch_size` | Batch size (metrics and logs) | `1024` |
-| `opentelemetry-collector.config.processors.batch/metrics-logs.send_batch_max_size` | Maximum batch size (metrics and logs) | `1024` |
 
-Up to chart 5.0.1, `processors.batch` covered every signal. Move your metrics and logs overrides to `processors.batch/metrics-logs`. If you move a `send_batch_max_size` below 1024, also set `send_batch_size` there to the same value or lower: the collector does not start when the maximum is below the size. A metrics or logs pipeline that you list yourself with `batch` keeps working, and waits 1s instead of 5s.
+`processors.batch` applies to traces only. A metrics or logs pipeline that you list yourself with `batch` and `otlphttp/server` keeps working, and waits 1s instead of 5s.
 
 ### Exporter Configuration
 
@@ -142,6 +140,12 @@ Up to chart 5.0.1, `processors.batch` covered every signal. Move your metrics an
 | `opentelemetry-collector.config.exporters.otlphttp/server.endpoint` | Central telemetry endpoint | `https://telemetry.lerian.io:443` |
 | `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.sizer` | Unit of the export queue | `bytes` |
 | `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.queue_size` | Export queue size per signal, in the unit above | `12582912` |
+| `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.queue_size` | Export queue size for metrics and for logs, in bytes | `25165824` |
+| `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.flush_timeout` | Batch timeout (metrics and logs) | `5s` |
+| `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.min_size` | Batch size that is sent without waiting, in bytes | `524288` |
+| `opentelemetry-collector.config.exporters.otlphttp/server-metrics-logs.sending_queue.batch.max_size` | Maximum batch size, in bytes | `8388608` |
+
+`otlphttp/server-metrics-logs` follows the endpoint set on `otlphttp/server`. Only the endpoint follows: set any other change, such as the `x-api-key` header, on both exporters.
 
 Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: remove it or convert it. The queue also refuses any single batch larger than `queue_size`, so raise it if you raise the batch size.
 
@@ -155,7 +159,7 @@ Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that 
 
 ## Telemetry Pipelines
 
-The chart configures the following pipelines. All pipelines follow the same processor ordering: `memory_limiter` first, `k8sattributes` before the batch processor (batching drops the connection context that pod_association relies on), and the batch processor last so all enrichment runs on individual records.
+The chart configures the following pipelines. All pipelines follow the same processor ordering: `memory_limiter` first, and `k8sattributes` before any batching (batching drops the connection context that pod_association relies on). The traces pipeline ends with the `batch` processor so all enrichment runs on individual spans; metrics and logs are batched by their exporter.
 
 ### Traces Pipeline
 1. Receives traces via OTLP
@@ -166,33 +170,33 @@ The chart configures the following pipelines. All pipelines follow the same proc
 6. `transform/remove_sensitive_attributes` (strip `app.request.payload`)
 7. `transform/normalize_http_semconv` (mirror legacy ↔ OTel-stable HTTP attrs)
 8. `batch`
-9. Exports to central backend AND feeds the `spanmetrics` connector
+9. Exports to central backend (`otlphttp/server`) AND feeds the `spanmetrics` connector
 
 ### Metrics Pipeline (OTLP-pushed application metrics)
 Accepts OTLP-pushed metrics from applications. Required so apps using `lib-observability` (which emits `http.server.request.duration` and other OTel-native metrics directly via the OTel SDK) deliver those to the central backend.
 
 1. Receives metrics via OTLP
-2. `memory_limiter` → `k8sattributes` → `resource/add_client_id` → `filter/include_midaz_namespaces` → `batch/metrics-logs`
-3. Exports to central backend
+2. `memory_limiter` → `k8sattributes` → `resource/add_client_id` → `filter/include_midaz_namespaces`
+3. Exports to central backend (`otlphttp/server-metrics-logs`)
 
 ### Metrics/Spanmetrics Pipeline
 Carries the RED metrics derived from spans by the `spanmetrics` connector.
 
 1. Receives metrics from the `spanmetrics` connector
-2. `memory_limiter` → `k8sattributes` → `resource/add_client_id` → `batch/metrics-logs`
-3. Exports to central backend
+2. `memory_limiter` → `k8sattributes` → `resource/add_client_id`
+3. Exports to central backend (`otlphttp/server-metrics-logs`)
 
 (No `filter/include_midaz_namespaces` here because spans were already filtered upstream in the `traces` pipeline.)
 
 ### Metrics/Cluster Pipeline
 1. Receives metrics from `k8s_cluster` and `kubeletstats` receivers (OTLP is **not** in this pipeline — application OTLP metrics flow through the `Metrics` pipeline above to avoid double export)
-2. `memory_limiter` → `k8sattributes` → `resource/add_client_id` → `filter/include_midaz_namespaces` → `filter/drop_node_metrics` → `batch/metrics-logs`
-3. Exports to central backend
+2. `memory_limiter` → `k8sattributes` → `resource/add_client_id` → `filter/include_midaz_namespaces` → `filter/drop_node_metrics`
+3. Exports to central backend (`otlphttp/server-metrics-logs`)
 
 ### Logs Pipeline
 1. Receives logs via OTLP and Kubernetes events via `k8sobjects`
-2. `memory_limiter` → `k8sattributes` → `resource/add_client_id` → `filter/include_midaz_namespaces` (drops logs from non-midaz namespaces before masking) → 10 `transform/mask_body_sensitive_data_replace_*` (PII masking) → `batch/metrics-logs`
-3. Exports to central backend
+2. `memory_limiter` → `k8sattributes` → `resource/add_client_id` → `filter/include_midaz_namespaces` (drops logs from non-midaz namespaces before masking) → 10 `transform/mask_body_sensitive_data_replace_*` (PII masking)
+3. Exports to central backend (`otlphttp/server-metrics-logs`)
 
 ## Pod identity (hostNetwork + pod_association)
 

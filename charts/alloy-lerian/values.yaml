@@ -125,28 +125,20 @@ destination:
     # never replay a backlog.
     singletonSize: 5000
 
-    # ⚠️ `false` é o padrão POR DECISÃO, e o custo está medido abaixo.
+    # ⚠️ `false` é o padrão POR DECISÃO: telemetria é auxiliar, a transação é o
+    # negócio, e bloquear seguraria o envio da aplicação aberto.
     #
-    # Contrapressão não cabe a nós impor: telemetria é auxiliar, a transação é o
-    # negócio. Um coletor que trava o ledger de um cliente porque o destino de
-    # telemetria está fora é uma troca ruim.
-    #
-    # ⚠️ MAS O CUSTO É REAL: fila cheia significa DESCARTE, e a aplicação recebe
-    # `200` — ela considera entregue o que foi jogado fora. MEDIDO com uma
-    # fila de 1000 lotes e o destino fora:
-    #
-    #   1800 envios -> 300 respostas 200, 58 retries, 800 DESCARTES
-    #
-    # A perda de 256 eventos documentada acima, no `singletonSize`, é exatamente
-    # este mecanismo. Aumentar a fila adiou aquele caso; não resolveu a classe.
+    # No papel `node`, fila cheia RECUSA o envio na hora ("unavailable"): o SDK da
+    # aplicação tenta de novo em segundo plano, por uns 10 s, e só então desiste.
+    # `otelcol_exporter_enqueue_failed_*` conta essas recusas. No singleton não há
+    # aplicação esperando: ali a fila cheia DESCARTA (ver `singletonSize`).
     #
     # ⚠️ Para cliente de alto volume a fila não protege (retenção por volume em
-    # docs/DIMENSIONAMENTO-FILA.md). O que torna essa perda percebida é o ALERTA de
-    # saturação (`otelcol_exporter_queue_size` sobre `_capacity`), não o tamanho da fila.
+    # docs/DIMENSIONAMENTO-FILA.md). O que torna a saturação percebida é o ALERTA
+    # (`otelcol_exporter_queue_size` sobre `_capacity`), não o tamanho da fila.
     #
-    # `true` inverte para contrapressão — MEDIDO: 50 aceitos, 30 bloqueados, zero
-    # descartes. Use apenas onde a aplicação tolerar bloqueio. Com `size` vazio, o
-    # bloqueio começa em 12 MiB por sinal.
+    # `true` inverte para contrapressão: o envio espera vaga na fila. Use apenas
+    # onde a aplicação tolerar bloqueio.
     blockOnOverflow: false
 
   retry:

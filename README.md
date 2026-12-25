@@ -120,7 +120,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.6.0` | 1.9.0 |
+| `2.7.0` | 1.9.0 |
 -----------------
 
 ### Plugin BR Pix Indirect BTG

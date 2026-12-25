@@ -1,5 +1,14 @@
 # Br-jd-courier Changelog
 
+## [2.3.0](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.3.0)
+
+🔄 Behavior changes:
+- For deployments running image `1.3.0` or later, the health check now probes the health port. (#3770, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-jd-courier-v2.2.3...br-jd-courier-v2.3.0)
+
+---
+
 ## [2.2.3](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.2.3)
 
 🧰 Maintenance:

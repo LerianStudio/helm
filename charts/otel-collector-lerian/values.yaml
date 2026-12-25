@@ -5,7 +5,8 @@
 # - Processors: memory_limiter, k8sattributes, resource/add_client_id,
 #   filter/include_midaz_namespaces, filter/drop_node_metrics,
 #   transform/remove_sensitive_attributes, transform/normalize_http_semconv,
-#   transform/mask_body_sensitive_data_replace_* (log PII masking), batch
+#   transform/mask_body_sensitive_data_replace_* (log PII masking), batch (traces),
+#   batch/metrics-logs
 # - Connectors: spanmetrics
 # - Exporters: otlphttp/server (OTLP/HTTP)
 # - client.id: `resource/add_client_id` ships the placeholder `change-me`. Set your
@@ -182,16 +183,16 @@ opentelemetry-collector:
         check_interval: 1s
         limit_percentage: 80
         spike_limit_percentage: 20
+      # Traces. 1s only: tail sampling at the destination decides seconds after
+      # the root span arrives, and later spans miss the decision.
       batch:
-        timeout: 5s
-        send_batch_size: 2048
-        send_batch_max_size: 2048
-      # Traces wait 1s only: tail sampling at the destination decides seconds
-      # after the root span arrives, and later spans miss the decision.
-      batch/traces:
         timeout: 1s
         send_batch_size: 512
         send_batch_max_size: 1024
+      batch/metrics-logs:
+        timeout: 5s
+        send_batch_size: 2048
+        send_batch_max_size: 2048
 
       # This processor removes the payload attribute from spans to avoid storing sensitive data.
       transform/remove_sensitive_attributes:
@@ -489,7 +490,7 @@ opentelemetry-collector:
             - k8sattributes
             - resource/add_client_id
             - filter/include_midaz_namespaces
-            - batch
+            - batch/metrics-logs
           exporters: [otlphttp/server]
         traces:
           # The order of processors is critical for correct data handling:
@@ -510,7 +511,7 @@ opentelemetry-collector:
               - filter/include_midaz_namespaces
               - transform/remove_sensitive_attributes
               - transform/normalize_http_semconv
-              - batch/traces
+              - batch
           exporters: [spanmetrics, otlphttp/server]
 
         # Pipeline for span-derived metrics, sent to central backend.
@@ -520,7 +521,7 @@ opentelemetry-collector:
             - memory_limiter
             - k8sattributes
             - resource/add_client_id
-            - batch
+            - batch/metrics-logs
           exporters: [otlphttp/server]
 
         # Pipeline for cluster-only metrics (k8s_cluster receiver + kubeletstats).
@@ -535,7 +536,7 @@ opentelemetry-collector:
             - resource/add_client_id
             - filter/include_midaz_namespaces
             - filter/drop_node_metrics
-            - batch
+            - batch/metrics-logs
           exporters: [otlphttp/server]
         logs:
           receivers: [otlp, k8sobjects]
@@ -554,5 +555,5 @@ opentelemetry-collector:
             - transform/mask_body_sensitive_data_replace_8
             - transform/mask_body_sensitive_data_replace_09
             - transform/mask_body_sensitive_data_replace_10
-            - batch
+            - batch/metrics-logs
           exporters: [otlphttp/server]

@@ -85,7 +85,7 @@ Do each step before the upgrade window.
    curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentTo=<time>'
    ```
 
-   After the upgrade, `ALN01` no longer settles a send recorded by 1.2.1. For a send that stays open, look for it in JD's console and [close it by hand](#close-an-open-send-by-hand).
+   After the upgrade, `ALN01` no longer settles a send recorded by 1.2.1. For a send that stays open, [check it in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) and [close it by hand](#close-an-open-send-by-hand) once its result is final. A send still pending at JD does not stop the upgrade: write it down and check it again later.
 
 7. **Plan the database window.** Choose a time of low traffic. Run no `pg_dump` and no long query from the start of the upgrade until the migration Job ends: they block migrations 43 to 47.
 8. **Open the health port.** If you use a NetworkPolicy, allow the node to reach the pods on 8099. No Ingress, Service or load balancer needs it. An ALB health check stays `/health` on 8080.
@@ -165,9 +165,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
       AND control_field <> 'NumCtrlIF';
    ```
 
-   For each row, look for the control number in JD's console.
-   - Not there: the record is right.
-   - There: **JD received it and your core was told `ALN01`.** Read its final status at JD. If it was paid, ask your core's team whether it was paid again, and under which control number, before anyone pays. Record this outside the Courier.
+   [Check each row in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console). These sends are already closed, so record the result outside the Courier.
 
 5. **Only now send the new message codes.**
 
@@ -179,7 +177,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
 
 The table is not complete. 1.3.0 decides by the field, not by the code: it now also accepts messages with the control number in `NumCtrlIF_LDL`, `NumCtrlIEME`, `NumCtrlPSPI` or `NumCtrlPart`. Others move money too, for example `LPI0002`, `LPI0003`, `LDL0006` and some `TES` messages. In this guide, "new message codes" means all of them.
 
-**`ALN01` for any of them is no proof that the message was not sent. Nobody pays again under a new control number before looking in JD's console.** Agree this with your core's team before the first send.
+**`ALN01` for any of them is no proof that the message was not sent. Nobody pays again under a new control number before [checking JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console).** Agree this with your core's team before the first send.
 
 ### New admin actions
 
@@ -298,7 +296,7 @@ kubectl -n "$NS" logs job/courier-migrate-manual
     WHERE control_field <> 'NumCtrlIF';
    ```
 
-5. List the open sends. Look for each one in JD's console and [close it by hand](#close-an-open-send-by-hand). Repeat until the list is empty: one call shows at most 200. **Tell your core's team which sends JD has and must not be paid again.** 1.2.1 marks a send as not delivered on any `ALN01`, even after a close by hand.
+5. List the open sends. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) and [close it by hand](#close-an-open-send-by-hand). Repeat until every page shows only sends still pending at JD: one call shows the newest 200, and `&page=2` shows the next ones. Write those down and continue. **Tell your core's team which sends JD paid or still has pending: the core must not pay them again or return their money, whatever `ALN01` says.** 1.2.1 marks a send as not delivered on any `ALN01`, even after a close by hand.
 
    ```bash
    curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200'
@@ -311,13 +309,13 @@ kubectl -n "$NS" logs job/courier-migrate-manual
    helm upgrade "$RELEASE" oci://ghcr.io/lerianstudio/br-jd-courier-helm --version 2.3.0 -n "$NS" -f values.yaml --timeout 15m
    ```
 
-8. Check the four roles and the SPB channel as in steps 1 and 3 of [section 4](#4-after-the-upgrade). Then let your core send again.
+8. Check the four roles and the SPB channel as in steps 1 and 3 of [section 4](#4-after-the-upgrade). Then let your core send again. Check the pending sends that you wrote down again, until each one has a final result.
 
 If you upgrade to 1.3.0 again later, use the list you saved in step 4 for these old sends: the database no longer knows them.
 
 ### Close an open send by hand
 
-The close is only a record. It takes the send off the open list and its alert, so look in JD's console first.
+The close is only a record. It takes the send off the open list and its alert, so [check it in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) first and close it only when its result is final.
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique-key>" -H "Content-Type: application/json" \

@@ -6,20 +6,34 @@ values:
 set:
   origin.id: acme-prd
 tests:
-  - it: refuses a queue size counted in batches when the chart renders the node pipeline
+  - it: ignores what an older install stored and gives the node queue its default
     set:
       fleetManagement.enabled: false
       destination.queue.size: 1000
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'queue_size    = 12582912\s'
+
+  - it: does the same for a raised size on stored values that predate sizeBytes
+    set:
+      fleetManagement.enabled: false
+      destination.queue.size: 105000
+      destination.queue.sizeBytes: null
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'queue_size    = 12582912\s'
+
+  - it: refuses a byte queue smaller than the largest batch
+    set:
+      fleetManagement.enabled: false
+      destination.queue.sizeBytes: 1000
     asserts:
       - failedTemplate:
-          errorPattern: "conta BYTES por sinal"
-
-  - it: accepts the same value when Fleet delivers the node pipeline
-    set:
-      fleetManagement.enabled: true
-      destination.queue.size: 1000
-    asserts:
-      - notFailedTemplate: {}
+          errorPattern: "destination.queue.sizeBytes"
 
   - it: refuses a blocking node queue
     set:
@@ -54,7 +68,7 @@ tests:
   - it: never raises the HTTP body limit above the receiver default
     set:
       fleetManagement.enabled: false
-      destination.queue.size: 50331648
+      destination.queue.sizeBytes: 50331648
     documentIndex: 0
     asserts:
       - matchRegex:
@@ -64,7 +78,7 @@ tests:
   - it: accepts the smallest queue and splits the span metrics flush before it
     set:
       fleetManagement.enabled: false
-      destination.queue.size: 8388608
+      destination.queue.sizeBytes: 8388608
       spanMetrics.enabled: true
     documentIndex: 0
     asserts:

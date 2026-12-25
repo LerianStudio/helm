@@ -1,13 +1,13 @@
 # Dimensionamento da fila — guia de operação
 
-Para escolher `destination.queue.size` e os limites de memória ao configurar um
+Para escolher `destination.queue.sizeBytes` e os limites de memória ao configurar um
 cliente. A tabela é calculada (aritmética), não medida numa queda real.
 
 ## Resumo executivo
 
-**`destination.queue.size` conta bytes por sinal (logs, métricas, traces) no papel `node`. O padrão é 12582912 (12 MiB).** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 17 min; a 50 linhas/s, uns 3 min.
+**`destination.queue.sizeBytes` conta bytes por sinal (logs, métricas, traces) no papel `node`. O padrão é 12582912 (12 MiB).** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 17 min; a 50 linhas/s, uns 3 min.
 
-⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 o número contava lotes. Com o Fleet desligado, o render recusa qualquer valor abaixo de 8388608 (8 MiB, o maior lote). `--reuse-values` mantém os padrões antigos, inclusive os 1000 lotes: use `--reset-then-reuse-values`. Se a instalação já gravou um `size` em lotes, passe também `--set destination.queue.size=12582912`.
+`destination.queue.size`, que até o chart 2.0.10 contava lotes, não tem mais efeito: a instalação que o tinha aumentado define `sizeBytes`.
 
 ## Por que a fila importa
 
@@ -18,7 +18,7 @@ segundo plano, por uns 10 s. Passado esse prazo, o dado se perde do lado da apli
 ⚠️ Isso é deliberado: `blockOnOverflow: false`, porque bloquear seguraria o envio aberto e
 telemetria não pode travar transação. O **alerta de saturação** continua obrigatório.
 
-Por HTTP, o receptor recusa em definitivo um envio com corpo acima de `size` (no máximo
+Por HTTP, o receptor recusa em definitivo um envio com corpo acima de `sizeBytes` (no máximo
 20 MiB), e só o log da aplicação mostra a recusa. O limite conta o corpo já descomprimido, e
 um envio em JSON o atinge antes. Por gRPC o limite é 4 MiB.
 
@@ -53,7 +53,7 @@ count(count by (k8s_node_name) (k8s_container_ready{client_id="<cliente>"}))
 Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600) e pelo tempo de
 indisponibilidade que a fila deve absorver.
 
-| `size` (bytes por sinal) | logs guardados a 10 / 25 / 50 linhas/s por pod | limite de memória |
+| `sizeBytes` (por sinal) | logs guardados a 10 / 25 / 50 linhas/s por pod | limite de memória |
 |---|---|---|
 | 12582912 (padrão) | 17 / 7 / 3 min | **512 Mi** (padrão) |
 | 25165824 | 33 / 13 / 7 min | **768 Mi** |
@@ -61,10 +61,10 @@ indisponibilidade que a fila deve absorver.
 
 ### A fórmula, se precisar de um valor fora da tabela
 
-    size   = linhas/s/pod x segundos_de_retencao x 1250    (bytes)
-    limite = (3 x size x 3,6 + 140 MB) / 0,6               (3 filas: logs, métricas, traces)
+    sizeBytes = linhas/s/pod x segundos_de_retencao x 1250
+    limite    = (3 x sizeBytes x 3,6 + 140 MB) / 0,6               (3 filas: logs, métricas, traces)
 
-O mesmo `size` vale para métricas e traces; a tabela conta as três filas cheias.
+O mesmo `sizeBytes` vale para métricas e traces; a tabela conta as três filas cheias.
 
 | fator | valor |
 |---|---|
@@ -82,7 +82,7 @@ prometida.
 ```yaml
 destination:
   queue:
-    size: 25165824        # bytes por sinal, da tabela
+    sizeBytes: 25165824   # bytes por sinal, da tabela
   retry:
     maxElapsedTime: 30m   # a retenção desejada
 node:
@@ -122,4 +122,4 @@ recusada. Ver o comentário de `singletonSize` no `values.yaml`.
 
 ## Nota sobre o Fleet
 
-Com `fleetManagement.enabled: true` (o padrão), o exportador do papel `node`, com o `queue_size`, vem da configuração publicada no Fleet. Essa configuração é uma só para todos os clientes e é renderizada de `examples/values-cliente.yaml`. No `values.yaml` do cliente, `destination.queue.size` e `destination.retry.maxElapsedTime` só valem para o papel `node` com o Fleet desligado.
+Com `fleetManagement.enabled: true` (o padrão), o exportador do papel `node`, com o `queue_size`, vem da configuração publicada no Fleet. Essa configuração é uma só para todos os clientes e é renderizada de `examples/values-cliente.yaml`. No `values.yaml` do cliente, `destination.queue.sizeBytes` e `destination.retry.maxElapsedTime` só valem para o papel `node` com o Fleet desligado.

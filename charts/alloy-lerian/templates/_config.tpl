@@ -70,9 +70,9 @@ livedebugging {
 // `fleetManagement.enabled: false` e o procedimento de DR — desligar faz este
 // template render a corrente completa outra vez. Ver docs/DR-SANITIZACAO.md.
 {{- else }}
-{{- $fila := int64 .Values.destination.queue.size }}
+{{- $fila := int64 (.Values.destination.queue.sizeBytes | default 12582912) }}
 {{- if lt $fila 8388608 }}
-{{- fail (printf "\n\nalloy-lerian: `destination.queue.size` = %d. O valor agora conta BYTES por sinal, nao lotes, e o minimo e 8388608 (8 MiB, o maior lote).\n\nDefina `destination.queue.size=12582912` (o padrao), ou recalcule: docs/DIMENSIONAMENTO-FILA.md.\n" $fila) }}
+{{- fail (printf "\n\nalloy-lerian: `destination.queue.sizeBytes` = %d. O minimo e 8388608 (8 MiB, o maior lote).\n\nO padrao e 12582912; para outro valor: docs/DIMENSIONAMENTO-FILA.md.\n" $fila) }}
 {{- end }}
 {{- if eq (toString .Values.destination.queue.blockOnOverflow) "true" }}
 {{- fail "\n\nalloy-lerian: `destination.queue.blockOnOverflow: true` nao vale no papel node com o Fleet desligado: no Alloy deste chart a fila pode travar quando um envio bloqueado expira (opentelemetry-collector#15700).\n\nDefina `destination.queue.blockOnOverflow=false`.\n" }}

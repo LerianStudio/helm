@@ -109,9 +109,9 @@ destination:
   # gain — retry on transient failure — does not depend on persistence and does
   # not exist today.
   queue:
-    # Node role, in BYTES per signal (12 MiB). Up to chart 2.0.10 it counted
-    # batches: with Fleet off, the render refuses anything under 8 MiB (docs/DIMENSIONAMENTO-FILA.md).
-    size: 12582912
+    # Node role, in BYTES per signal (12 MiB), minimum 8388608 (docs/DIMENSIONAMENTO-FILA.md).
+    # `size` (batches) no longer has an effect: an install that had raised it sets this key.
+    sizeBytes: 12582912
     consumers: 10
     # Singleton role only, counted in requests (one per scrape or event push).
     #
@@ -482,7 +482,7 @@ spanMetrics:
   # `otel.metric.overflow="true"`. `span_name` is always a dimension, so a
   # service that puts an id in its span names reaches it on every replica.
   # A flush costs about 1.1 KB per combination, all pods of the node added up;
-  # what does not fit in `destination.queue.size` is lost.
+  # what does not fit in `destination.queue.sizeBytes` is lost.
   cardinalityLimit: 2000
 
   # Every dimension multiplies cardinality, and each combination is a billable

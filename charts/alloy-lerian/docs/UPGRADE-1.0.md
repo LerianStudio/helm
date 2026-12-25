@@ -361,6 +361,7 @@ The chart configures in-memory queuing and retry behavior for transient failures
 ```yaml
 destination:
   queue:
+    size: 1000
     singletonSize: 5000
     consumers: 10
     blockOnOverflow: false
@@ -371,7 +372,7 @@ destination:
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `queue.size` | `1000` | Queue size for node role, in batches. Charts after 2.0.10 count bytes: see `docs/DIMENSIONAMENTO-FILA.md` |
+| `queue.size` | `1000` | Queue size for node role, in batches. Charts after 2.0.10 ignore it and read `queue.sizeBytes`: see `docs/DIMENSIONAMENTO-FILA.md` |
 | `queue.singletonSize` | `5000` | Queue size for singleton role (deeper to handle event replay burst) |
 | `queue.consumers` | `10` | Number of concurrent consumers |
 | `queue.blockOnOverflow` | `false` | Whether to block on queue full (default: discard) |
@@ -548,6 +549,7 @@ destination:
   # node.alloy.extraEnv and singleton.alloy.extraEnv.
   
   queue:
+    size: 1000
     singletonSize: 5000
     consumers: 10
     blockOnOverflow: false

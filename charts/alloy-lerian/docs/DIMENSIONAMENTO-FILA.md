@@ -1,25 +1,22 @@
 # Dimensionamento da fila — guia de operação
 
 Para escolher `destination.queue.size` e os limites de memória ao configurar um
-cliente. Todos os números vêm de medição em produção, não de estimativa.
+cliente. A tabela é calculada (aritmética), não medida numa queda real.
 
 ## Resumo executivo
 
-**Sem `destination.queue.size`, o papel `node` guarda 12 MiB por sinal (logs, métricas, traces), contados em bytes.** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 15 min; a 100 linhas/s, menos de 2 min.
+**`destination.queue.size` conta bytes por sinal (logs, métricas, traces) no papel `node`. O padrão é 12582912 (12 MiB).** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 17 min; a 50 linhas/s, uns 3 min.
 
-Este guia existe para reter mais que isso. Um número em `size` troca a unidade para **lotes**. Até ~10 linhas/s por pod, a fila de 30 min cabe no limite padrão (512 Mi).
-
-⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 um lote fechava em 200 ms; agora fecha em 5 s e guarda até 25 vezes mais linhas. `--reuse-values` mantém o padrão antigo de 1000 lotes: use `--reset-then-reuse-values`.
+⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 o número contava lotes. O render recusa qualquer valor abaixo de 8388608 (8 MiB, o maior lote). `--reuse-values` mantém o padrão antigo de 1000 lotes: use `--reset-then-reuse-values`.
 
 ## Por que a fila importa
 
 Quando o destino fica indisponível, a fila é o que segura o log até ele voltar. Cheia,
-o comportamento é **descarte**, e a aplicação recebe `200` — ela considera entregue o
-que foi jogado fora.
+o envio é **recusado na hora**: a aplicação recebe "unavailable" e o SDK tenta de novo em
+segundo plano, por uns 10 s. Passado esse prazo, o dado se perde do lado da aplicação.
 
-⚠️ Isso é deliberado: `blockOnOverflow: false`, porque contrapressão chegaria às
-aplicações do cliente e telemetria não pode travar transação. O custo é a perda ser
-silenciosa, e é por isso que o **alerta de saturação** é obrigatório, não opcional.
+⚠️ Isso é deliberado: `blockOnOverflow: false`, porque bloquear seguraria o envio aberto e
+telemetria não pode travar transação. O **alerta de saturação** continua obrigatório.
 
 ## Os três números que você precisa
 
@@ -49,39 +46,31 @@ count(count by (k8s_node_name) (k8s_container_ready{client_id="<cliente>"}))
 
 ## A tabela
 
-Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600).
+Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600) e pelo tempo de
+indisponibilidade que a fila deve absorver.
 
-| linhas/s/pod | linhas em 30 min | `size` (lotes) | RAM da fila | limite | request |
-|---|---|---|---|---|---|
-| até 10 | 18.000 | 360 | 69 MiB | **512 Mi** (padrão) | 256 Mi |
-| até 25 | 45.000 | 360 | 172 MiB | **640 Mi** | 640 Mi |
-| até 50 | 90.000 | 360 | 343 MiB | **1024 Mi** | 1024 Mi |
-
-Acima de 50 linhas/s, prefira reter menos tempo: 30 min custam gigabytes por nó.
-O arredondamento do limite deixa de 75 a 135 MiB para métricas e traces.
+| `size` (bytes por sinal) | logs guardados a 10 / 25 / 50 linhas/s por pod | limite de memória |
+|---|---|---|
+| 12582912 (padrão) | 17 / 7 / 3 min | **512 Mi** (padrão) |
+| 25165824 | 33 / 13 / 7 min | **768 Mi** |
+| 50331648 | 67 / 27 / 13 min | **1280 Mi** |
 
 ### A fórmula, se precisar de um valor fora da tabela
 
-    linhas     = linhas/s/pod x segundos_de_retencao
-    size       = segundos_de_retencao / 5     (até ~200 linhas/s/pod)
-    size       = linhas / 1024                (acima disso)
-    RAM        = linhas x 4 KB
-    limite     = (RAM + 140 MB) / 0,6
+    size   = linhas/s/pod x segundos_de_retencao x 1250    (bytes)
+    limite = (3 x size x 3,6 + 140 MB) / 0,6               (3 filas: logs, métricas, traces)
 
-`size` conta lotes, não linhas: o papel `node` fecha um lote de logs a cada 5 s ou 1024 linhas, o que vier primeiro. ⚠️ Não use o número de linhas como `size`: a fila nunca encheria, o alerta de saturação ficaria mudo e o `memory_limiter` recusaria dados de todos os sinais.
+O mesmo `size` vale para métricas e traces; a tabela conta as três filas cheias.
 
-O mesmo `size` vale para métricas e traces, que geram mais lotes: 360 guardam no máximo uns 6 min de traces e uns 25 min de métricas, menos em clusters com mais nós. A fórmula cobre só os logs: se os outros sinais forem volumosos, some 4 KB por span ou ponto retido.
-
-Os três fatores são medidos:
-
-| fator | valor | de onde |
-|---|---|---|
-| memória por linha na fila | **~4 KB** | registro de ~1,25 KB x 3,2 bytes de memória por byte na fila, o pior caso do teste de carga com o destino fora |
-| uso base do agente | **~140 MB** | pods estáveis |
-| margem do `memory_limiter` | **60%** | o agente recusa dados a partir de 60% do limite (`limit` 80% menos `spike` 20%) |
+| fator | valor |
+|---|---|
+| tamanho de um registro de log | ~1,25 KB |
+| memória por byte na fila | ~3,6 bytes |
+| uso base do agente | ~140 MB |
+| margem do `memory_limiter` | o agente recusa dados a partir de **60%** do limite (`limit` 80% menos `spike` 20%) |
 
 ⚠️ O divisor de 0,6 não é folga arbitrária. Sem ele o `memory_limiter` começaria a
-descartar **antes** de a fila encher, e o dimensionamento não entregaria a retenção
+recusar **antes** de a fila encher, e o dimensionamento não entregaria a retenção
 prometida.
 
 ## Como aplicar
@@ -89,19 +78,19 @@ prometida.
 ```yaml
 destination:
   queue:
-    size: 360             # calculado pela tabela
+    size: 25165824        # bytes por sinal, da tabela
   retry:
     maxElapsedTime: 30m   # a retenção desejada
 node:
   alloy:
     resources:
       requests:
-        memory: 256Mi     # os dois valores da tabela
+        memory: 768Mi     # suba junto com o limite
       limits:
-        memory: 512Mi
+        memory: 768Mi     # da tabela
 ```
 
-Sem mudar `retry.maxElapsedTime`, cada um dos 10 consumidores descarta seu lote após 5 min e pega outro: numa queda de 30 min somem uns 5 min de logs, antes de a fila encher.
+Sem mudar `retry.maxElapsedTime`, cada um dos 10 consumidores descarta o lote que está tentando após 5 min e pega outro: numa queda de 30 min parte dos logs some antes de a fila encher.
 
 ⚠️ **É DaemonSet: o request se multiplica por nó.** Um request de 1 Gi num cluster de
 20 nós reserva 20 Gi da capacidade do cliente. Suba o request junto com o limite, só
@@ -112,10 +101,9 @@ memória, e a fila vai junto.
 
 | | |
 |---|---|
-| **é média, não pico** | O volume por hora é média de uma hora. Um pico de 3× triplica a RAM da fila, e o agente recusa dados de todos os sinais antes de ela encher. Dimensione pela hora de maior volume, não pela média do dia |
+| **é média, não pico** | O volume por hora é média de uma hora. Um pico de 3× enche a fila em um terço do tempo. Dimensione pela hora de maior volume, não pela média do dia |
 | **a fila é volátil** | reinício de pod perde a fila inteira. Persistência está fora de escopo — exigiria baixar o piso de estabilidade do agente globalmente |
 | **não protege contra queda longa** | passando de `retry.maxElapsedTime` (5 min por padrão), descarta independentemente do tamanho da fila |
-| **um lote grande demais some inteiro** | sem `size`, a fila recusa um lote acima de 12 MiB (1024 linhas com média de 12 KB), mesmo vazia e com o destino no ar. Leva junto os logs de outros pods e só aparece em `otelcol_exporter_enqueue_failed_*`: alerte sobre ele também |
 
 ## O que torna isso verificável
 
@@ -123,8 +111,9 @@ O dimensionamento só é confiável se houver como saber que errou: um alerta de
 que compare `otelcol_exporter_queue_size` com `otelcol_exporter_queue_capacity` e avise
 antes de a fila encher.
 
-⚠️ Sem esse alerta, um `queue_size` subdimensionado descarta em silêncio e ninguém
-descobre. Ver o comentário de `singletonSize` no `values.yaml`.
+⚠️ Sem esse alerta, ninguém descobre que a fila está subdimensionada. No papel `node`,
+`otelcol_exporter_enqueue_failed_*` conta envios **recusados** à aplicação, não
+necessariamente perdidos. Ver o comentário de `singletonSize` no `values.yaml`.
 
 ## Nota sobre o Fleet
 

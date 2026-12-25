@@ -25,13 +25,15 @@ Image 1.3.1 changes when a common TED (control number in `NumCtrlIF`) that got n
 | less than 15 minutes after the send | closes the send as not delivered | keeps it open |
 | 15 minutes after the send, or later | closes the send as not delivered | the same |
 
-Your core still receives each answer of JD unchanged. **An `ALN01` that comes less than 15 minutes after the send is not final. On it, your core must not mark the TED as failed, return the money to the payer or pay again.** Let it ask again after that time: that `ALN01` closes the send. If you use the alert for sends without an answer, it can now stay on until your core asks again.
+Your core still receives each answer of JD unchanged. **An `ALN01` that comes less than 15 minutes after the send is not final. On it, your core must not mark the TED as failed, return the money to the payer or pay again.** Let it ask again after that time, on the same day: that `ALN01` closes the send. If you use the alert for sends without an answer, it can now stay on until your core asks again.
+
+**An `ALN01` that comes on a later day than the send, by the date in Brasília, is no proof either: the query may no longer find an old send.** Image 1.3.1 still closes that send as not delivered and stops its alert. Your core must keep the money held and not pay again until someone [checks the send in JD's console](#check-a-send-in-jds-console).
 
 ### Check a send in JD's console
 
-Do this for every send that stays open, for every send whose early `ALN01` your core took as final, and for every `ALN01` of a [new message code](UPGRADE-2.3.md#new-message-codes). **Trust the console only for a send that is at least 15 minutes old**, a second payment included: it can also miss a send that JD has not registered yet. Until then, nobody pays. When the console does not list a send, that is proof only if the send is from today, by the date in Brasília. The Courier's list gives `sentAt` in UTC, 3 hours ahead: `2026-01-31T02:50:00Z` is 30 January in Brasília. The queries give `sent_at` in the time zone of your database session.
+Do this for every send that stays open, for every send whose early `ALN01` your core took as final, for every send whose `ALN01` came on a later day, and for every `ALN01` of a [new message code](UPGRADE-2.3.md#new-message-codes). **Trust the console only for a send that is at least 15 minutes old**, a second payment included: it can also miss a send that JD has not registered yet. Until then, nobody pays. When the console does not list a send, that is proof only if the send is from today, by the date in Brasília. The Courier's list gives `sentAt` in UTC, 3 hours ahead: `2026-01-31T02:50:00Z` is 30 January in Brasília. The queries give `sent_at` in the time zone of your database session.
 
-Take what the console shows, final or not, to your core's team **before anyone pays**. The team first says whether the core returned the money to the payer, and whether it already paid again and under which control numbers. Check each of them in the same way. If more than one send of this payment is there, or waits for JD's answer, and was not rejected or cancelled, it may have been paid twice or be about to be: the team stops pending sends until at most one send was paid or can still be paid. Once each has a final result, it recovers every payment but one. **The payer's amount stays held or debited exactly once, whichever send did it, until it is certain that every send of this payment moved no money.** If nothing holds it, the team holds it again. Then, by the status of this send:
+Take what the console shows, final or not, to your core's team **before anyone pays**. The team first says whether the core returned the money to the payer, and whether it already paid again and under which control numbers. Check each of them in the same way. If more than one send of this payment is there, or waits for JD's answer, and was not rejected or cancelled, it may have been paid twice or be about to be: the team stops pending sends until at most one send was paid or can still be paid. Once each has a final result, it recovers every payment but one. **The payer's amount stays held or debited exactly once, whichever send did it, until it is certain that every send of this payment moved no money.** If nothing holds it, the team holds it again. If it is held or debited more than once, the team gives back all but one. Then, by the status of this send:
 
 - **Paid:** nobody pays again. The core's team makes sure that the payer is debited exactly once and the beneficiary is paid exactly once.
 - **Pending:** nobody pays again. Look again later.
@@ -40,15 +42,16 @@ Take what the console shows, final or not, to your core's team **before anyone p
 
 [Close an open send by hand](UPGRADE-2.3.md#close-an-open-send-by-hand) only when you have a final result. The close is only a record: it stops the alert and tells your core nothing.
 
-### Check the sends that an older image closed too early
+### Check the sends closed on an `ALN01` that is no proof
 
-Run this query after the upgrade, when no `spb-sender` pod of the older image is listed any more, `Terminating` included. Run it in the Courier database, or, with `config.MULTI_TENANT_ENABLED: "true"`, in the database of each tenant. Check each send in JD's console as above. These sends are already closed, so record the result outside the Courier.
+Run this query after the upgrade, when no `spb-sender` pod of the older image is listed any more, `Terminating` included. It finds the sends closed too early or on a later day. Image 1.3.1 still closes a send on a later day, so run it again each day while you use that image. Run it in the Courier database, or, with `config.MULTI_TENANT_ENABLED: "true"`, in the database of each tenant. Check each send in JD's console as above. These sends are already closed, so record the result outside the Courier.
 
 ```sql
 SELECT tenant_id, control_id, engine_id, sent_at
   FROM send_journal
  WHERE actual_outcome = 'DID_NOT_REACH_VENDOR'
-   AND resolved_at < sent_at + interval '15 minutes';
+   AND (resolved_at < sent_at + interval '15 minutes'
+        OR (resolved_at AT TIME ZONE 'America/Sao_Paulo')::date > (sent_at AT TIME ZONE 'America/Sao_Paulo')::date);
 ```
 
 ### Before you upgrade

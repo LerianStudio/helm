@@ -79,7 +79,7 @@ Do each step before the upgrade window.
    curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/channels
    ```
 
-6. **Bring the open sends to zero.** Your core asks `ConsultaNumCtrlIF` for each send on this list, until the list is empty. `sentTo` is the UTC time of 15 minutes ago, for example `2026-01-31T12:00:00Z`. **Do not ask about a newer send: JD can answer `ALN01` ("not found") for a TED that it has not registered yet and still settles.**
+6. **Bring the open sends to zero.** Your core asks `ConsultaNumCtrlIF` for each send on this list, until the list is empty. `sentTo` is the UTC time of 15 minutes ago, for example `2026-01-31T12:00:00Z`. **Do not ask about a newer send: JD can answer `ALN01` ("not found") for a TED that it has not registered yet and still settles.** Before your core asks, write down the sends from before today, by the date in Brasília. `ALN01` is no proof for them, because the query may no longer find an old send, but 1.2.1 still takes them off the list. If JD answers `ALN01` for one, your core keeps the money held until someone [checks it in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console).
 
    ```bash
    curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentTo=<time>'

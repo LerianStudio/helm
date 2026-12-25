@@ -79,13 +79,15 @@ Do each step before the upgrade window.
    curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/channels
    ```
 
-6. **Bring the open sends to zero.** Your core asks `ConsultaNumCtrlIF` for each send on this list, until the list is empty. `sentTo` is the UTC time of 15 minutes ago, for example `2026-01-31T12:00:00Z`. **Do not ask about a newer send: JD can answer `ALN01` ("not found") for a TED that it has not registered yet and still settles.**
+6. **Bring the open sends to zero.** Your core asks `ConsultaNumCtrlIF` for each send of today on this list. `sentFrom` is the start of today in Brasília, 03:00 UTC, and `sentTo` is the UTC time of 15 minutes ago, for example `2026-01-31T03:00:00Z` and `2026-01-31T12:00:00Z`. **Do not ask about a newer send: JD can answer `ALN01` ("not found") for a TED that it has not registered yet and still settles.**
 
    ```bash
-   curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentTo=<time>'
+   curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentFrom=<start>&sentTo=<time>'
    ```
 
-   After the upgrade, `ALN01` no longer settles a send recorded by 1.2.1. For a send that stays open, [check it in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) and [close it by hand](#close-an-open-send-by-hand) once its result is final. A send still pending at JD does not stop the upgrade: write it down and check it again later.
+   Then list the older sends: leave out `sentFrom`, and set `sentTo` to the start of today. **An `ALN01` that comes on a later day than the send is no proof, because the query may no longer find an old send.** 1.2.1 still closes the send on it. If your core releases the money by itself on any `ALN01`, as Lerian's TED engine does, its team must hold the money again at once: set [the alert](UPGRADE-2.3.2.md#what-changes), and run [this query](UPGRADE-2.3.2.md#check-the-sends-closed-on-an-aln01-that-is-no-proof) now to find these sends. [Check each older send in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console). In both lists, one call shows the newest 200, and `&page=2` shows the next ones.
+
+   After the upgrade, `ALN01` no longer settles a send recorded by 1.2.1. For a send that stays open, [check it in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) and [close it by hand](#close-an-open-send-by-hand) once its result is final. A send still pending at JD, or waiting for JD's answer, does not stop the upgrade. Write it down: [step 6 of section 4](#4-after-the-upgrade) checks it again.
 
 7. **Plan the database window.** Choose a time of low traffic. Run no `pg_dump` and no long query from the start of the upgrade until the migration Job ends: they block migrations 43 to 47.
 8. **Open the health port.** If you use a NetworkPolicy, allow the node to reach the pods on 8099. No Ingress, Service or load balancer needs it. An ALB health check stays `/health` on 8080.
@@ -168,6 +170,11 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
    [Check each row in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console). These sends are already closed, so record the result outside the Courier.
 
 5. **Only now send the new message codes.**
+6. **Look again at the sends that 1.2.1 left open.** `ALN01` never closes a send that 1.2.1 recorded, so a send that JD does not find stays open until someone checks it. 1.2.1 can also have closed a send on an `ALN01` that is no proof, and image 1.3.0 still does: when the last 1.2.1 `spb-sender` pod is gone, run [this query](UPGRADE-2.3.2.md#check-the-sends-closed-on-an-aln01-that-is-no-proof) and check each send that it returns. Run it again each day while you use 1.3.0 or 1.3.1. Then wait until 15 minutes after the last 1.2.1 `spb-sender` pod is gone. List the open sends, with `sentTo` set to the UTC time of 15 minutes ago. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console), tell your core's team the result, and [close it by hand](#close-an-open-send-by-hand) once the result is final. Look at the ones still open again later, until the list is empty. Check also the sends that you wrote down in [step 6 of section 2](#2-before-you-move-to-image-130). One call shows the newest 200, and `&page=2` shows the next ones.
+
+   ```bash
+   curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200&sentTo=<time>'
+   ```
 
 ### New message codes
 
@@ -177,7 +184,7 @@ If a new pod stays not Ready or restarts, read its log with `kubectl -n "$NS" lo
 
 The table is not complete. 1.3.0 decides by the field, not by the code: it now also accepts messages with the control number in `NumCtrlIF_LDL`, `NumCtrlIEME`, `NumCtrlPSPI` or `NumCtrlPart`. Others move money too, for example `LPI0002`, `LPI0003`, `LDL0006` and some `TES` messages. In this guide, "new message codes" means all of them.
 
-**`ALN01` for any of them is no proof that the message was not sent. Nobody pays again under a new control number before [checking JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console).** Agree this with your core's team before the first send.
+**`ALN01` for any of them is no proof that the message was not sent. Nobody returns the money or pays again before [checking JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console).** Agree this with your core's team before the first send.
 
 ### New admin actions
 
@@ -190,14 +197,21 @@ A person with role `admin` can close and release retained messages. So can every
 
 Neither action credits anybody by itself.
 
-- **Before a release, confirm that nobody has already credited or returned the money by hand: the core will do it again.** That core receives the message on its next `RecebeMensagem` and decides to credit or return it. Confirm the result in that core.
+- **Before a release, confirm that nobody has already credited or returned the money by hand: the core will do it again.** The core you name receives the message on its next `RecebeMensagem` and decides to credit or return it. Confirm the result in that core.
+- **If someone has already moved the money, call Lerian. Do not release the message and do not assign its account.** The message also goes to a core by itself as soon as that core claims the account. Tell every core's team now. Until Lerian answers:
+  - Every core's team stops claiming this account, and stops its automatic claim of accounts. Lerian's TED and Pix engines claim every account of their CRM when `COURIER_ACCOUNT_CLAIMS_ENABLED` is `"true"`: turn it off at once and restart the engine. This stops the claims of every tenant that the engine serves.
+  - **While a core does not claim its accounts, TED credits to those with no owner wait, but the Courier refuses every Pix to them with `AC03` (account not found).** So assign them by hand, for every tenant and every participant (ISPB), on the Courier that it uses and with a token of that tenant:
+    1. **An assignment delivers every message retained for that account.** Before each one, read every page of `GET /v1/retained?reason=ACCOUNT_UNASSIGNED&limit=200`. `unassignedKey` shows `<branch>:<account>` without leading zeros, dots or dashes, and without the branch for a payment account: branch `0001`, account `00123-4` is `1:1234`. Leave out each account that it shows, until you confirm that nobody has already credited or returned the money of any of its messages.
+    2. Assign each other open account that has no owner to the core that holds it. `GET /v1/ownership/assignments?keyKind=ACCOUNT&limit=200` lists the accounts that have an owner, and `&page=2` shows the next ones. The command is below. Leave `branch` out for a payment account.
+    3. Do the same for each new account as soon as it is opened.
+  - Do not block or close the account of the message in the core: Lerian's TED engine then returns the TED by itself, and a return that has left cannot be undone.
 - **Before a close, look for the message at JD. If it is a credit, make sure it was credited or returned outside the Courier first.** A closed message cannot be reopened. For Pix, also confirm that no engine credited it.
 
 Keep each answer: no API shows it later.
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/retained?reason=CLASSIFICATION_FAILED&limit=200'
-curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/retained?channelId=spb&reason=ACCOUNT_UNASSIGNED&limit=200'
+curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/retained?reason=ACCOUNT_UNASSIGNED&limit=200'
 ```
 
 ```bash
@@ -205,6 +219,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique
   -d '{"note":"<10 to 500 characters>"}' "http://localhost:8080/v1/retained/<messageId>/close"
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique-key>" -H "Content-Type: application/json" \
   -d '{"engineId":"<engine>","note":"<10 to 500 characters>"}' "http://localhost:8080/v1/retained/<messageId>/release"
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Idempotency: <new-unique-key>" -H "Content-Type: application/json" \
+  -d '{"keyKind":"ACCOUNT","branch":"<branch>","account":"<account>","engineId":"<engine>"}' "http://localhost:8080/v1/ownership/assignments"
 ```
 
 After a `4xx` answer, fix the cause and use a new `X-Idempotency` key.
@@ -296,7 +312,7 @@ kubectl -n "$NS" logs job/courier-migrate-manual
     WHERE control_field <> 'NumCtrlIF';
    ```
 
-5. List the open sends. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) and [close it by hand](#close-an-open-send-by-hand). Repeat until every page shows only sends still pending at JD: one call shows the newest 200, and `&page=2` shows the next ones. Write those down and continue. **Tell your core's team which sends JD paid or still has pending: the core must not pay them again or return their money, whatever `ALN01` says.** 1.2.1 marks a send as not delivered on any `ALN01`, even after a close by hand.
+5. List the open sends. [Check each one in JD's console](UPGRADE-2.3.2.md#check-a-send-in-jds-console) and [close it by hand](#close-an-open-send-by-hand). Repeat until every page shows only sends still pending at JD or waiting for JD's answer: one call shows the newest 200, and `&page=2` shows the next ones. Write those down and continue. **Tell your core's team which sends JD paid, still has pending or has not yet answered for: the core must not pay them again or return their money, whatever `ALN01` says.** If the core returns the money by itself, as Lerian's TED engine does, the team must hold it again at once: it watches [the log lines of the alert](UPGRADE-2.3.2.md#what-changes) for each of these sends, whatever its date. 1.2.1 marks a send as not delivered on any `ALN01`, even after a close by hand.
 
    ```bash
    curl -s -H "Authorization: Bearer $TOKEN" 'http://localhost:8080/v1/send-journal?open=true&limit=200'
@@ -309,7 +325,7 @@ kubectl -n "$NS" logs job/courier-migrate-manual
    helm upgrade "$RELEASE" oci://ghcr.io/lerianstudio/br-jd-courier-helm --version 2.3.0 -n "$NS" -f values.yaml --timeout 15m
    ```
 
-8. Check the four roles and the SPB channel as in steps 1 and 3 of [section 4](#4-after-the-upgrade). Then let your core send again. Check the pending sends that you wrote down again, until each one has a final result.
+8. Check the four roles and the SPB channel as in steps 1 and 3 of [section 4](#4-after-the-upgrade). Then let your core send again. Check the sends that you wrote down again, until each one has a final result. Run [this query](UPGRADE-2.3.2.md#check-the-sends-closed-on-an-aln01-that-is-no-proof) each day while 1.2.1 runs.
 
 If you upgrade to 1.3.0 again later, use the list you saved in step 4 for these old sends: the database no longer knows them.
 

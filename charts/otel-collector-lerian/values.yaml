@@ -191,8 +191,8 @@ opentelemetry-collector:
         send_batch_max_size: 1024
       batch/metrics-logs:
         timeout: 5s
-        send_batch_size: 2048
-        send_batch_max_size: 2048
+        send_batch_size: 1024
+        send_batch_max_size: 1024
 
       # This processor removes the payload attribute from spans to avoid storing sensitive data.
       transform/remove_sensitive_attributes:

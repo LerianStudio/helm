@@ -130,8 +130,8 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | `opentelemetry-collector.config.processors.batch.send_batch_size` | Batch size (traces) | `512` |
 | `opentelemetry-collector.config.processors.batch.send_batch_max_size` | Maximum batch size (traces) | `1024` |
 | `opentelemetry-collector.config.processors.batch/metrics-logs.timeout` | Batch timeout (metrics and logs) | `5s` |
-| `opentelemetry-collector.config.processors.batch/metrics-logs.send_batch_size` | Batch size (metrics and logs) | `2048` |
-| `opentelemetry-collector.config.processors.batch/metrics-logs.send_batch_max_size` | Maximum batch size (metrics and logs) | `2048` |
+| `opentelemetry-collector.config.processors.batch/metrics-logs.send_batch_size` | Batch size (metrics and logs) | `1024` |
+| `opentelemetry-collector.config.processors.batch/metrics-logs.send_batch_max_size` | Maximum batch size (metrics and logs) | `1024` |
 
 Up to chart 5.0.1, `processors.batch` covered every signal. Move your metrics and logs overrides to `processors.batch/metrics-logs`. A metrics or logs pipeline that you list yourself with `batch` keeps working, and waits 1s instead of 5s.
 
@@ -143,7 +143,7 @@ Up to chart 5.0.1, `processors.batch` covered every signal. Move your metrics an
 | `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.sizer` | Unit of the export queue | `bytes` |
 | `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.queue_size` | Export queue size per signal, in the unit above | `12582912` |
 
-Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: convert it, or add `sizer: requests` to keep counting batches.
+Up to chart 5.0.1 the queue counted batches. If you set only `queue_size`, that number now counts bytes: remove it or convert it.
 
 ### Client Configuration
 

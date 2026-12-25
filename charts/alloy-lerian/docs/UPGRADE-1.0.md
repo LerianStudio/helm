@@ -377,7 +377,7 @@ destination:
 | `queue.blockOnOverflow` | `false` | Whether to block on queue full (default: discard) |
 | `retry.maxElapsedTime` | `5m` | Maximum retry window before discarding |
 
-> **Warning:** `blockOnOverflow: false` means **records are discarded** when the queue is full, and the application receives `200 OK`. Measured: 1800 sends → 300 responses, 58 retries, **800 discards**. Enable `blockOnOverflow: true` only if the application tolerates blocking.
+> **Warning:** `blockOnOverflow: false` means **records are discarded** when the queue is full, and the application receives `200 OK`. Measured: 1800 sends → 300 responses, 58 retries, **800 discards**. Enable `blockOnOverflow: true` only if the application tolerates blocking. Charts after 2.0.10 refuse the call on the node role instead of discarding, and accept `true` only for the singleton.
 
 ---
 

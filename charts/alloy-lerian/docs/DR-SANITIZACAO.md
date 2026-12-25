@@ -53,8 +53,10 @@ E `helm upgrade`. O chart passa a renderizar a configuração completa no Config
 local, e o agente sobe sem depender do Fleet.
 
 ⚠️ Com `destination.queue.size` abaixo de 8 MiB (inclusive o antigo padrão de 1000 que
-`--reuse-values` mantém) ou `blockOnOverflow: true`, o render falha: remova as duas
-chaves e use `--reset-then-reuse-values`. Ver `docs/DIMENSIONAMENTO-FILA.md`.
+`--reuse-values` mantém) ou `blockOnOverflow: true`, o render falha. Apagar a chave não
+basta quando o Helm reaproveita os valores da instalação. Sobrescreva as duas:
+
+    --set destination.queue.size=12582912 --set destination.queue.blockOnOverflow=false
 
 Quando o Fleet voltar: `true` e upgrade de novo.
 

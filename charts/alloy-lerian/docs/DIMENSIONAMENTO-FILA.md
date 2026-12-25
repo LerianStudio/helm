@@ -7,7 +7,7 @@ cliente. A tabela é calculada (aritmética), não medida numa queda real.
 
 **`destination.queue.size` conta bytes por sinal (logs, métricas, traces) no papel `node`. O padrão é 12582912 (12 MiB).** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 17 min; a 50 linhas/s, uns 3 min.
 
-⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 o número contava lotes. Com o Fleet desligado, o render recusa qualquer valor abaixo de 8388608 (8 MiB, o maior lote). `--reuse-values` mantém o padrão antigo de 1000 lotes: use `--reset-then-reuse-values`.
+⚠️ **Já define `size`? Recalcule antes de atualizar.** Até o chart 2.0.10 o número contava lotes. Com o Fleet desligado, o render recusa qualquer valor abaixo de 8388608 (8 MiB, o maior lote). `--reuse-values` mantém o padrão antigo de 1000 lotes: passe `--set destination.queue.size=12582912`.
 
 ## Por que a fila importa
 
@@ -18,8 +18,9 @@ segundo plano, por uns 10 s. Passado esse prazo, o dado se perde do lado da apli
 ⚠️ Isso é deliberado: `blockOnOverflow: false`, porque bloquear seguraria o envio aberto e
 telemetria não pode travar transação. O **alerta de saturação** continua obrigatório.
 
-Um envio maior que a fila nunca cabe. Por HTTP o receptor o recusa em definitivo acima de
-`size` (no máximo 20 MiB), e só o log da aplicação mostra a recusa; por gRPC o limite é 4 MiB.
+Por HTTP, o receptor recusa em definitivo um envio com corpo acima de `size` (no máximo
+20 MiB), e só o log da aplicação mostra a recusa. O limite conta o corpo como enviado: um
+envio em JSON atinge antes. Por gRPC o limite é 4 MiB.
 
 ## Os três números que você precisa
 

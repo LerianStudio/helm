@@ -40,3 +40,27 @@ tests:
       - matchRegex:
           path: data["config.alloy"]
           pattern: 'traces  = \[otelcol\.exporter\.otlphttp\.destino_traces\.input\]'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'max_request_body_size = "12582912B"'
+
+  - it: never raises the HTTP body limit above the receiver default
+    set:
+      fleetManagement.enabled: false
+      destination.queue.size: 50331648
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'max_request_body_size = "20971520B"'
+
+  - it: accepts the smallest queue and splits the span metrics flush before it
+    set:
+      fleetManagement.enabled: false
+      destination.queue.size: 8388608
+      spanMetrics.enabled: true
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'metrics = \[otelcol\.processor\.batch\.red\.input\]'

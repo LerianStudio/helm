@@ -72,10 +72,10 @@ livedebugging {
 {{- else }}
 {{- $fila := int64 .Values.destination.queue.size }}
 {{- if lt $fila 8388608 }}
-{{- fail (printf "\n\nalloy-lerian: `destination.queue.size` = %d. O valor agora conta BYTES por sinal, nao lotes, e o minimo e 8388608 (8 MiB, o maior lote).\n\nRemova a chave para usar o padrao (12582912), ou recalcule: docs/DIMENSIONAMENTO-FILA.md.\nCom `--reuse-values`, troque por `--reset-then-reuse-values`.\n" $fila) }}
+{{- fail (printf "\n\nalloy-lerian: `destination.queue.size` = %d. O valor agora conta BYTES por sinal, nao lotes, e o minimo e 8388608 (8 MiB, o maior lote).\n\nDefina `destination.queue.size=12582912` (o padrao), ou recalcule: docs/DIMENSIONAMENTO-FILA.md.\n" $fila) }}
 {{- end }}
-{{- if .Values.destination.queue.blockOnOverflow }}
-{{- fail "\n\nalloy-lerian: `destination.queue.blockOnOverflow: true` nao vale no papel node com o Fleet desligado: no Alloy deste chart a fila pode travar quando um envio bloqueado expira (opentelemetry-collector#15700).\n\nRemova a chave.\n" }}
+{{- if eq (toString .Values.destination.queue.blockOnOverflow) "true" }}
+{{- fail "\n\nalloy-lerian: `destination.queue.blockOnOverflow: true` nao vale no papel node com o Fleet desligado: no Alloy deste chart a fila pode travar quando um envio bloqueado expira (opentelemetry-collector#15700).\n\nDefina `destination.queue.blockOnOverflow=false`.\n" }}
 {{- end }}
 
 otelcol.receiver.otlp "entrada" {
@@ -84,8 +84,9 @@ otelcol.receiver.otlp "entrada" {
   }
   http {
     endpoint = "0.0.0.0:4318"
-    // The queue refuses a call above its size, whole. Without this limit the
-    // sender gets a retryable 503 for a call that can never fit.
+    // The queue refuses a call above its size with a retryable 503. This limit
+    // answers 400 instead. It counts the body as sent, so it also refuses JSON
+    // that would fit the queue as protobuf.
     max_request_body_size = "{{ min $fila 20971520 }}B"
 {{- if .Values.receiver.preserveLegacyTimeouts }}
     // Restores the pre-v1.18.0 behaviour of no timeout. Set only for an

@@ -1,5 +1,14 @@
 # Br-jd-courier Changelog
 
+## [2.3.1](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.3.1)
+
+🧰 Maintenance:
+- Automated update of the Helm chart components to `1.3.0`. (#3773, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-jd-courier-v2.3.0...br-jd-courier-v2.3.1)
+
+---
+
 ## [2.3.0](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.3.0)
 
 🔄 Behavior changes:

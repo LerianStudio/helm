@@ -150,8 +150,12 @@ The queue refuses any single batch larger than `queue_size`. The default holds a
 
 - **Batch settings:** `processors.batch` used to apply to every signal. For metrics and logs, set `sending_queue.batch` on `otlphttp/server-metrics-logs`, in bytes.
 - **Queue settings:** the sizes in `sending_queue` now count bytes, `batch.min_size` and `batch.max_size` included. Convert yours or remove them. On `otlphttp/server-metrics-logs`, a `queue_size` or a `max_size` below `min_size` stops the collector.
-- **Exporter settings:** `otlphttp/server-metrics-logs` follows the endpoints and the `x-api-key` header set on `otlphttp/server`. Copy any other setting (`proxy_url`, `tls`, `auth`, another header) to it. Without them, metrics and logs go around your proxy, or the endpoint refuses them and they are lost.
-- **Your own pipelines:** this applies if you list the `processors` or `exporters` of `metrics`, `metrics/cluster` or `logs` yourself. With one exporter, use `otlphttp/server-metrics-logs` and remove `batch`. A list copied from 5.0.1 still runs, but once the queue is full it drops data that the application was told was accepted. That queue holds 12 MiB per signal on `otlphttp/server` and 24 MiB on `otlphttp/server-metrics-logs`. With more than one exporter, keep `batch` last: without it, a full queue makes the application send the same data to all of them again.
+- **Exporter settings:** `otlphttp/server-metrics-logs` follows the endpoints and the `x-api-key` header set on `otlphttp/server`. Copy any other setting (`proxy_url`, `tls`, `auth`, another header) to it. Without them, metrics and logs go around your proxy, or the endpoint refuses them and they are lost. Keep `otlphttp/server` defined, with `headers` as a map, even if no pipeline uses it: otherwise the render fails.
+- **Your own pipelines:** if you list the `processors` or the `exporters` of a metrics or logs pipeline yourself, check where it exports. `metrics/spanmetrics` always keeps `batch`.
+  - **Only to `otlphttp/server`:** change it to `otlphttp/server-metrics-logs` and remove `batch`. If you leave it, it waits up to 1s (200ms before) and its queue holds 12 MiB. What does not fit is dropped after the application was told it was accepted.
+  - **Only to `otlphttp/server-metrics-logs`, because you list just the `processors`:** remove `batch`. With it, what does not fit in the 24 MiB queue is dropped in the same way.
+  - **Only to your own exporter:** keep that exporter and end the `processors` with `batch`. The chart's own list no longer has it.
+  - **To more than one exporter:** end the `processors` with `batch`. Without it, a full queue makes the application send the same data to all of them again.
 
 ### Client Configuration
 

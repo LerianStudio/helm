@@ -461,7 +461,7 @@ opentelemetry-collector:
       # 10 MB request limit of the gateway. Traces stay on the batch processor: a
       # refused trace would be sent again and counted twice by spanmetrics.
       otlphttp/server-metrics-logs:
-        endpoint: '{{ tpl ((index .Values.config.exporters "otlphttp/server" | required "otlphttp/server is null: set otlphttp/server-metrics-logs to null too").endpoint | default "") . }}'
+        endpoint: '{{ tpl ((index .Values.config.exporters "otlphttp/server" | required "otlphttp/server cannot be null: keep it even if no pipeline uses it").endpoint | default "") . }}'
         metrics_endpoint: '{{ tpl ((index .Values.config.exporters "otlphttp/server").metrics_endpoint | default "") . }}'
         logs_endpoint: '{{ tpl ((index .Values.config.exporters "otlphttp/server").logs_endpoint | default "") . }}'
         headers:

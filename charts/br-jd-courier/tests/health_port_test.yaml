@@ -87,6 +87,11 @@ tests:
             periodSeconds: 10
             timeoutSeconds: 3
 
+  - it: probes the health port on a two-digit beta
+    set:
+      jd-courier.image.tag: "1.3.0-beta.10"
+    asserts: *healthPort
+
   - it: probes the health port on 1.3.0
     set:
       jd-courier.image.tag: "1.3.0"

@@ -28,6 +28,30 @@ tests:
       - failedTemplate:
           errorPattern: 'config\.COURIER_ROLES is refused'
 
+  - it: refuses SHUTDOWN_TIMEOUT from image 1.3.0 on
+    set:
+      jd-courier.image.tag: "1.3.0"
+      config.SHUTDOWN_TIMEOUT: 30s
+    asserts:
+      - failedTemplate:
+          errorPattern: 'config\.SHUTDOWN_TIMEOUT is refused'
+
+  - it: refuses the health port under ports from image 1.3.0 on
+    set:
+      jd-courier.image.tag: "1.3.0"
+      ports.http: 8099
+    asserts:
+      - failedTemplate:
+          errorPattern: 'ports\.http=8099 is refused'
+
+  - it: keeps both on 1.2.1, which has no health port
+    set:
+      jd-courier.image.tag: "1.2.1"
+      config.SHUTDOWN_TIMEOUT: 30s
+      ports.http: 8099
+    asserts:
+      - notFailedTemplate: {}
+
   - it: refuses auth off in a chart install
     set:
       config.ALLOW_AUTH_DISABLED_LOCAL_ONLY: true

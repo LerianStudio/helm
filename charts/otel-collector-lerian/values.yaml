@@ -183,7 +183,13 @@ opentelemetry-collector:
         limit_percentage: 80
         spike_limit_percentage: 20
       batch:
-        timeout: 200ms
+        timeout: 5s
+        send_batch_size: 2048
+        send_batch_max_size: 2048
+      # Traces wait 1s only: tail sampling at the destination decides seconds
+      # after the root span arrives, and later spans miss the decision.
+      batch/traces:
+        timeout: 1s
         send_batch_size: 512
         send_batch_max_size: 1024
 
@@ -451,6 +457,10 @@ opentelemetry-collector:
         endpoint: "https://telemetry.lerian.io:443"
         headers:
           x-api-key: "${OTEL_API_KEY}"
+        # 12 MiB per signal, counted in bytes so an outage cannot outgrow the memory limit.
+        sending_queue:
+          sizer: bytes
+          queue_size: 12582912
 
     service:
       extensions:
@@ -500,7 +510,7 @@ opentelemetry-collector:
               - filter/include_midaz_namespaces
               - transform/remove_sensitive_attributes
               - transform/normalize_http_semconv
-              - batch
+              - batch/traces
           exporters: [spanmetrics, otlphttp/server]
 
         # Pipeline for span-derived metrics, sent to central backend.

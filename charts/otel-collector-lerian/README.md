@@ -126,9 +126,14 @@ This chart provides a pre-configured OpenTelemetry Collector with the following 
 | --- | --- | --- |
 | `opentelemetry-collector.config.processors.memory_limiter.limit_percentage` | Memory limit percentage | `80` |
 | `opentelemetry-collector.config.processors.memory_limiter.spike_limit_percentage` | Spike limit percentage | `20` |
-| `opentelemetry-collector.config.processors.batch.timeout` | Batch timeout | `200ms` |
-| `opentelemetry-collector.config.processors.batch.send_batch_size` | Batch size | `512` |
-| `opentelemetry-collector.config.processors.batch.send_batch_max_size` | Maximum batch size | `1024` |
+| `opentelemetry-collector.config.processors.batch.timeout` | Batch timeout (metrics and logs) | `5s` |
+| `opentelemetry-collector.config.processors.batch.send_batch_size` | Batch size | `2048` |
+| `opentelemetry-collector.config.processors.batch.send_batch_max_size` | Maximum batch size | `2048` |
+| `opentelemetry-collector.config.processors.batch/traces.timeout` | Batch timeout (traces) | `1s` |
+| `opentelemetry-collector.config.processors.batch/traces.send_batch_size` | Trace batch size | `512` |
+| `opentelemetry-collector.config.processors.batch/traces.send_batch_max_size` | Maximum trace batch size | `1024` |
+| `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.sizer` | Unit of the export queue | `bytes` |
+| `opentelemetry-collector.config.exporters.otlphttp/server.sending_queue.queue_size` | Export queue size per signal, in the unit above | `12582912` |
 
 ### Exporter Configuration
 
@@ -156,7 +161,7 @@ The chart configures the following pipelines. All pipelines follow the same proc
 5. `filter/include_midaz_namespaces` (BYOC privacy — drop spans from non-midaz namespaces)
 6. `transform/remove_sensitive_attributes` (strip `app.request.payload`)
 7. `transform/normalize_http_semconv` (mirror legacy ↔ OTel-stable HTTP attrs)
-8. `batch`
+8. `batch/traces`
 9. Exports to central backend AND feeds the `spanmetrics` connector
 
 ### Metrics Pipeline (OTLP-pushed application metrics)

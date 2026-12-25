@@ -137,8 +137,8 @@ destination:
     # ⚠️ Para cliente de alto volume a fila não protege (retenção por volume em
     # docs/DIMENSIONAMENTO-FILA.md).
     #
-    # `true` inverte para contrapressão: o envio espera vaga na fila. Use apenas
-    # onde a aplicação tolerar bloqueio.
+    # `true` só vale no singleton. No papel `node` o render recusa: no Alloy deste
+    # chart a fila pode travar quando um envio bloqueado expira.
     blockOnOverflow: false
 
   retry:
@@ -456,6 +456,9 @@ collection:
 # series for the same stack, the counts double. Generated here the series are
 # `calls_total` and `duration_milliseconds_*`; generated on the server they are
 # `traces_span_metrics_*`.
+#
+# While the traces queue is full, a span the application sends again is counted
+# once per attempt: these rates read high during an outage of the destination.
 spanMetrics:
   enabled: false
 
@@ -477,11 +480,8 @@ spanMetrics:
   # the ceiling, new combinations fold into one entry labelled
   # `otel.metric.overflow="true"`. `span_name` is always a dimension, so a
   # service that puts an id in its span names reaches it on every replica.
-  # A node's flush is one request to the exporter queue, about 1.1 KB per
-  # combination, and a request above `destination.queue.size` is refused whole,
-  # every flush: at 12 MiB, from about 11,000 combinations across all pods of
-  # the node (six pods at the ceiling). While the traces queue is full, a span
-  # the application sends again is counted once per attempt.
+  # A flush costs about 1.1 KB per combination, all pods of the node added up;
+  # what does not fit in `destination.queue.size` is lost.
   cardinalityLimit: 2000
 
   # Every dimension multiplies cardinality, and each combination is a billable

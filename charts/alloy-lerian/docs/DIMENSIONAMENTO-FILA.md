@@ -18,6 +18,9 @@ segundo plano, por uns 10 s. Passado esse prazo, o dado se perde do lado da apli
 ⚠️ Isso é deliberado: `blockOnOverflow: false`, porque bloquear seguraria o envio aberto e
 telemetria não pode travar transação. O **alerta de saturação** continua obrigatório.
 
+Um envio maior que a fila nunca cabe. Por HTTP o receptor o recusa em definitivo acima de
+`size` (no máximo 20 MiB), e só o log da aplicação mostra a recusa; por gRPC o limite é 4 MiB.
+
 ## Os três números que você precisa
 
     1. linhas de log por hora do cliente     (na Grafana Cloud, ver abaixo)

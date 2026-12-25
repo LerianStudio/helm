@@ -70,6 +70,13 @@ livedebugging {
 // `fleetManagement.enabled: false` e o procedimento de DR — desligar faz este
 // template render a corrente completa outra vez. Ver docs/DR-SANITIZACAO.md.
 {{- else }}
+{{- $fila := int64 .Values.destination.queue.size }}
+{{- if lt $fila 8388608 }}
+{{- fail (printf "\n\nalloy-lerian: `destination.queue.size` = %d. O valor agora conta BYTES por sinal, nao lotes, e o minimo e 8388608 (8 MiB, o maior lote).\n\nRemova a chave para usar o padrao (12582912), ou recalcule: docs/DIMENSIONAMENTO-FILA.md.\nCom `--reuse-values`, troque por `--reset-then-reuse-values`.\n" $fila) }}
+{{- end }}
+{{- if .Values.destination.queue.blockOnOverflow }}
+{{- fail "\n\nalloy-lerian: `destination.queue.blockOnOverflow: true` nao vale no papel node com o Fleet desligado: no Alloy deste chart a fila pode travar quando um envio bloqueado expira (opentelemetry-collector#15700).\n\nRemova a chave.\n" }}
+{{- end }}
 
 otelcol.receiver.otlp "entrada" {
   grpc {
@@ -77,6 +84,9 @@ otelcol.receiver.otlp "entrada" {
   }
   http {
     endpoint = "0.0.0.0:4318"
+    // The queue refuses a call above its size, whole. Without this limit the
+    // sender gets a retryable 503 for a call that can never fit.
+    max_request_body_size = "{{ min $fila 20971520 }}B"
 {{- if .Values.receiver.preserveLegacyTimeouts }}
     // Restores the pre-v1.18.0 behaviour of no timeout. Set only for an
     // application with long-lived connections that the new defaults cut.
@@ -334,12 +344,21 @@ otelcol.connector.spanmetrics "red" {
 {{- if gt (int .Values.spanMetrics.cardinalityLimit) 0 }}
 
   // Runaway guard, counted per pod: further combinations fold into one entry
-  // labelled otel.metric.overflow="true". span_name is always a dimension. A
-  // flush costs about 1.1 KB per combination, and one above the exporter
-  // queue_size is refused whole: at 12 MiB, from about 11,000 per node, all pods
-  // added up.
+  // labelled otel.metric.overflow="true". span_name is always a dimension.
   aggregation_cardinality_limit = {{ int .Values.spanMetrics.cardinalityLimit }}
 {{- end }}
+
+  output {
+    metrics = [otelcol.processor.batch.red.input]
+  }
+}
+
+// Splits the flush, which is one call for the whole node: the exporter queue
+// refuses a call above its size.
+otelcol.processor.batch "red" {
+  timeout             = "0s"
+  send_batch_size     = 1024
+  send_batch_max_size = 1024
 
   output {
     metrics = [otelcol.exporter.otlphttp.destino.input]
@@ -367,10 +386,6 @@ otelcol.connector.spanmetrics "red" {
 // request limit of the gateway. Two exporters because the wait belongs to the
 // exporter. Traces wait 1s only: tail sampling at the destination decides seconds
 // after the root span arrives, and later spans miss the decision.
-{{- $fila := int64 .Values.destination.queue.size }}
-{{- if lt $fila 8388608 }}
-{{- fail (printf "\n\nalloy-lerian: `destination.queue.size` = %d. O valor agora conta BYTES por sinal, nao lotes, e o minimo e 8388608 (8 MiB, o maior lote).\n\nRemova a chave para usar o padrao (12582912), ou recalcule: docs/DIMENSIONAMENTO-FILA.md.\nCom `--reuse-values`, troque por `--reset-then-reuse-values`.\n" $fila) }}
-{{- end }}
 {{- range $nome, $espera := dict "destino" "5s" "destino_traces" "1s" }}
 
 otelcol.exporter.otlphttp {{ $nome | quote }} {
@@ -391,7 +406,7 @@ otelcol.exporter.otlphttp {{ $nome | quote }} {
     // Fila cheia recusa o envio na hora (503): o SDK da aplicacao tenta de novo em
     // segundo plano e a transacao nao espera. Bloquear seguraria o envio aberto.
     // O ALERTA de saturacao (`otelcol_exporter_queue_size` sobre `_capacity`) torna a perda visivel.
-    block_on_overflow = {{ $.Values.destination.queue.blockOnOverflow | default false }}
+    block_on_overflow = false
 
     batch {
       flush_timeout = {{ $espera | quote }}

@@ -1,0 +1,42 @@
+suite: node role export queue
+templates:
+  - templates/configmap.yaml
+values:
+  - ../examples/values-cliente.yaml
+set:
+  origin.id: acme-prd
+tests:
+  - it: refuses a queue size counted in batches when the chart renders the node pipeline
+    set:
+      fleetManagement.enabled: false
+      destination.queue.size: 1000
+    asserts:
+      - failedTemplate:
+          errorPattern: "conta BYTES por sinal"
+
+  - it: accepts the same value when Fleet delivers the node pipeline
+    set:
+      fleetManagement.enabled: true
+      destination.queue.size: 1000
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: refuses a blocking node queue
+    set:
+      fleetManagement.enabled: false
+      destination.queue.blockOnOverflow: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "blockOnOverflow: true"
+
+  - it: sends logs and metrics every 5s and traces every 1s through their own exporter
+    set:
+      fleetManagement.enabled: false
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)flush_timeout = "5s".*otlphttp "destino_traces".*flush_timeout = "1s"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'traces  = \[otelcol\.exporter\.otlphttp\.destino_traces\.input\]'

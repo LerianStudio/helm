@@ -52,6 +52,10 @@ fleetManagement:
 E `helm upgrade`. O chart passa a renderizar a configuração completa no ConfigMap
 local, e o agente sobe sem depender do Fleet.
 
+⚠️ Com `destination.queue.size` abaixo de 8 MiB (inclusive o antigo padrão de 1000 que
+`--reuse-values` mantém) ou `blockOnOverflow: true`, o render falha: remova as duas
+chaves e use `--reset-then-reuse-values`. Ver `docs/DIMENSIONAMENTO-FILA.md`.
+
 Quando o Fleet voltar: `true` e upgrade de novo.
 
 ⚠️ **O ConfigMap local só serve como DR se estiver atualizado.** Quem garante isso é
@@ -125,10 +129,7 @@ Depende de onde a coleta para:
 | agente rodando, Fleet fora | **nada** — segue com a última configuração |
 | pod reinicia sem Fleet | tudo daquele nó, até o DR |
 | configuração sem receptor | a ingestão é recusada; o SDK da aplicação retém conforme sua política |
-| fila cheia | envio recusado na hora; o SDK tenta de novo por uns 10 s |
-
-⚠️ Antes de desligar o Fleet, remova ou recalcule um `destination.queue.size` antigo:
-abaixo de 8 MiB o render falha. Ver `docs/DIMENSIONAMENTO-FILA.md`.
+| fila cheia | envio recusado na hora; o SDK da aplicação tenta de novo por uns 10 s. O que o próprio agente coleta (métricas raspadas, eventos do cluster) se perde |
 
 ## Voltando para o Fleet, depois
 

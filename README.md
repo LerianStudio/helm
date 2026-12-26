@@ -36,7 +36,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Auth Version | Identity Version | Caradhras Version |
 | :---: | :---: | :---: | :---: |
-| `11.5.6` | 3.27.0 | 3.27.0 | 2.8.3 |
+| `11.5.7` | 3.27.1 | 3.27.1 | 2.8.3 |
 -----------------
 
 ### Plugin Fees Helm Chart
@@ -76,7 +76,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | bankTransfer Version |
 | :---: | :---: |
-| `3.4.6` | 3.11.5 |
+| `3.4.7` | 3.11.7 |
 -----------------
 
 
@@ -213,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.37` | 3.34.0 |
+| `4.5.38` | 3.34.1 |
 -----------------
 
 ### Plugin BC Correios

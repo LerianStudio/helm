@@ -93,6 +93,9 @@ brSisbajud:
     # Local bearer verification: REQUIRED at boot whatever global.auth.enabled says.
     jwtIssuer: ""                      # <- REQUIRED: the exact `iss` the Access Manager stamps
     jwtVerifyCertSecret: { name: "", key: "" }   # <- REQUIRED (or jwtVerifyCert: inline PEM): Access Manager RSA public key/cert
+  # Signed license file, for an installation without access to the license gateway:
+  # a Secret holding the file under the key `license` (it replaces LICENSE_KEY).
+  # licenseFile: { existingSecret: "br-sisbajud-license" }
   # Execution API (the TLS listener plugin-br-sisbajud calls on Service port 4032).
   execution:
     mtlsEnabled: false                 # true: plugin must present a client cert signed by clientCa
@@ -125,7 +128,7 @@ brSisbajud:
   secrets:
     POSTGRES_PASSWORD: ""              # <- REQUIRED for external Postgres in production
     REDIS_PASSWORD: ""
-    LICENSE_KEY: ""                    # <- REQUIRED in every environment
+    LICENSE_KEY: ""                    # <- REQUIRED in every environment unless licenseFile is set
     VAULT_APPROLE_SECRET_ID: ""        # <- REQUIRED for approle
     STREAMING_SASL_PASSWORD: ""        # <- REQUIRED when saslMechanism is set
     STREAMING_TLS_CA_CERT: ""          # base64 PEM of a private broker CA (empty = system trust pool)

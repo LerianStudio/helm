@@ -67,8 +67,11 @@ data:
   ENABLE_TELEMETRY: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "observability" "field" "enabled" "nativeKey" "ENABLE_TELEMETRY" "default" "true") | quote }}
 
   # AUTH (shared) — wired to the global.auth contract (configmap.<KEY> overrides)
-  PLUGIN_AUTH_ADDRESS: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "auth" "field" "host" "nativeKey" "PLUGIN_AUTH_ADDRESS" "default" "http://plugin-access-manager-auth:4000") | quote }}
-  PLUGIN_AUTH_ENABLED: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "auth" "field" "enabled" "nativeKey" "PLUGIN_AUTH_ENABLED" "default" "false") | quote }}
+  {{- $authHost := include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "auth" "field" "host" "nativeKey" "PLUGIN_AUTH_ADDRESS" "default" "http://plugin-access-manager-auth:4000") }}
+  {{- $authEnabled := include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "auth" "field" "enabled" "nativeKey" "PLUGIN_AUTH_ENABLED" "default" "false") }}
+  PLUGIN_AUTH_ADDRESS: {{ $authHost | quote }}
+  PLUGIN_AUTH_ENABLED: {{ $authEnabled | quote }}
+  {{- include "midaz.validateAuthAddress" (dict "name" "crm" "hostKey" "PLUGIN_AUTH_ADDRESS" "env" (dict "PLUGIN_AUTH_ENABLED" $authEnabled "PLUGIN_AUTH_ADDRESS" $authHost) "configmap" $cm "extra" .Values.crm.extraEnvVars) }}
 
   # =============================================================================
   # MULTI-TENANT — knob inline; gated block via lerian-common.multiTenant.env

@@ -726,3 +726,22 @@ PDB spec and rollout strategy come from the health preset; an operator override 
 {{- include "lerian-common.health" (dict "name" "tracer" "component" .Values.tracer "health" .Values.tracer.health "port" (int .Values.tracer.service.port) "minImage" (include "midaz.healthMinImage" .) "replicas" .Values.tracer.replicaCount "autoscaling" .Values.tracer.autoscaling) -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+midaz.validateAuthAddress: discovery replaces the static address only when lookup succeeds.
+The flag is trimmed: ledgers 4.4 to 4.8 read "true\n" as true.
+Input: name, hostKey, env (rendered auth keys), configmap, extra (extraEnvVars, which win).
+*/}}
+{{- define "midaz.validateAuthAddress" -}}
+{{- $env := mergeOverwrite (dict) .env (.extra | default dict) -}}
+{{- $host := get $env .hostKey | default "" | toString | replace "<no value>" "" | trim -}}
+{{- if and (include "midaz.isTrue" (get $env "PLUGIN_AUTH_ENABLED" | toString | trim)) (not $host) -}}
+{{- $remedy := "Set global.auth.host to the Access Manager address." -}}
+{{- if hasKey (.extra | default dict) .hostKey -}}
+{{- $remedy = printf "Remove the empty %s.extraEnvVars.%s override so the configured Access Manager address can apply." .name .hostKey -}}
+{{- else if hasKey (.configmap | default dict) .hostKey -}}
+{{- $remedy = printf "Remove the empty %s.configmap.%s override so the configured Access Manager address can apply." .name .hostKey -}}
+{{- end -}}
+{{- fail (printf "%s: authentication is on (PLUGIN_AUTH_ENABLED=true) but %s is empty: %s Older images may leave requests without token checks if discovery is disabled or fails at startup; newer images may refuse to start." .name .hostKey $remedy) -}}
+{{- end -}}
+{{- end -}}

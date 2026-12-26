@@ -69,6 +69,7 @@ data:
   # =============================================================================
   {{- $authEnv := include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_HOST") }}
   {{- $authEnv | nindent 2 }}
+  {{- include "midaz.validateAuthAddress" (dict "name" "ledger" "hostKey" "PLUGIN_AUTH_HOST" "env" ($authEnv | fromYaml) "configmap" $cm "extra" .Values.ledger.extraEnvVars) }}
   {{- /* Render-time mirror of the 4.x ledger boot gate (validateBootAuthGates): ENV_NAME=production
      without PLUGIN_AUTH_ENABLED=true exits at boot, so fail here instead of shipping a CrashLoopBackOff. */}}
   {{- if and (include "midaz.tagIsV4" (.Values.ledger.image.tag | default .Chart.AppVersion)) (eq (lower (trim $envName)) "production") (not (include "midaz.isTrue" (($authEnv | fromYaml).PLUGIN_AUTH_ENABLED | default "false"))) }}

@@ -109,11 +109,13 @@ destination:
   # gain — retry on transient failure — does not depend on persistence and does
   # not exist today.
   queue:
-    size: 1000
+    # Node role, in BYTES per signal (12 MiB), minimum 8388608 (docs/DIMENSIONAMENTO-FILA.md).
+    # `size` (batches) no longer has an effect: an install that had raised it sets this key.
+    sizeBytes: 12582912
     consumers: 10
-    # Singleton role only, and deliberately deeper than `size` above.
+    # Singleton role only, counted in requests (one per scrape or event push).
     #
-    # MEASURED on an internal cluster: with the node role's 1000, the singleton lost 256
+    # MEASURED on an internal cluster: with a 1000-request queue, the singleton lost 256
     # event records in its first seconds — loki.source.kubernetes_events replays
     # the cluster's existing event history the moment it starts, so the opening
     # burst is far above steady state. No HTTP error at any point: the destination
@@ -123,34 +125,20 @@ destination:
     # never replay a backlog.
     singletonSize: 5000
 
-    # ⚠️ `false` é o padrão POR DECISÃO, e o custo está medido abaixo.
+    # ⚠️ `false` é o padrão POR DECISÃO: telemetria é auxiliar, a transação é o
+    # negócio, e bloquear seguraria o envio da aplicação aberto.
     #
-    # Contrapressão não cabe a nós impor: telemetria é auxiliar, a transação é o
-    # negócio. Um coletor que trava o ledger de um cliente porque o destino de
-    # telemetria está fora é uma troca ruim.
+    # No papel `node`, fila cheia RECUSA o envio na hora ("unavailable"): o SDK da
+    # aplicação tenta de novo em segundo plano, por uns 10 s, e só então desiste.
+    # `otelcol_exporter_enqueue_failed_*` conta essas recusas; métrica que o próprio
+    # agente raspa ou deriva se perde quando recusada. No singleton não há
+    # aplicação esperando: ali a fila cheia DESCARTA (ver `singletonSize`).
     #
-    # ⚠️ MAS O CUSTO É REAL: fila cheia significa DESCARTE, e a aplicação recebe
-    # `200` — ela considera entregue o que foi jogado fora. MEDIDO com a fila
-    # padrão e o destino fora:
+    # ⚠️ Para cliente de alto volume a fila não protege (retenção por volume em
+    # docs/DIMENSIONAMENTO-FILA.md).
     #
-    #   1800 envios -> 300 respostas 200, 58 retries, 800 DESCARTES
-    #
-    # A perda de 256 eventos documentada acima, no `singletonSize`, é exatamente
-    # este mecanismo. Aumentar a fila adiou aquele caso; não resolveu a classe.
-    #
-    # Quanto a fila aguenta, com linha média de 909 bytes medida em produção:
-    #
-    #   ambiente interno     ~17 minutos
-    #   cliente A (prd)      ~18 segundos
-    #   cliente B (prd)      ~1,7 SEGUNDOS
-    #
-    # ⚠️ Para cliente de alto volume a fila não protege — 1 h de retenção no
-    # cliente B exigiria ~1,8 GB de RAM contra um limite de container de 512 Mi.
-    # O que torna essa perda percebida é o ALERTA de saturação
-    # (`otelcol_exporter_queue_size` sobre `_capacity`), não o tamanho da fila.
-    #
-    # `true` inverte para contrapressão — MEDIDO: 50 aceitos, 30 bloqueados, zero
-    # descartes. Use apenas onde a aplicação tolerar bloqueio.
+    # `true` vale só no singleton. O `node` nunca bloqueia: no Alloy deste chart a fila
+    # pode travar quando um envio bloqueado expira (opentelemetry-collector#15700).
     blockOnOverflow: false
 
   retry:
@@ -418,6 +406,7 @@ collection:
   #
   #   a fila está saturando?      queue_size vs queue_capacity
   #   houve descarte PERMANENTE?  send_failed_* (o que o retry não recupera)
+  #   a fila cheia recusou?       enqueue_failed_*
   #   o destino está recusando?   refused_* / failed_*
   #   a raspagem falhou?          up / scrape_samples_scraped
   #   o agente está saudável?     alloy_build_info, cpu, memória
@@ -433,6 +422,9 @@ collection:
     - otelcol_exporter_send_failed_metric_points_total
     - otelcol_exporter_send_failed_log_records_total
     - otelcol_exporter_send_failed_spans_total
+    - otelcol_exporter_enqueue_failed_metric_points_total
+    - otelcol_exporter_enqueue_failed_log_records_total
+    - otelcol_exporter_enqueue_failed_spans_total
     - otelcol_exporter_queue_size
     - otelcol_exporter_queue_capacity
     - otelcol_receiver_accepted_metric_points_total
@@ -464,6 +456,9 @@ collection:
 # series for the same stack, the counts double. Generated here the series are
 # `calls_total` and `duration_milliseconds_*`; generated on the server they are
 # `traces_span_metrics_*`.
+#
+# While the traces queue is full, a span the application sends again is counted
+# once per attempt: these rates read high during an outage of the destination.
 spanMetrics:
   enabled: false
 
@@ -481,13 +476,13 @@ spanMetrics:
   # Series with no new datapoint for this long are dropped.
   expiration: "5m"
 
-  # Ceiling on distinct dimension combinations per agent; 0 disables it. Past
+  # Ceiling on distinct dimension combinations per pod; 0 disables it. Past
   # the ceiling, new combinations fold into one entry labelled
-  # `otel.metric.overflow="true"`, so hitting the limit is visible at the
-  # destination. `span_name` is always a dimension, so one service that puts an
-  # id in its span names can reach the ceiling. 20000 caps a runaway, not
-  # normal traffic.
-  cardinalityLimit: 20000
+  # `otel.metric.overflow="true"`. `span_name` is always a dimension, so a
+  # service that puts an id in its span names reaches it on every replica.
+  # A flush costs about 1.1 KB per combination, all pods of the node added up;
+  # what does not fit in `destination.queue.sizeBytes` is lost.
+  cardinalityLimit: 2000
 
   # Every dimension multiplies cardinality, and each combination is a billable
   # series. `http.method` and `http.status_code` repeat the canonical

@@ -157,8 +157,8 @@ echo "[3/5] Nenhuma pipeline exporta telemetria por fora"
 #
 # A distincao que importa:
 #
-#   localhost:<porta de retorno>  -> volta ao fluxo local, e passa por perimetro,
-#                                    agrupamento e allowlist depois. LEGITIMO.
+#   localhost:<porta de retorno>  -> volta ao fluxo local, e passa por perimetro
+#                                    e allowlist depois. LEGITIMO.
 #   qualquer endereco externo     -> sai do pod e escapa de tudo. FUGA.
 #   localhost:<outra porta>       -> nao ha receptor la. Erro ou desvio. BLOQUEIA.
 #

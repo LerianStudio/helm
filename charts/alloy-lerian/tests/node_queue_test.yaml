@@ -1,0 +1,76 @@
+suite: node role export queue
+templates:
+  - templates/configmap.yaml
+values:
+  - ../examples/values-cliente.yaml
+set:
+  origin.id: acme-prd
+tests:
+  - it: ignores what an older install stored and gives the node queue its default
+    set:
+      fleetManagement.enabled: false
+      destination.queue.size: 1000
+      destination.queue.blockOnOverflow: true
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'queue_size    = 12582912\s[\s\S]*?block_on_overflow = false'
+
+  - it: does the same for a raised size on stored values that predate sizeBytes
+    set:
+      fleetManagement.enabled: false
+      destination.queue.size: 105000
+      destination.queue.sizeBytes: null
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'queue_size    = 12582912\s'
+
+  - it: refuses a byte queue smaller than the largest batch
+    set:
+      fleetManagement.enabled: false
+      destination.queue.sizeBytes: 1000
+    asserts:
+      - failedTemplate:
+          errorPattern: "destination.queue.sizeBytes"
+
+  - it: sends logs and metrics every 5s and traces every 1s through their own exporter
+    set:
+      fleetManagement.enabled: false
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)flush_timeout = "5s".*otlphttp "destino_traces".*flush_timeout = "1s"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'traces  = \[otelcol\.exporter\.otlphttp\.destino_traces\.input\]'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'max_request_body_size = "12582912B"'
+
+  - it: never raises the HTTP body limit above the receiver default
+    set:
+      fleetManagement.enabled: false
+      destination.queue.sizeBytes: 50331648
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'max_request_body_size = "20971520B"'
+
+  - it: accepts the smallest queue and splits the span metrics flush before it
+    set:
+      fleetManagement.enabled: false
+      destination.queue.sizeBytes: 8388608
+      spanMetrics.enabled: true
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'metrics = \[otelcol\.processor\.batch\.red\.input\]'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'send_batch_max_size = 1024\s+output \{\s+metrics = \[otelcol\.exporter\.otlphttp\.destino\.input\]'

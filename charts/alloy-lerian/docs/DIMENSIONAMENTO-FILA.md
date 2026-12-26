@@ -1,23 +1,26 @@
 # Dimensionamento da fila — guia de operação
 
-Para escolher `destination.queue.size` e os limites de memória ao configurar um
-cliente. Todos os números vêm de medição em produção, não de estimativa.
+Para escolher `destination.queue.sizeBytes` e os limites de memória ao configurar um
+cliente. A tabela é calculada (aritmética), não medida numa queda real.
 
 ## Resumo executivo
 
-**Na maioria dos casos, não mexa no limite de memória.** O limite padrão (512 Mi) comporta a fila de 30 min de qualquer cliente até ~100 linhas/s por pod.
+**`destination.queue.sizeBytes` conta bytes por sinal (logs, métricas, traces) no papel `node`. O padrão é 12582912 (12 MiB).** São da ordem de 10 mil linhas de log: a 10 linhas/s por pod, uns 17 min; a 50 linhas/s, uns 3 min.
 
-Este guia existe para o caso em que um cliente cresça além disso.
+`destination.queue.size`, que até o chart 2.0.10 contava lotes, não tem mais efeito: a instalação que o tinha aumentado define `sizeBytes`.
 
 ## Por que a fila importa
 
 Quando o destino fica indisponível, a fila é o que segura o log até ele voltar. Cheia,
-o comportamento é **descarte**, e a aplicação recebe `200` — ela considera entregue o
-que foi jogado fora.
+o envio é **recusado na hora**: a aplicação recebe "unavailable" e o SDK tenta de novo em
+segundo plano, por uns 10 s. Passado esse prazo, o dado se perde do lado da aplicação.
 
-⚠️ Isso é deliberado: `blockOnOverflow: false`, porque contrapressão chegaria às
-aplicações do cliente e telemetria não pode travar transação. O custo é a perda ser
-silenciosa, e é por isso que o **alerta de saturação** é obrigatório, não opcional.
+⚠️ Isso é deliberado: `blockOnOverflow: false`, porque bloquear seguraria o envio aberto e
+telemetria não pode travar transação. O **alerta de saturação** continua obrigatório.
+
+Por HTTP, o receptor recusa em definitivo um envio com corpo acima de `sizeBytes` (no máximo
+20 MiB), e só o log da aplicação mostra a recusa. O limite conta o corpo já descomprimido, e
+um envio em JSON o atinge antes. Por gRPC o limite é 4 MiB.
 
 ## Os três números que você precisa
 
@@ -27,8 +30,7 @@ silenciosa, e é por isso que o **alerta de saturação** é obrigatório, não 
 
 ⚠️ **O erro mais fácil aqui é esquecer o item 2.** O volume do cliente se reparte entre
 os nós. Calcular como se fosse um pod só superdimensiona por um fator igual ao número
-de nós — foi o erro cometido na primeira estimativa desta análise, que apontou 1,8 GB
-onde o correto eram 182 MB.
+de nós.
 
 ### Como obter
 
@@ -48,37 +50,31 @@ count(count by (k8s_node_name) (k8s_container_ready{client_id="<cliente>"}))
 
 ## A tabela
 
-Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600).
+Entre pela coluna **linhas/s por pod** = (linhas por hora ÷ nós ÷ 3600) e pelo tempo de
+indisponibilidade que a fila deve absorver.
 
-| linhas/s/pod | linhas em 30 min | RAM da fila | limite | request |
-|---|---|---|---|---|
-| até 10 | 18.000 | 16 MB | **512 Mi** (padrão) | 256 Mi |
-| até 25 | 45.000 | 39 MB | **512 Mi** | 256 Mi |
-| até 50 | 90.000 | 78 MB | **512 Mi** | 256 Mi |
-| até 100 | 180.000 | 156 MB | **512 Mi** | 256 Mi |
-| até 200 | 360.000 | 312 MB | **640 Mi** | 256 Mi |
-| até 500 | 900.000 | 780 MB | **1152 Mi** | 256 Mi |
-
-Para 60 min, dobre as linhas e recalcule o limite pela fórmula abaixo.
+| `sizeBytes` (por sinal) | logs guardados a 10 / 25 / 50 linhas/s por pod | limite de memória |
+|---|---|---|
+| 12582912 (padrão) | 17 / 7 / 3 min | **512 Mi** (padrão) |
+| 25165824 | 33 / 13 / 7 min | **768 Mi** |
+| 50331648 | 67 / 27 / 13 min | **1280 Mi** |
 
 ### A fórmula, se precisar de um valor fora da tabela
 
-    linhas     = linhas/s/pod x segundos_de_retencao
-    RAM        = linhas x 909 bytes
-    limite     = (RAM + 140 MB) / 0,8
+    sizeBytes = linhas/s/pod x segundos_de_retencao x 1250
+    limite    = (3 x sizeBytes x 3,6 + 140 MB) / 0,6               (3 filas: logs, métricas, traces)
 
-`queue_size` conta lotes, não linhas: o papel `node` agrupa as linhas em lotes antes da fila. Cada lote tem ao menos uma linha, então usar o número de linhas como `queue_size` basta.
+O mesmo `sizeBytes` vale para métricas e traces; a tabela conta as três filas cheias.
 
-Os três fatores são medidos:
+| fator | valor |
+|---|---|
+| tamanho de um registro de log | ~1,25 KB |
+| memória por byte na fila | ~3,6 bytes |
+| uso base do agente | ~140 MB |
+| margem do `memory_limiter` | o agente recusa dados a partir de **60%** do limite (`limit` 80% menos `spike` 20%) |
 
-| fator | valor | de onde |
-|---|---|---|
-| tamanho médio da linha | **909 bytes** | média medida em produção |
-| uso base do agente | **~140 MB** | pods estáveis |
-| margem do `memory_limiter` | **80%** | o agente descarta a 80% do limite — a fila nunca usa tudo |
-
-⚠️ O divisor de 0,8 não é folga arbitrária. Sem ele o `memory_limiter` começaria a
-descartar **antes** de a fila encher, e o dimensionamento não entregaria a retenção
+⚠️ O divisor de 0,6 não é folga arbitrária. Sem ele o `memory_limiter` começaria a
+recusar **antes** de a fila encher, e o dimensionamento não entregaria a retenção
 prometida.
 
 ## Como aplicar
@@ -86,25 +82,32 @@ prometida.
 ```yaml
 destination:
   queue:
-    size: 105000        # calculado pela tabela
+    sizeBytes: 25165824   # bytes por sinal, da tabela
+  retry:
+    maxElapsedTime: 30m   # a retenção desejada
 node:
   alloy:
     resources:
+      requests:
+        memory: 768Mi     # suba junto com o limite
       limits:
-        memory: 512Mi   # só mude se a tabela pedir
+        memory: 768Mi     # da tabela
 ```
 
-⚠️ **É DaemonSet: o limite se multiplica por nó.** Subir de 512 Mi para 1 Gi num
-cluster de 20 nós reserva 20 Gi a mais da capacidade do cliente. Não suba o limite sem
-que a tabela peça.
+Sem mudar `retry.maxElapsedTime`, cada um dos 10 consumidores descarta o lote que está tentando após 5 min e pega outro: numa queda de 30 min parte dos logs some antes de a fila encher.
+
+⚠️ **É DaemonSet: o request se multiplica por nó.** Um request de 1 Gi num cluster de
+20 nós reserva 20 Gi da capacidade do cliente. Suba o request junto com o limite, só
+quando a tabela pedir: acima do request, o pod é dos primeiros a sair num nó sem
+memória, e a fila vai junto.
 
 ## Ressalvas que o número não captura
 
 | | |
 |---|---|
-| **é média, não pico** | O volume por hora é média de uma hora. Se o cliente tem pico de 3× em horário comercial, a fila de 30 min vira 10 min. Dimensione pela hora de maior volume, não pela média do dia |
+| **é média, não pico** | O volume por hora é média de uma hora. Um pico de 3× enche a fila em um terço do tempo. Dimensione pela hora de maior volume, não pela média do dia, e pelo nó mais carregado quando as aplicações rodam em poucos nós |
 | **a fila é volátil** | reinício de pod perde a fila inteira. Persistência está fora de escopo — exigiria baixar o piso de estabilidade do agente globalmente |
-| **não protege contra queda longa** | `retry.maxElapsedTime` é 5 min por padrão; passando disso, descarta independentemente do tamanho da fila |
+| **não protege contra queda longa** | passando de `retry.maxElapsedTime` (5 min por padrão), descarta independentemente do tamanho da fila |
 
 ## O que torna isso verificável
 
@@ -112,9 +115,11 @@ O dimensionamento só é confiável se houver como saber que errou: um alerta de
 que compare `otelcol_exporter_queue_size` com `otelcol_exporter_queue_capacity` e avise
 antes de a fila encher.
 
-⚠️ Sem esse alerta, um `queue_size` subdimensionado descarta em silêncio e ninguém
-descobre. Ver o comentário de `singletonSize` no `values.yaml`.
+⚠️ Sem esse alerta, ninguém descobre que a fila está subdimensionada. No papel `node`,
+`otelcol_exporter_enqueue_failed_*` conta envios **recusados** à aplicação, não
+necessariamente perdidos; já a métrica que o próprio agente raspa ou deriva se perde quando
+recusada. Ver o comentário de `singletonSize` no `values.yaml`.
 
 ## Nota sobre o Fleet
 
-Com `fleetManagement.enabled: true` (o padrão), o exportador do papel `node`, com o `queue_size`, vem da configuração publicada no Fleet. Essa configuração é uma só para todos os clientes e é renderizada de `examples/values-cliente.yaml`. Um `destination.queue.size` no `values.yaml` do cliente só vale com o Fleet desligado.
+Com `fleetManagement.enabled: true` (o padrão), o exportador do papel `node`, com o `queue_size`, vem da configuração publicada no Fleet. Essa configuração é uma só para todos os clientes e é renderizada de `examples/values-cliente.yaml`. No `values.yaml` do cliente, `destination.queue.sizeBytes` e `destination.retry.maxElapsedTime` só valem para o papel `node` com o Fleet desligado.

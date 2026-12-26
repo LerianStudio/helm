@@ -726,3 +726,17 @@ PDB spec and rollout strategy come from the health preset; an operator override 
 {{- include "lerian-common.health" (dict "name" "tracer" "component" .Values.tracer "health" .Values.tracer.health "port" (int .Values.tracer.service.port) "minImage" (include "midaz.healthMinImage" .) "replicas" .Values.tracer.replicaCount "autoscaling" .Values.tracer.autoscaling) -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+midaz.validateAuthAddress: authentication on with no address leaves requests unchecked or stops the boot,
+with service discovery too: its address replaces this one only when the lookup works.
+The flag is trimmed: ledgers 4.4 to 4.8 read "true\n" as true.
+Input: name, hostKey, env (rendered auth keys), extra (extraEnvVars, which win).
+*/}}
+{{- define "midaz.validateAuthAddress" -}}
+{{- $env := mergeOverwrite (dict) .env (.extra | default dict) -}}
+{{- $host := get $env .hostKey | default "" | toString | replace "<no value>" "" | trim -}}
+{{- if and (include "midaz.isTrue" (get $env "PLUGIN_AUTH_ENABLED" | toString | trim)) (not $host) -}}
+{{- fail (printf "%s: authentication is on (PLUGIN_AUTH_ENABLED=true) but %s is empty: requests would run unchecked or the service would not start, with or without service discovery. Set global.auth.host and remove any empty %s from %s.configmap or %s.extraEnvVars, which wins over it" .name .hostKey .hostKey .name .name) -}}
+{{- end -}}
+{{- end -}}

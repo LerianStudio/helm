@@ -46,7 +46,9 @@ data:
   AUTH_BREAKER_ENABLED: {{ $cm.AUTH_BREAKER_ENABLED | default "false" | quote }}
   # PEM used to verify the Access Manager JWT signature ("" uses the JWKS).
   AUTH_JWT_VERIFY_CERT: {{ $cm.AUTH_JWT_VERIFY_CERT | default "" | quote }}
-  {{- include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_ADDRESS" "hostDefault" "http://plugin-access-manager-auth:4000") | nindent 2 }}
+  {{- $authEnv := include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_ADDRESS" "hostDefault" "http://plugin-access-manager-auth:4000") }}
+  {{- $authEnv | nindent 2 }}
+  {{- include "midaz.validateAuthAddress" (dict "name" "tracer" "hostKey" "PLUGIN_AUTH_ADDRESS" "env" ($authEnv | fromYaml) "extra" .Values.tracer.extraEnvVars) }}
 
   # RI PERMISSION DECLARATION (IdP identity service :4001 — distinct from auth :4000)
   # IDP_DECLARATION_ENABLED publishes the permission/role manifest at boot (default

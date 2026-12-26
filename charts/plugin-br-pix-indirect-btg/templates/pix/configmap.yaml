@@ -23,6 +23,16 @@ data:
   DECLARATION_ENABLED: {{ .Values.pix.configmap.DECLARATION_ENABLED | default "false" | quote }}
   PLUGIN_IDENTITY_HOST: {{ .Values.pix.configmap.PLUGIN_IDENTITY_HOST | default (printf "http://plugin-access-manager-identity.%s.svc.cluster.local:4001" .Release.Namespace) | quote }}
 
+  {{- /* lib-auth M2M switches. Rendered only when set so existing releases keep their ConfigMap
+     (a key in extraEnvVars wins). Forwarding the product needs inversion on as well. */}}
+  {{- range $k := list "AUTH_M2M_INVERSION_ENABLED" "AUTH_M2M_PRODUCT_FORWARD_ENABLED" }}
+  {{- with index $.Values.pix.configmap $k }}
+  {{- if not (hasKey ($.Values.pix.extraEnvVars | default dict) $k) }}
+  {{ $k }}: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+
   # VALKEY
   REDIS_HOST: {{ .Values.pix.configmap.REDIS_HOST | default (printf "%s:6379" (include "plugin-br-pix-indirect-btg.valkeyHost" .)) | quote }}
   REDIS_USER: {{ .Values.pix.configmap.REDIS_USER | default "plugin" | quote }}

@@ -728,15 +728,20 @@ PDB spec and rollout strategy come from the health preset; an operator override 
 {{- end -}}
 
 {{/*
-midaz.validateAuthAddress: authentication on with no address leaves requests unchecked or stops the boot,
-with service discovery too: its address replaces this one only when the lookup works.
+midaz.validateAuthAddress: discovery replaces the static address only when lookup succeeds.
 The flag is trimmed: ledgers 4.4 to 4.8 read "true\n" as true.
-Input: name, hostKey, env (rendered auth keys), extra (extraEnvVars, which win).
+Input: name, hostKey, env (rendered auth keys), configmap, extra (extraEnvVars, which win).
 */}}
 {{- define "midaz.validateAuthAddress" -}}
 {{- $env := mergeOverwrite (dict) .env (.extra | default dict) -}}
 {{- $host := get $env .hostKey | default "" | toString | replace "<no value>" "" | trim -}}
 {{- if and (include "midaz.isTrue" (get $env "PLUGIN_AUTH_ENABLED" | toString | trim)) (not $host) -}}
-{{- fail (printf "%s: authentication is on (PLUGIN_AUTH_ENABLED=true) but %s is empty: requests would run unchecked or the service would not start, with or without service discovery. Set global.auth.host and remove any empty %s from %s.configmap or %s.extraEnvVars, which wins over it" .name .hostKey .hostKey .name .name) -}}
+{{- $remedy := "Set global.auth.host to the Access Manager address." -}}
+{{- if hasKey (.extra | default dict) .hostKey -}}
+{{- $remedy = printf "Remove the empty %s.extraEnvVars.%s override so the configured Access Manager address can apply." .name .hostKey -}}
+{{- else if hasKey (.configmap | default dict) .hostKey -}}
+{{- $remedy = printf "Remove the empty %s.configmap.%s override so the configured Access Manager address can apply." .name .hostKey -}}
+{{- end -}}
+{{- fail (printf "%s: authentication is on (PLUGIN_AUTH_ENABLED=true) but %s is empty: %s Older images may leave requests without token checks if discovery is disabled or fails at startup; newer images may refuse to start." .name .hostKey $remedy) -}}
 {{- end -}}
 {{- end -}}

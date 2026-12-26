@@ -94,7 +94,7 @@ pix:
     # -- Image pull policy
     pullPolicy: Always
     # -- Image tag used for deployment
-    tag: "1.15.0"
+    tag: "2.1.1"
   # -- Secrets for pulling images from a private registry
   imagePullSecrets: []
   serviceAccount:
@@ -250,31 +250,26 @@ pix:
     DECLARATION_ENABLED: "false"
     # Defaults to the identity service in the Helm release namespace when empty.
     PLUGIN_IDENTITY_HOST: ""
-    # Anti-Fraud Decision Hook (cashin / refund-cashin)
-    # Master flag off by default; when false none of the other ANTIFRAUD_HOOK_* vars
-    # are read or validated by the app. When true: URL must be HTTPS (unless
-    # ALLOW_PRIVATE_NETWORK), HMAC secret >= 32 chars, and exactly one of
-    # FALLBACK_DECISION (APPROVE|REJECT) or FALLBACK_MAX_APPROVE_AMOUNT must be set.
-    ANTIFRAUD_HOOK_ENABLED: "false"
-    ANTIFRAUD_HOOK_URL: ""
-    ANTIFRAUD_HOOK_TIMEOUT_MS: "500"
-    ANTIFRAUD_HOOK_FALLBACK_DECISION: ""
-    ANTIFRAUD_HOOK_FALLBACK_MAX_APPROVE_AMOUNT: ""
-    # AUTH_HEADER_NAME and the AUTH_HEADER_VALUE secret must be set together or both left empty.
-    ANTIFRAUD_HOOK_AUTH_HEADER_NAME: ""
-    # Never "true" in production.
-    ANTIFRAUD_HOOK_ALLOW_PRIVATE_NETWORK: "false"
-    ANTIFRAUD_HOOK_CB_ENABLED: "true"
-    ANTIFRAUD_HOOK_CB_MAX_REQUESTS: "3"
-    ANTIFRAUD_HOOK_CB_INTERVAL: "60s"
-    ANTIFRAUD_HOOK_CB_TIMEOUT: "30s"
-    ANTIFRAUD_HOOK_CB_FAILURE_THRESHOLD: "5"
-    ANTIFRAUD_HOOK_PREWARM_ENABLED: "true"
-    # Partner antifraud credential store, "aws" or "vault"; not set by default, and an enabled flow then denies.
+    # Antifraud (app 2.x). The ANTIFRAUD_HOOK_* family was removed: ANTIFRAUD_HOOK_ENABLED=true
+    # fails the render. Routes and credentials are runtime config (systemplane + secret manager).
+    # Partner credential store, "aws" or "vault"; not set by default (no default in the app).
     # ANTIFRAUD_SECRETS_BACKEND: ""
-    # Approved antifraud destinations, comma-separated, set before the image; empty approves none.
+    # Approved antifraud destinations, comma-separated; read by app 2.2.0 (beta.14+), 2.1.x ignores them. Empty approves none.
+    # Known limitation (app 2.1.x): routes are runtime config writable by the systemplane editor role and only checked as public https; grant that role only to people trusted to choose where the credential goes, until a stable 2.2.0.
     # ANTIFRAUD_PARTNER_HOSTS: ""
     # ANTIFRAUD_PARTNER_TOKEN_URLS: ""
+    # Exact hosts (no port, no path), comma-separated, exempt from the https/private-address check; empty by default.
+    # ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: ""
+    # Hold outbound transfers sent to review ("false" by default). Needs the schedule worker on
+    # (schedule.configmap.SCHEDULE_WORKER_ENABLED) with SCHEDULE_WORKER_INTERVAL <= 30s: its tick is the
+    # only releaser of a held Pix (a Pix in analysis that reaches decideBy waits for the next tick; /resolve is refused from decideBy).
+    # The render fails otherwise; this chart's default interval is 15m, so lower it first.
+    ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "false"
+    # Inbound cautelar handling ("false" by default). The app refuses to boot with it true unless
+    # Midaz >= 4.1.0; it also needs the schedule worker on (schedule.configmap.SCHEDULE_WORKER_ENABLED)
+    # with SCHEDULE_WORKER_INTERVAL <= 1m (its tick releases a block at the deadline). The render fails otherwise;
+    # this chart's default interval is 15m, so lower it first.
+    ANTIFRAUD_IN_CAUTELAR_ENABLED: "false"
   # -- Secrets for storing sensitive data
   # -- All secrets are declared in the templates/secrets.yaml
   # @default -- templates/secrets.yaml
@@ -298,9 +293,6 @@ pix:
     # Access Manager declaration credentials (required when DECLARATION_ENABLED=true)
     M2M_CLIENT_ID: ""
     M2M_CLIENT_SECRET: ""
-    # Anti-Fraud hook (HMAC secret >= 32 chars when the hook is enabled)
-    ANTIFRAUD_HOOK_HMAC_SECRET: ""
-    ANTIFRAUD_HOOK_AUTH_HEADER_VALUE: ""
     # Streaming broker credentials (required by the broker when SASL is on; CA is base64 PEM)
     STREAMING_SASL_PASSWORD: ""
     STREAMING_TLS_CA_CERT: ""
@@ -323,7 +315,7 @@ inbound:
     # -- Image pull policy
     pullPolicy: Always
     # -- Image tag used for deployment
-    tag: "1.15.0"
+    tag: "2.1.1"
   # -- Secrets for pulling images from a private registry
   imagePullSecrets: []
   # -- Overrides the default generated name by Helm
@@ -442,7 +434,7 @@ outbound:
     # -- Image pull policy
     pullPolicy: Always
     # -- Image tag used for deployment
-    tag: "1.15.0"
+    tag: "2.1.1"
   # -- Secrets for pulling images from a private registry
   imagePullSecrets: []
   # -- Overrides the default generated name by Helm
@@ -574,7 +566,7 @@ reconciliation:
     # -- Image pull policy
     pullPolicy: Always
     # -- Image tag used for deployment
-    tag: "1.15.0"
+    tag: "2.1.1"
   # -- Secrets for pulling images from a private registry
   imagePullSecrets: []
   # -- Overrides the default generated name by Helm
@@ -701,7 +693,7 @@ schedule:
     # -- Image pull policy
     pullPolicy: Always
     # -- Image tag used for deployment
-    tag: "1.15.0"
+    tag: "2.1.1"
   # -- Secrets for pulling images from a private registry
   imagePullSecrets: []
   # -- Overrides the default generated name by Helm
@@ -762,6 +754,9 @@ schedule:
     # ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
     # Chart-level explicit defaults: worker active with a 15m polling loop.
     SCHEDULE_WORKER_ENABLED: "true"
+    # Must be <= 30s when pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED is true, and <= 1m when
+    # ANTIFRAUD_IN_CAUTELAR_ENABLED is true (the app default is 15s): the tick is the only releaser of
+    # a held Pix or a cautelar block. The render fails otherwise.
     SCHEDULE_WORKER_INTERVAL: "15m"
     SCHEDULE_WORKER_BATCH_SIZE: "50"
     SCHEDULE_WORKER_STALE_THRESHOLD: "5m"

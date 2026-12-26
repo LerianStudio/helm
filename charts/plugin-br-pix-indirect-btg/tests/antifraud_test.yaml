@@ -1,4 +1,4 @@
-suite: antifraud backend key and pix service account
+suite: antifraud deploy keys, retired hook guard and pix service account
 templates:
   - templates/pix/deployment.yaml
   - templates/pix/configmap.yaml
@@ -34,11 +34,34 @@ tests:
           path: data.ANTIFRAUD_SECRETS_BACKEND
         template: templates/pix/configmap.yaml
       - notExists:
+          path: data.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS
+        template: templates/pix/configmap.yaml
+      - equal:
+          path: data.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED
+          value: "false"
+        template: templates/pix/configmap.yaml
+      - equal:
+          path: data.ANTIFRAUD_IN_CAUTELAR_ENABLED
+          value: "false"
+        template: templates/pix/configmap.yaml
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_ENABLED
+        template: templates/pix/configmap.yaml
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_URL
+        template: templates/pix/configmap.yaml
+      - notExists:
           path: data.ANTIFRAUD_PARTNER_HOSTS
         template: templates/pix/configmap.yaml
       - notExists:
           path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
         template: templates/pix/configmap.yaml
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_HMAC_SECRET
+        template: templates/pix/secrets.yaml
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_AUTH_HEADER_VALUE
+        template: templates/pix/secrets.yaml
       - notExists:
           path: spec.template.spec.serviceAccountName
         template: templates/pix/deployment.yaml
@@ -62,19 +85,125 @@ tests:
       - equal:
           path: data.ANTIFRAUD_SECRETS_BACKEND
           value: aws
-  - it: renders the destination lists when set
+  - it: renders the private hosts and the flags when set
     template: templates/pix/configmap.yaml
     set:
-      pix.configmap.ANTIFRAUD_PARTNER_HOSTS: partner.example.com
-      pix.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS: https://idp.example.com/oauth/token
+      pix.configmap.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: antifraud.internal,10.0.0.5
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: true
+    asserts:
+      - equal:
+          path: data.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS
+          value: antifraud.internal,10.0.0.5
+      - equal:
+          path: data.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED
+          value: "true"
+      - equal:
+          path: data.ANTIFRAUD_IN_CAUTELAR_ENABLED
+          value: "true"
+  - it: a key in extraEnvVars wins over the configmap value
+    template: templates/pix/configmap.yaml
+    set:
+      pix.configmap.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: a.internal
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "false"
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "false"
+      pix.extraEnvVars.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: b.internal
+      pix.extraEnvVars.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      pix.extraEnvVars.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+    asserts:
+      - equal:
+          path: data.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS
+          value: b.internal
+      - equal:
+          path: data.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED
+          value: "true"
+      - equal:
+          path: data.ANTIFRAUD_IN_CAUTELAR_ENABLED
+          value: "true"
+  - it: ignores ENABLED false and the other retired hook keys without rendering them
+    template: templates/pix/configmap.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "false"
+      pix.configmap.ANTIFRAUD_HOOK_URL: https://old.example.com
+      pix.configmap.ANTIFRAUD_HOOK_CB_ENABLED: "true"
+    asserts:
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_ENABLED
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_URL
+      - notExists:
+          path: data.ANTIFRAUD_HOOK_CB_ENABLED
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED="true"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.configmap\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED=true
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.configmap\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED="True"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "True"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.configmap\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED="1"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.configmap\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses configmap ANTIFRAUD_HOOK_ENABLED="t"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "t"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.configmap\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses extraEnvVars ANTIFRAUD_HOOK_ENABLED="true"
+    template: templates/pix/deployment.yaml
+    set:
+      pix.extraEnvVars.ANTIFRAUD_HOOK_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "plugin-br-pix-indirect-btg: pix\\.extraEnvVars\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses ANTIFRAUD_HOOK_ENABLED with surrounding whitespace
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: " true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.configmap\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: refuses ANTIFRAUD_HOOK_ENABLED with a trailing newline
+    template: templates/pix/deployment.yaml
+    set:
+      pix.extraEnvVars.ANTIFRAUD_HOOK_ENABLED: "true\n"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pix\\.extraEnvVars\\.ANTIFRAUD_HOOK_ENABLED is retired"
+  - it: renders both partner allowlists when set
+    template: templates/pix/configmap.yaml
+    set:
+      pix.configmap.ANTIFRAUD_PARTNER_HOSTS: a.example.com,b.example.com:8443
+      pix.configmap.ANTIFRAUD_PARTNER_TOKEN_URLS: https://auth.example.com/token
     asserts:
       - equal:
           path: data.ANTIFRAUD_PARTNER_HOSTS
-          value: partner.example.com
+          value: a.example.com,b.example.com:8443
       - equal:
           path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
-          value: https://idp.example.com/oauth/token
-  - it: renders each list once when it is also in extraEnvVars
+          value: https://auth.example.com/token
+  - it: extraEnvVars wins over the partner allowlists
     template: templates/pix/configmap.yaml
     set:
       pix.configmap.ANTIFRAUD_PARTNER_HOSTS: a.example.com
@@ -88,6 +217,256 @@ tests:
       - equal:
           path: data.ANTIFRAUD_PARTNER_TOKEN_URLS
           value: https://b.example.com/token
+  - it: refuses the review hold with the chart default interval (15m)
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: refuses the review hold with a 90s interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "90s"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: refuses the review hold with a 1m1s interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "1m1s"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: refuses the review hold with a bare 61 seconds interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "61"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: refuses the review hold with a 1h interval set in schedule.extraEnvVars
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.extraEnvVars.SCHEDULE_WORKER_INTERVAL: "1h"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: refuses the review hold when pix.extraEnvVars turns it on over a configmap false
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "false"
+      pix.extraEnvVars.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: refuses the review hold with an interval that is not a duration
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "soon"
+    asserts:
+      - failedTemplate:
+          errorPattern: "SCHEDULE_WORKER_INTERVAL .soon. is not a duration"
+  - it: refuses the review hold with a negative interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "-1m"
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a duration"
+  - it: refuses the review hold with the worker disabled
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.configmap.SCHEDULE_WORKER_ENABLED: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs the schedule worker on"
+  - it: refuses the cautelar with the worker disabled
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_ENABLED: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED true needs the schedule worker on"
+  - it: refuses the cautelar with the worker disabled by schedule.extraEnvVars
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: true
+      schedule.extraEnvVars.SCHEDULE_WORKER_ENABLED: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs the schedule worker on"
+  - it: refuses the review hold with a 1m interval, just above the 30s bound
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "1m"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: accepts the review hold with a 30s interval, exactly at the bound
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "30s"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: refuses the review hold with a 31s interval, just above the bound
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "31s"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: accepts the review hold with 15s
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: refuses the review hold with a 60s interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: true
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "60s"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: accepts the review hold with a sub-second interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "500ms"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts the review hold with a bare 30 seconds interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "30"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: refuses the cautelar with the chart default interval (15m)
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 1m or less"
+  - it: accepts the cautelar with a 1m interval, exactly at the bound
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "1m"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts the cautelar with a 60s interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "60s"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: refuses the cautelar with a 1m1s interval, just above the bound
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "1m1s"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 1m or less"
+  - it: refuses the cautelar with a bare 61 seconds interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "61"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 1m or less"
+  - it: refuses the cautelar with a 1h interval set in schedule.extraEnvVars
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.extraEnvVars.SCHEDULE_WORKER_INTERVAL: "1h"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 1m or less"
+  - it: refuses the cautelar with an interval that is not a duration
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "soon"
+    asserts:
+      - failedTemplate:
+          errorPattern: "SCHEDULE_WORKER_INTERVAL .soon. is not a duration"
+  - it: applies the stricter 30s bound when both flags are on with a 45s interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "45s"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less"
+  - it: accepts a long interval when the hold is off
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "false"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "1h"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts a long interval when extraEnvVars turns the hold off over a configmap true
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      pix.extraEnvVars.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "false"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts both flags with the worker on and a 15s interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.configmap.SCHEDULE_WORKER_ENABLED: "true"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts a disabled worker when neither flag is on
+    template: templates/pix/deployment.yaml
+    set:
+      schedule.configmap.SCHEDULE_WORKER_ENABLED: "false"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: the hook guard message names the partner allowlist keys
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_HOOK_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_PARTNER_HOSTS and ANTIFRAUD_PARTNER_TOKEN_URLS for app 2\\.2\\.0\\+"
   - it: creates the account and only the pix pod uses it
     set:
       pix.serviceAccount.create: true
@@ -138,3 +517,220 @@ tests:
       - hasDocuments:
           count: 0
         template: templates/pix/serviceaccount.yaml
+  - it: refuses the cautelar turned on by pix.extraEnvVars with the worker off
+    template: templates/pix/deployment.yaml
+    set:
+      pix.extraEnvVars.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_ENABLED: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs the schedule worker on"
+  - it: refuses the cautelar with a worker flag that is not exactly true
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_ENABLED: "True"
+    asserts:
+      - failedTemplate:
+          errorPattern: "renders as .True."
+  - it: refuses the hold when schedule.extraEnvVars blanks the worker flag
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.extraEnvVars.SCHEDULE_WORKER_ENABLED: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs the schedule worker on"
+  - it: accepts a fractional duration (0.5m) for the hold
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "0.5m"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts a fractional duration (1.5 seconds) for the hold
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "1.5"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts a leading plus in the interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "+30s"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: names the raw value when the interval is not a duration
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "1 m"
+    asserts:
+      - failedTemplate:
+          errorPattern: "SCHEDULE_WORKER_INTERVAL \"1 m\" is not a duration \\(15s, 30s, 1m, 1h30m or a bare number of seconds\\), so the interval needed by ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED cannot be checked"
+  - it: refuses the hold flag value True
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "True"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED .*is not a valid flag"
+  - it: refuses the cautelar flag value True
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "True"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED .*is not a valid flag"
+  - it: refuses the hold flag value 1
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED .*is not a valid flag"
+  - it: refuses the cautelar flag value 1
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED .*is not a valid flag"
+  - it: refuses the hold flag value t
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "t"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED .*is not a valid flag"
+  - it: refuses the cautelar flag value t
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "t"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED .*is not a valid flag"
+  - it: refuses the hold flag value yes
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED .*is not a valid flag"
+  - it: refuses the cautelar flag value yes
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "ANTIFRAUD_IN_CAUTELAR_ENABLED .*is not a valid flag"
+  - it: refuses an invalid flag set through pix.extraEnvVars even over a valid configmap value
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "false"
+      pix.extraEnvVars.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a valid flag"
+  - it: accepts blank and false flags
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: ""
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "false"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts a blank hold flag with the default interval
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: " "
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: refuses the hold with a schedule replicaCount of 0
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.replicaCount: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "zero pods"
+  - it: refuses the hold with schedule autoscaling minReplicas 0
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.autoscaling.enabled: true
+      schedule.autoscaling.minReplicas: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "zero pods"
+  - it: accepts the hold with schedule autoscaling minReplicas 1
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.autoscaling.enabled: true
+      schedule.autoscaling.minReplicas: 1
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: refuses the cautelar with a schedule replicaCount of 0
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.replicaCount: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "zero pods"
+  - it: refuses the cautelar with schedule autoscaling minReplicas 0
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.autoscaling.enabled: true
+      schedule.autoscaling.minReplicas: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "zero pods"
+  - it: accepts the cautelar with schedule autoscaling minReplicas 1
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_IN_CAUTELAR_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "1m"
+      schedule.autoscaling.enabled: true
+      schedule.autoscaling.minReplicas: 1
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: refuses the hold when schedule.configmap SCHEDULE_WORKER_ENABLED is the bool false
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.configmap.SCHEDULE_WORKER_ENABLED: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs the schedule worker on"
+  - it: accepts the hold with a blank schedule.configmap worker flag (defaults to true)
+    template: templates/pix/deployment.yaml
+    set:
+      pix.configmap.ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED: "true"
+      schedule.configmap.SCHEDULE_WORKER_INTERVAL: "15s"
+      schedule.configmap.SCHEDULE_WORKER_ENABLED: ""
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: accepts replicaCount 0 when both flags are off
+    template: templates/pix/deployment.yaml
+    set:
+      schedule.replicaCount: 0
+    asserts:
+      - isKind:
+          of: Deployment

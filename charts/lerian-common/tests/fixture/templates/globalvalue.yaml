@@ -1,0 +1,11 @@
+{{- /* Test-only consumer of lerian-common.globalValue / cfgValue, to pin the
+       present-but-null contract (#2503). Not shipped with any product chart. */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: globalvalue-probe
+data:
+  # globalValue: global.auth.enabled (global tier) -> native PLUGIN_AUTH_ENABLED -> default "true"
+  authEnabled: {{ include "lerian-common.globalValue" (dict "context" $ "configmap" .Values.app.configmap "block" "auth" "field" "enabled" "nativeKey" "PLUGIN_AUTH_ENABLED" "default" "true") | quote }}
+  # cfgValue: ledger.audit.enabled (clean param) -> native AUDIT_LOG_ENABLED -> default "true"
+  auditEnabled: {{ include "lerian-common.cfgValue" (dict "configmap" .Values.app.configmap "params" (.Values.app.ledger | default dict).audit "field" "enabled" "nativeKey" "AUDIT_LOG_ENABLED" "default" "true") | quote }}

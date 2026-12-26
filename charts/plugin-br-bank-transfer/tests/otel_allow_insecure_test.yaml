@@ -9,6 +9,8 @@ set:
   bankTransfer.configmap.CRM_BASE_URL: http://midaz-crm:4000
   bankTransfer.configmap.FEES_BASE_URL: http://plugin-fees:4000
   bankTransfer.configmap.JD_SANDBOX_MODE: "true"
+  global.streaming.enabled: true
+  global.streaming.brokers: broker.example.com:9092
   bankTransfer.secrets.JD_INCOMING_RAW_XML_ENCRYPTION_KEY: sample
   bankTransfer.secrets.RECIPIENT_DETAILS_ENCRYPTION_KEY: sample
   global.observability.enabled: true

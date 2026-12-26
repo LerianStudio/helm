@@ -282,7 +282,29 @@ data:
   {{- if $cm.STREAMING_CLIENT_ID }}
   STREAMING_CLIENT_ID: {{ $cm.STREAMING_CLIENT_ID | quote }}
   {{- end }}
-  {{- include "lerian-common.streaming.env" (dict "context" $ "enabled" $streamingEnabled "configmap" $cm) | nindent 2 }}
+  {{- $streamingRequired := include "bank-transfer.streamingRequired" . }}
+  {{- $streamingEnv := include "lerian-common.streaming.env" (dict "context" $ "enabled" $streamingEnabled "configmap" $cm) }}
+  {{- $streamingExtra := .Values.bankTransfer.extraEnvVars | default dict }}
+  {{- /* Multi-tenant sets no broker, so the helper renders nothing. Where the app refuses to boot without the TLS switch, send it. */}}
+  {{- $streamingTLS := include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "streaming" "field" "tlsEnabled" "nativeKey" "STREAMING_TLS_ENABLED" "default" "") }}
+  {{- if and $multiTenantEnabled $streamingEnabled (or $streamingRequired (eq (lower (trim (toString $cm.DEPLOYMENT_MODE))) "saas")) (not $streamingEnv) (eq $streamingTLS "true") (not (hasKey $streamingExtra "STREAMING_TLS_ENABLED")) }}
+  {{- $streamingEnv = printf "STREAMING_TLS_ENABLED: %s" ($streamingTLS | quote) }}
+  {{- end }}
+  {{- $streamingEnv | nindent 2 }}
+  {{- if $streamingRequired }}
+  {{- /* The pod's view. Extra variables are copied with set: merge drops false and "". */}}
+  {{- $eff := merge (dict "STREAMING_ENABLED" $streamingEnabledRaw "DEPLOYMENT_MODE" ($cm.DEPLOYMENT_MODE | default "")) ($streamingEnv | fromYaml) }}
+  {{- range $key, $value := $streamingExtra }}{{- $_ := set $eff $key (toString ($value | default "")) }}{{- end }}
+  {{- $tag := include "bank-transfer.defaultTag" . }}
+  {{- $wins := "(a STREAMING_* key in bankTransfer.configmap or bankTransfer.extraEnvVars wins over global.streaming)" }}
+  {{- $noBroker := and (not $multiTenantEnabled) (not (trim (replace "," "" (toString ($eff.STREAMING_BROKERS | default ""))))) }}
+  {{- if or (ne (toString $eff.STREAMING_ENABLED) "true") $noBroker }}
+  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot without streaming: set global.streaming.enabled=true%s %s, after the steps in the \"Streaming\" section of the chart README." $tag (ternary "" " and global.streaming.brokers" $multiTenantEnabled) $wins) }}
+  {{- end }}
+  {{- if and (eq (lower (trim (toString $eff.DEPLOYMENT_MODE))) "saas") (ne (toString $eff.STREAMING_TLS_ENABLED) "true") }}
+  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot with DEPLOYMENT_MODE=saas and no streaming TLS: set global.streaming.tlsEnabled=true %s." $tag $wins) }}
+  {{- end }}
+  {{- end }}
   {{- if $cm.STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS }}
   STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS: {{ $cm.STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS | quote }}
   {{- end }}

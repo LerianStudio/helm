@@ -1,5 +1,14 @@
 # Plugin-br-bank-transfer Changelog
 
+## [3.4.6](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.4.6)
+
+🧰 Maintenance:
+- Automated Helm chart component update for plugin-br-bank-transfer, referencing `3.11.5`, with no user-facing behavior changes described. (#3791, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.4.5...plugin-br-bank-transfer-v3.4.6)
+
+---
+
 ## [3.4.5](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.4.5)
 
 🧰 Maintenance:

@@ -5,9 +5,9 @@
 # - Processors: memory_limiter, k8sattributes, resource/add_client_id,
 #   filter/include_midaz_namespaces, filter/drop_node_metrics,
 #   transform/remove_sensitive_attributes, transform/normalize_http_semconv,
-#   transform/mask_body_sensitive_data_replace_* (log PII masking), batch
+#   transform/mask_body_sensitive_data_replace_* (log PII masking), batch (traces, span metrics)
 # - Connectors: spanmetrics
-# - Exporters: otlphttp/server (OTLP/HTTP)
+# - Exporters (OTLP/HTTP): otlphttp/server (traces), otlphttp/server-metrics-logs
 # - client.id: `resource/add_client_id` ships the placeholder `change-me`. Set your
 #   own value; the chart does not validate it.
 
@@ -182,8 +182,10 @@ opentelemetry-collector:
         check_interval: 1s
         limit_percentage: 80
         spike_limit_percentage: 20
+      # Traces and span metrics. 1s only: tail sampling at the destination decides
+      # seconds after the root span arrives, and later spans miss the decision.
       batch:
-        timeout: 200ms
+        timeout: 1s
         send_batch_size: 512
         send_batch_max_size: 1024
 
@@ -451,6 +453,29 @@ opentelemetry-collector:
         endpoint: "https://telemetry.lerian.io:443"
         headers:
           x-api-key: "${OTEL_API_KEY}"
+        # 12 MiB per signal, counted in bytes so an outage cannot outgrow the memory limit.
+        sending_queue:
+          sizer: bytes
+          queue_size: 12582912
+      # Batches in the exporter, by bytes, so a batch cannot outgrow the queue or the
+      # 10 MB request limit of the gateway. Traces stay on the batch processor: a
+      # refused trace would be sent again and counted twice by spanmetrics.
+      otlphttp/server-metrics-logs:
+        endpoint: '{{ tpl ((index .Values.config.exporters "otlphttp/server" | required "otlphttp/server cannot be null: keep it even if no pipeline uses it").endpoint | default "") . }}'
+        metrics_endpoint: '{{ tpl ((index .Values.config.exporters "otlphttp/server").metrics_endpoint | default "") . }}'
+        logs_endpoint: '{{ tpl ((index .Values.config.exporters "otlphttp/server").logs_endpoint | default "") . }}'
+        headers:
+          x-api-key: '{{ with (index .Values.config.exporters "otlphttp/server").headers }}{{ tpl (index . "x-api-key" | default "") $ }}{{ end }}'
+        # 24 MiB holds a span metrics flush of about 18,000 series. `batch` splits the flush
+        # first: a request above queue_size is refused whole.
+        sending_queue:
+          sizer: bytes
+          queue_size: 25165824
+          batch:
+            flush_timeout: 5s
+            sizer: bytes
+            min_size: 524288
+            max_size: 8388608
 
     service:
       extensions:
@@ -479,8 +504,7 @@ opentelemetry-collector:
             - k8sattributes
             - resource/add_client_id
             - filter/include_midaz_namespaces
-            - batch
-          exporters: [otlphttp/server]
+          exporters: [otlphttp/server-metrics-logs]
         traces:
           # The order of processors is critical for correct data handling:
           # 1. memory_limiter FIRST (admission control).
@@ -511,7 +535,7 @@ opentelemetry-collector:
             - k8sattributes
             - resource/add_client_id
             - batch
-          exporters: [otlphttp/server]
+          exporters: [otlphttp/server-metrics-logs]
 
         # Pipeline for cluster-only metrics (k8s_cluster receiver + kubeletstats).
         # OTLP is intentionally NOT in this pipeline's receivers — application
@@ -525,8 +549,7 @@ opentelemetry-collector:
             - resource/add_client_id
             - filter/include_midaz_namespaces
             - filter/drop_node_metrics
-            - batch
-          exporters: [otlphttp/server]
+          exporters: [otlphttp/server-metrics-logs]
         logs:
           receivers: [otlp, k8sobjects]
           processors:
@@ -544,5 +567,4 @@ opentelemetry-collector:
             - transform/mask_body_sensitive_data_replace_8
             - transform/mask_body_sensitive_data_replace_09
             - transform/mask_body_sensitive_data_replace_10
-            - batch
-          exporters: [otlphttp/server]
+          exporters: [otlphttp/server-metrics-logs]

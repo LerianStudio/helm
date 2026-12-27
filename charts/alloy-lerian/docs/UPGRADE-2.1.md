@@ -27,7 +27,7 @@ To see which case you are in:
 helm get values alloy-lerian -n monitoring
 ```
 
-Fleet Management is off only if the output shows `enabled: false` under `fleetManagement`. It is on by default.
+Fleet Management is off only if the output shows `enabled: false` under `fleetManagement`. It is on by default. If a GitOps tool applies the chart, read the key in the values of your GitOps source: there may be no Helm release to query.
 
 ---
 
@@ -35,7 +35,7 @@ Fleet Management is off only if the output shows `enabled: false` under `fleetMa
 
 This applies to installs with `fleetManagement.enabled: false`.
 
-The upgrade writes a new node configuration. No pod template changes, so `helm upgrade` restarts no agent pod. The `config-reloader` sidecar loads the new file into the running agent.
+The upgrade writes a new node configuration. No pod template changes, so `helm upgrade` restarts no agent pod, unless you change `node.alloy.resources` in the same upgrade. In that case the pods are replaced by the upgrade itself, and you can skip the restart. The `config-reloader` sidecar loads the new file into the running agent.
 
 That load can hang the agent. The OTLP receiver changes, so it stops and waits for the calls in progress. A call in progress waits for the new exporter. The new exporter starts only after the load ends. In a real upgrade, one agent in three hung this way.
 
@@ -82,8 +82,9 @@ An old `size` in your values raises no error. It just has no effect. The smalles
 
 Who must act:
 
-- **You raised `size` to hold more data:** set `sizeBytes`, or the queue goes back to 12 MiB. There is no direct conversion from batches to bytes. Choose a value with [DIMENSIONAMENTO-FILA.md](DIMENSIONAMENTO-FILA.md) (in Portuguese). Raise the node memory limit with it, in `node.alloy.resources`.
-- **You never set `size`:** nothing to do.
+- **You raised `size` to hold more data:** set `sizeBytes`, or the queue goes back to 12 MiB. There is no direct conversion from batches to bytes. Choose a value with [DIMENSIONAMENTO-FILA.md](DIMENSIONAMENTO-FILA.md) (in Portuguese). Raise the node memory request and limit with it, in `node.alloy.resources`.
+- **A node agent handles more than about 50 log lines per second:** choose a `sizeBytes` the same way, even if you never set `size`. Above that rate the new default holds less time of logs than 2.0.10 did (calculated, not measured).
+- **All others:** nothing to do.
 
 | `sizeBytes` | Node memory limit |
 |-------------|-------------------|
@@ -101,7 +102,7 @@ These changes are in the node configuration that the chart renders with Fleet Ma
 
 **Batching is by bytes.** The separate batch step (200 ms or 512 items) is gone. The exporter batches. A batch leaves when it reaches 512 KiB, or after a wait of up to **5 s for logs and metrics** and **1 s for traces**. A batch is at most 8 MiB. Traces now have their own exporter, `otelcol.exporter.otlphttp.destino_traces`.
 
-**A full queue refuses the call.** The application gets HTTP `503`, or `unavailable` on gRPC. Its SDK tries again for a short time, then drops the data. In 2.0.10, the application got a success answer and the agent dropped the data. Metrics that the agent scrapes or derives itself are lost when refused.
+**A full queue refuses the call.** The application gets HTTP `503`, or `unavailable` on gRPC. Its SDK tries again for a short time, then drops the data. In 2.0.10, with the default `blockOnOverflow: false`, the application got a success answer and the agent dropped the data. Metrics that the agent scrapes or derives itself are lost when refused.
 
 **HTTP requests have a size limit of 12 MiB.** The limit on port 4318 is equal to `sizeBytes`, up to 20 MiB. A larger request gets `400` (`request body too large`), which the SDK does not retry. The limit counts the body after decompression.
 
@@ -115,7 +116,7 @@ These changes are in the node configuration that the chart renders with Fleet Ma
 
 **Do not upgrade with `--reuse-values`.** It keeps the 2.0.10 defaults. The list of kept metrics stays without the three new ones, and the span metrics cap stays at `20000`. A values file that is a full copy of the 2.0.10 values does the same. Pass a values file with only your own settings. You can also use `--reset-then-reuse-values` (Helm 3.14 or later). If you set your own `collection.selfMetricsAllowlist`, add the three names.
 
-**The span metrics cap is lower.** `spanMetrics.cardinalityLimit` goes from `20000` to `2000` for each pod. It matters only with `spanMetrics.enabled: true`, which is off by default. Combinations past the cap are folded into one series with `otel.metric.overflow="true"`. A flush costs about 1.1 KB for each combination, with all pods of the node added up. What does not fit in `sizeBytes` is lost. If you set a higher cap yourself, check that the flush still fits.
+**The span metrics cap is lower.** `spanMetrics.cardinalityLimit` goes from `20000` to `2000` for each pod. It matters only with `spanMetrics.enabled: true`, which is off by default. Combinations past the cap are folded into one series with `otel.metric.overflow="true"`. A flush costs about 1.1 KB for each combination, with all pods of the node added up. What does not fit in `sizeBytes` is lost. Check that the flush fits, also at the default cap: six pods at the cap on one node already pass 12 MiB.
 
 ---
 
@@ -133,7 +134,7 @@ The node pipeline comes from the configuration published to Fleet Management, no
 
 ## Migration steps
 
-1. With Fleet Management off, and a raised `destination.queue.size`: set `destination.queue.sizeBytes` and the node memory limit before the upgrade.
+1. With Fleet Management off, and a raised `destination.queue.size` or a busy node ([Queue size](#queue-size)): set `destination.queue.sizeBytes` and the node memory limit before the upgrade.
 2. If you upgrade with `--reuse-values`: change to a values file or to `--reset-then-reuse-values`.
 3. With Fleet Management off: upgrade, then restart the node agents.
 
@@ -181,13 +182,13 @@ for pod in $(kubectl get pods -n monitoring -l app.kubernetes.io/instance=alloy-
   echo "== $pod"
   kubectl port-forward -n monitoring "$pod" 12345:12345 >/dev/null &
   pf=$!
-  sleep 3
+  sleep 5
   curl -s -m 10 http://localhost:12345/metrics | grep '^otelcol_exporter_queue_capacity'
   kill "$pf"
 done
 ```
 
-Each pod must print six lines that end in `1.2582912e+07`. If you set `sizeBytes`, the lines show your value. A pod that prints nothing, or still shows `1000`, did not load the new configuration. Delete it with `kubectl delete -n monitoring <pod>`, then check again.
+Each pod must print six lines that end in `1.2582912e+07`. If you set `sizeBytes`, the lines show your value. A pod that prints nothing, or still shows `1000`, did not load the new configuration. Run the check again for a pod that prints nothing, because the port-forward can fail. If the result is the same, delete the pod with `kubectl delete -n monitoring <pod>`, then check again.
 
 ---
 
@@ -202,5 +203,7 @@ kubectl rollout restart daemonset/alloy-lerian-node -n monitoring
 kubectl rollout status daemonset/alloy-lerian-node -n monitoring
 ```
 
-Use the revision that ran 2.0.10. Then run the check in [Verify](#verify). On 2.0.10 the capacity is `1000`, or the `destination.queue.size` you had set.
+With a GitOps tool, set the chart version back in your GitOps source and sync instead of `helm rollback`.
+
+Use the revision that ran 2.0.10. Then run the check in [Verify](#verify). On 2.0.10 each pod prints three lines, and the capacity is `1000`, or the `destination.queue.size` you had set.
 <!-- {% endraw %} -->

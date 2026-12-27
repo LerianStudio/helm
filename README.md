@@ -184,7 +184,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Alloy Version |
 | :---: | :---: |
-| `2.0.10` | 1.18.1 |
+| `2.1.0` | 1.18.1 |
 -----------------
 
 ### Otel Collector Lerian

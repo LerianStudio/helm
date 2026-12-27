@@ -852,7 +852,7 @@ class StartupContract(unittest.TestCase):
         return self.caradhras_docs(patch)[2]
 
     FLOOR = {'image': {'tag': '2.9.0-beta.7'}, 'migrations': {'image': {'tag': '2.9.0-beta.7'}}}
-    ACCESS_KEYS = ('accessLock', 'accessKeyOnly', 'accessAllowlist', 'accessRailguard', 'accessMode',
+    ACCESS_KEYS = ('accessAllowlist', 'accessRailguard', 'accessMode',
                    'accessBootstrapKeys', 'accessIsolatedMigration', 'accessMdsFile')
     MDS = '{\n  "legalHeader": "synthetic",\n  "no": 1,\n  "nextUpdate": "2030-01-01",\n  "entries": []\n}\n'
     MDS_FLOOR = {'image': {'tag': '2.9.0-beta.10'}, 'migrations': {'image': {'tag': '2.9.0-beta.7'}}}
@@ -867,18 +867,27 @@ class StartupContract(unittest.TestCase):
             self.assertFalse([k for k in self.migrate_env(patch) if k.startswith('access')])
 
     def test_access_switches_render_only_when_on(self):
-        on = {'lock': True, 'keyOnly': True, 'allowlist': True, 'railguard': True, 'mode': 'homologation'}
+        on = {'allowlist': True, 'railguard': True, 'mode': 'homologation'}
         config = self.caradhras_config({'caradhras': {**self.FLOOR, 'access': on}})
-        for key in ('accessLock', 'accessKeyOnly', 'accessAllowlist', 'accessRailguard'):
+        for key in ('accessAllowlist', 'accessRailguard'):
             self.assertEqual(config['data'][key], 'true')
         self.assertEqual(config['data']['accessMode'], 'homologation')
         self.assertFalse([k for k in self.migrate_env({'caradhras': {**self.FLOOR, 'access': on}}) if k.startswith('access')])
-        config = self.caradhras_config({'caradhras': {**self.FLOOR, 'access': {'keyOnly': True, 'mode': 'production'}}})
-        self.assertEqual(config['data']['accessKeyOnly'], 'true')
-        self.assertFalse({'accessLock', 'accessAllowlist', 'accessRailguard'} & set(config['data']))
+        config = self.caradhras_config({'caradhras': {**self.FLOOR, 'access': {'allowlist': True, 'mode': 'production'}}})
+        self.assertEqual(config['data']['accessAllowlist'], 'true')
+        self.assertNotIn('accessRailguard', config['data'])
+
+    def test_access_lock_is_not_a_value(self):
+        refused = 'the access lock (lock, keyOnly) is no longer a value'
+        for field in ('lock', 'keyOnly'):
+            self.fails({'caradhras': {**self.FLOOR, 'access': {field: True, 'mode': 'homologation'}}}, refused)
+            config = self.caradhras_config({'caradhras': {**self.FLOOR, 'access': {field: False, 'mode': 'homologation'}}})
+            self.assertFalse({'accessLock', 'accessKeyOnly'} & set(config['data']))
+        for name in ('accessLock', 'accessKeyOnly'):
+            self.fails({'caradhras': {'extraEnvVars': {name: 'true'}}}, refused)
 
     def test_access_mode_passes_verbatim(self):
-        config = self.caradhras_config({'caradhras': {**self.FLOOR, 'access': {'lock': True, 'mode': 'staging'}}})
+        config = self.caradhras_config({'caradhras': {**self.FLOOR, 'access': {'railguard': True, 'mode': 'staging'}}})
         self.assertEqual(config['data']['accessMode'], 'staging')
 
     def test_access_bootstrap_keys_render_as_json(self):
@@ -928,8 +937,8 @@ class StartupContract(unittest.TestCase):
                    'caradhras.access.mds needs the Caradhras server image >= 2.9.0-beta.10')
 
     def test_access_needs_caradhras_with_the_isolated_seed(self):
-        fields = {'keyOnly': True, 'allowlist': True, 'railguard': True, 'bootstrapKeys': [{'credentialId': 'x'}],
-                  'isolatedMigration': True, 'mds': self.MDS, 'lock': True, 'mode': 'homologation'}
+        fields = {'allowlist': True, 'railguard': True, 'bootstrapKeys': [{'credentialId': 'x'}],
+                  'isolatedMigration': True, 'mds': self.MDS, 'mode': 'homologation'}
         for tag, which, (field, value) in itertools.product(('2.8.0', '2.9.0-beta.6', 'latest'), ('image', 'migrations'), fields.items()):
             old = {'image': {'tag': tag}} if which == 'image' else {'migrations': {'image': {'tag': tag}}}
             with self.subTest(tag=tag, old=old, field=field):
@@ -948,14 +957,14 @@ class StartupContract(unittest.TestCase):
         self.assertEqual(caradhras({'caradhras': {'access': None}}), caradhras({}))
 
     def test_access_chart_owned_names_refused(self):
-        self.fails({'caradhras': {'extraEnvVars': {'accessLock': 'true'}}}, 'caradhras.extraEnvVars.accessLock is chart-owned; use caradhras.access')
+        self.fails({'caradhras': {'extraEnvVars': {'accessMode': 'production'}}}, 'caradhras.extraEnvVars.accessMode is chart-owned; use caradhras.access')
         self.fails({'caradhras': {'migrations': {'extraEnvVars': {'accessIsolatedMigration': 'true'}}}}, 'chart-owned env')
 
     def test_init_user_refused_once_a_switch_is_on(self):
         init = {'enabled': True, 'adminPassword': 'render-only'}
         rc = {'identity': {'image': {'tag': '3.23.0-rc.6'}},
               'caradhras': {'image': {'tag': '2.9.0-beta.7'}, 'migrations': {'image': {'tag': '2.9.0-beta.7'}}}}
-        for switch in ('lock', 'keyOnly', 'allowlist', 'railguard'):
+        for switch in ('allowlist', 'railguard'):
             with self.subTest(switch=switch):
                 patch = copy.deepcopy(rc)
                 patch['auth'] = {'initUser': init}
@@ -966,15 +975,18 @@ class StartupContract(unittest.TestCase):
         self.succeeds(patch)
 
     def test_access_anchor_log_level(self):
-        def patch(level, on=True):
-            return {'caradhras': {**self.FLOOR, 'access': {'railguard': on, 'mode': 'homologation'},
+        def patch(level, mode='homologation'):
+            return {'caradhras': {**self.FLOOR, 'access': {'mode': mode},
                                   'extraEnvVars': {'LOG_LEVEL': level}}}
         for level in ('error', 'WARN', 'dpanic', ' fatal '):
             with self.subTest(level=level):
                 self.fails(patch(level), 'caradhras LOG_LEVEL above info drops the access_chain_anchor line')
         self.succeeds(patch('info'))
         self.succeeds(patch('debug'))
-        self.succeeds(patch('error', on=False))
+        self.succeeds(patch('error', mode=''))
+        # An organization can record its mode through the API and seal with none in the values.
+        self.fails({'caradhras': {**self.MDS_FLOOR, 'access': {'mds': self.MDS}, 'extraEnvVars': {'LOG_LEVEL': 'error'}}},
+                   'caradhras LOG_LEVEL above info drops the access_chain_anchor line')
 
     def test_webauthn_rp_reaches_caradhras_by_extra_env(self):
         config = self.caradhras_config({'caradhras': {'extraEnvVars': {

@@ -16,6 +16,8 @@
 
 ### 1. Access Lock Configuration
 
+> **Note:** `lock` and `keyOnly` were removed after 11.5.7, and setting either to `true` now fails the render. See "Access lock" in the chart README.
+
 This release introduces a comprehensive access control framework for Caradhras through the new `caradhras.access` configuration block. The access lock system provides four independent switches that control authentication and authorization behavior.
 
 **What changed:**

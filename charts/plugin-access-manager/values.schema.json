@@ -319,8 +319,6 @@
           "type": "object",
           "additionalProperties": true,
           "properties": {
-            "lock": {"type": "boolean"},
-            "keyOnly": {"type": "boolean"},
             "allowlist": {"type": "boolean"},
             "railguard": {"type": "boolean"},
             "mode": {"type": "string"},

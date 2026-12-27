@@ -23,7 +23,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.11.1` | 4.8.0 | 3.8.4 |
+| `11.12.0` | 4.8.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -63,7 +63,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `5.5.2` | 4.17.0 | 4.17.0 |
+| `5.5.3` | 4.17.1 | 4.17.1 |
 -----------------
 
 ### Plugin BR Bank Transfer 
@@ -76,7 +76,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | bankTransfer Version |
 | :---: | :---: |
-| `3.4.7` | 3.11.7 |
+| `3.4.8` | 3.11.9 |
 -----------------
 
 
@@ -109,7 +109,7 @@ The release bumps `jd-courier.image.tag`, which is the column below.
 
 | Chart Version | Br-Jd-Courier Version |
 | :---: | :---: |
-| `2.3.1` | 1.3.0 |
+| `2.3.2` | 1.3.1 |
 -----------------
 
 ### Plugin BR Pix Lerian
@@ -184,7 +184,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Alloy Version |
 | :---: | :---: |
-| `2.0.10` | 1.18.1 |
+| `2.1.0` | 1.18.1 |
 -----------------
 
 ### Otel Collector Lerian
@@ -352,7 +352,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.9` | 1.13.0 |
+| `4.0.10` | 1.14.0 |
 -----------------
 
 ### Lerian Common (Library)

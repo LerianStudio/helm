@@ -372,13 +372,13 @@ destination:
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `queue.size` | `1000` | Queue size for node role |
+| `queue.size` | `1000` | Queue size for node role, in batches. Charts after 2.0.10 ignore it and read `queue.sizeBytes`: see `docs/DIMENSIONAMENTO-FILA.md` |
 | `queue.singletonSize` | `5000` | Queue size for singleton role (deeper to handle event replay burst) |
 | `queue.consumers` | `10` | Number of concurrent consumers |
 | `queue.blockOnOverflow` | `false` | Whether to block on queue full (default: discard) |
 | `retry.maxElapsedTime` | `5m` | Maximum retry window before discarding |
 
-> **Warning:** `blockOnOverflow: false` means **records are discarded** when the queue is full, and the application receives `200 OK`. Measured: 1800 sends → 300 responses, 58 retries, **800 discards**. Enable `blockOnOverflow: true` only if the application tolerates blocking.
+> **Warning:** `blockOnOverflow: false` means **records are discarded** when the queue is full, and the application receives `200 OK`. Measured: 1800 sends → 300 responses, 58 retries, **800 discards**. Enable `blockOnOverflow: true` only if the application tolerates blocking. After 2.0.10, a full node queue refuses the call instead of discarding, once the new node configuration runs (published to Fleet, or Fleet off). `true` then applies only to the singleton; the node role never blocks.
 
 ---
 

@@ -984,6 +984,9 @@ class StartupContract(unittest.TestCase):
         self.succeeds(patch('info'))
         self.succeeds(patch('debug'))
         self.succeeds(patch('error', mode=''))
+        # An organization can record its mode through the API and seal with none in the values.
+        self.fails({'caradhras': {**self.MDS_FLOOR, 'access': {'mds': self.MDS}, 'extraEnvVars': {'LOG_LEVEL': 'error'}}},
+                   'caradhras LOG_LEVEL above info drops the access_chain_anchor line')
 
     def test_webauthn_rp_reaches_caradhras_by_extra_env(self):
         config = self.caradhras_config({'caradhras': {'extraEnvVars': {

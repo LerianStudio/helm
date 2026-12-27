@@ -19,8 +19,8 @@
 {{- fail (printf "caradhras.extraEnvVars.%s is chart-owned; use caradhras.access" $k) }}
 {{- end }}
 {{- end }}
-{{- if and (or $access.mode (include "plugin-caradhras.accessSwitchOn" .)) (has ($xevAll.LOG_LEVEL | default "" | toString | trim | lower) (list "warn" "warning" "error" "dpanic" "panic" "fatal")) }}
-{{- fail "caradhras LOG_LEVEL above info drops the access_chain_anchor line; keep it at info or below while caradhras.access has a mode or a switch" }}
+{{- if and (or $access.mode $access.mds) (has ($xevAll.LOG_LEVEL | default "" | toString | trim | lower) (list "warn" "warning" "error" "dpanic" "panic" "fatal")) }}
+{{- fail "caradhras LOG_LEVEL above info drops the access_chain_anchor line; keep it at info or below while caradhras.access has a mode or an mds payload" }}
 {{- end -}}
 kind: ConfigMap
 apiVersion: v1

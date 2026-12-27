@@ -12,7 +12,7 @@
 {{- include "plugin-caradhras.validateAccessImage" . -}}
 {{- $access := .Values.caradhras.access | default dict -}}
 {{- if or $access.lock $access.keyOnly (hasKey $xevAll "accessLock") (hasKey $xevAll "accessKeyOnly") }}
-{{- fail "caradhras: the access lock (lock, keyOnly) is no longer a value; the organization's first seal turns it on. Remove it from the values file" }}
+{{- fail "caradhras: the access lock (lock, keyOnly) is no longer a value; the organization's first seal turns it on. Remove it from the values file and run a Caradhras release that locks at the seal (chart README, Access lock)" }}
 {{- end }}
 {{- range $k := list "accessAllowlist" "accessRailguard" "accessMode" "accessBootstrapKeys" "accessIsolatedMigration" "accessMdsFile" }}
 {{- if hasKey $xevAll $k }}

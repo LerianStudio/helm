@@ -819,8 +819,8 @@ is set empty (see `docs/UPGRADE-8.6-to-9.2.md`).
 
 1. WebAuthn relying party: set `caradhras.extraEnvVars.webauthnRpId` and `caradhras.extraEnvVars.webauthnRpOrigins`. `webauthnRpOrigins` must list every UI that runs the ceremony, the console origin included, for example `webauthnRpId: example.test` and `webauthnRpOrigins: https://console.example.test`.
 2. New isolated-installation stack: `caradhras.migrations.skipRBACChain=true`, `caradhras.initDataFile=/isolated/init_data.json` (the minimal seed), `caradhras.access.isolatedMigration=true`, and `auth.initUser` enabled until the commit that turns the switches on.
-3. The access switches are preparatory. Every Caradhras release the floor admits answers 501 on the access request, seal and bootstrap ceremony endpoints, and boots only while no stored switch is configured off (`ApplyInstallAccessPolicy`), so turning a switch on is one-way: reverting the values leaves Caradhras refusing to start. Turn them on only in a test rig; keep them off everywhere else until a Caradhras release ships the access request and ceremony handlers.
-4. Keep the Caradhras `LOG_LEVEL` at `info` or below: a higher level drops the `access_chain_anchor` log line, and the render refuses it while a switch is on. The render also refuses `auth.initUser.enabled` while a switch is on.
+3. The lock and the security-key-only sign-in are not values: the organization's first seal turns both on, and two masters can turn the lock off. The only switches this file turns on are `caradhras.access.allowlist` and `.railguard`.
+4. Keep the Caradhras `LOG_LEVEL` at `info` or below: a higher level drops the `access_chain_anchor` log line, and the render refuses one set in `caradhras.extraEnvVars` whenever `caradhras.access.mode` is set or `allowlist` or `railguard` is on. The render also refuses `auth.initUser.enabled` while `allowlist` or `railguard` is on.
 
 #### Production: reach Caradhras over HTTPS
 

@@ -1,5 +1,14 @@
 # Plugin-access-manager Changelog
 
+## [11.6.0](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.6.0)
+
+🔄 Behavior changes:
+- The access lock has been removed from the plugin's values, so it is no longer part of the configuration shipped with `plugin-access-manager`. If your own configuration still refers to it, review that configuration before upgrading to `v11.6.0`. (#3816, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.5.7...plugin-access-manager-v11.6.0)
+
+---
+
 ## [11.5.7](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.7)
 
 🧰 Maintenance:

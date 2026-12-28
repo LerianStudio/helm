@@ -3,7 +3,7 @@
 # (entrypoint /postgres-migrations from Dockerfile.migrations) which applies the
 # embedded schema and exits. matcher v3+ is DETACHED: it checks migration compat
 # on boot and refuses to start against an unmigrated DB, and the app image ships
-# no migration binary. hook-weight -1 puts this after the PreSync Secret (-2) and
+# no migration binary. sync-wave -1 puts this after the PreSync Secrets (-2) and
 # before the main-sync matcher Deployment, so the app never boots unmigrated.
 # Single-tenant: MULTI_TENANT_ENABLED is left UNSET (the runner refuses MT=true;
 # the Tenant Manager owns tenant DB migrations).
@@ -22,7 +22,7 @@ metadata:
     {{- include "matcher-migrations.labels" . | nindent 4 }}
   annotations:
     argocd.argoproj.io/hook: PreSync
-    argocd.argoproj.io/hook-weight: "-1"
+    argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
 spec:
   backoffLimit: {{ .Values.migrations.backoffLimit | default 3 }}

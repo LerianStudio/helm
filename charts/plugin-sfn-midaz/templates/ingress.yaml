@@ -1,0 +1,14 @@
+{{- if and (index .Values "plugin-sfn-midaz").enabled (index .Values "plugin-sfn-midaz").ingress.enabled }}
+{{- $h := include "plugin-sfn-midaz.health" . | fromYaml }}
+{{- include "lerian-common.ingress" (dict
+      "context" .
+      "ingress" (index .Values "plugin-sfn-midaz").ingress
+      "global" (.Values.global).ingress
+      "subdomain" "plugin-sfn-midaz"
+      "name" (include "plugin-sfn-midaz.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "plugin-sfn-midaz.labels" (dict "context" . "component" (index .Values "plugin-sfn-midaz").name "name" (index .Values "plugin-sfn-midaz").name))
+      "healthcheck" $h.alb
+      "svcPort" (index .Values "plugin-sfn-midaz").service.port
+    ) }}
+{{- end }}

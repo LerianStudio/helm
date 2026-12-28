@@ -1,0 +1,10 @@
+{{- $h := include "plugin-sfn-midaz.health" . | fromYaml }}
+{{- if and (index .Values "plugin-sfn-midaz").enabled $h.pdb }}
+{{- include "lerian-common.pdb" (dict
+      "pdb" $h.pdb
+      "name" (include "plugin-sfn-midaz.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "plugin-sfn-midaz.labels" (dict "context" . "component" (index .Values "plugin-sfn-midaz").name "name" (index .Values "plugin-sfn-midaz").name))
+      "selector" (include "plugin-sfn-midaz.selectorLabels" (dict "context" . "name" (index .Values "plugin-sfn-midaz").name))
+    ) }}
+{{- end }}

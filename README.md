@@ -339,7 +339,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.0` | 6.1.0 |
+| `4.0.1` | 6.1.0 |
 -----------------
 
 ### Flowker

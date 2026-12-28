@@ -70,8 +70,9 @@ ficam em `ImagePullBackOff`. O bundle br-sisbajud + br-sta também precisa de le
 `mock-sta-server`.
 
 O token aparece na lista de processos enquanto o `kubectl` roda. Num host compartilhado, use um
-token dedicado a esse pull ou crie o Secret a partir de um arquivo com
-`--from-file=.dockerconfigjson=<arquivo> --type=kubernetes.io/dockerconfigjson`.
+token dedicado a esse pull ou rode
+`kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<arquivo>`,
+em que `<arquivo>` é um Docker config JSON com uma entrada `auths` só para o ghcr.io.
 
 ### Dev bundle
 

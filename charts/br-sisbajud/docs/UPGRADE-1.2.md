@@ -190,9 +190,9 @@ The 1.1.x native keys keep working. Move to the right-hand column to use the pro
 3. Provision `lerian.streaming.br-sisbajud.commands` (the topics Job does it by default), with the same partition count as the app topic.
 4. Drain `outbox_events` on the old build before switching topic generations (lib-streaming v3+ rollout in the application repository).
 
-### Step 2: Render with your current values, unchanged
+### Step 2: Render with your current values
 
-Keep your 1.1.x values. Pin the environment explicitly if you relied on the old default (`global.env.name`), remove the keys from [section 4](#4-keys-app-1x-no-longer-reads-are-dropped), and diff the render (next section). The expected difference is the new default keys plus the removed ones.
+Keep your 1.1.x values. If you relied on the old pull secret default, add `imagePullSecrets: [{name: ghcr-credential}]`. Pin the environment explicitly if you relied on the old default (`global.env.name`), remove the keys from [section 4](#4-keys-app-1x-no-longer-reads-are-dropped), and diff the render (next section). The expected difference is the new default keys plus the removed ones.
 
 ### Step 3: Move to the global-first shape (optional, recommended)
 
@@ -200,7 +200,10 @@ Move connection keys to `global.*` and the rest to the grouped parameters (see t
 
 ## Preview changes before upgrading
 
+The chart is not public. `GHCR_USERNAME` is the GitHub account Lerian granted read access to, and `GHCR_READ_TOKEN` is its token with the `read:packages` scope.
+
 ```bash
+echo "$GHCR_READ_TOKEN" | helm registry login ghcr.io -u "$GHCR_USERNAME" --password-stdin
 helm template br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version 1.1.0 -f my-values.yaml > before.yaml
 helm template br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version 1.2.0 -f my-values.yaml > after.yaml
 diff before.yaml after.yaml

@@ -43,7 +43,7 @@ $ kubectl create namespace br-sisbajud
 $ kubectl -n br-sisbajud create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
 ```
 
-The token is visible in the process list while `kubectl` runs. On a shared host, use a token dedicated to this pull, or create the Secret from a file with `--from-file=.dockerconfigjson=<file> --type=kubernetes.io/dockerconfigjson`.
+The token is visible in the process list while `kubectl` runs. On a shared host, use a token dedicated to this pull, or run `kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<file>`, where `<file>` is a Docker config JSON with an `auths` entry for ghcr.io only.
 
 Name the secret in `my-values.yaml`, or the pods stay in `ImagePullBackOff`:
 
@@ -317,11 +317,13 @@ The chart ships no topic bootstrap: the service creates its own topics in both m
 `values-dev.yaml` is a self-contained dev / evaluation install:
 
 ```console
+$ kubectl create namespace sisb-dev
+$ kubectl -n sisb-dev create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
 $ helm dependency update charts/br-sisbajud
 $ helm install br-sisbajud charts/br-sisbajud -f charts/br-sisbajud/values-dev.yaml -n sisb-dev --set 'imagePullSecrets[0].name=ghcr-pull'
 ```
 
-The images are not public: create the `sisb-dev` namespace and the `ghcr-pull` secret in it first (see [Install](#install)).
+The images are not public: [Install](#install) explains the read access behind `ghcr-pull`.
 
 It bundles, in the release namespace:
 

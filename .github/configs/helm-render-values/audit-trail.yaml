@@ -1,0 +1,19 @@
+# CI-ONLY render fixture for charts/audit-trail.
+#
+# NOT a production example and NOT a credential store. The values below are
+# self-describing placeholders that satisfy the chart's fail-loud gates:
+#   global.datastores.postgres.host — the migrations Job (on by default) refuses to render without one.
+#   global.streaming.brokers — the consumer is on by default and a single-tenant service refuses to boot without a broker.
+global:
+  datastores:
+    postgres:
+      host: "it-postgres.example"
+    redis:
+      host: "it-redis.example:6379"
+  streaming:
+    brokers: "it-broker.example:9093"
+    tlsEnabled: true
+
+audit-trail:
+  secrets:
+    POSTGRES_PASSWORD: "IT_POSTGRES_PASSWORD" # CI placeholder

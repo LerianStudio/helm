@@ -13,3 +13,5 @@ midaz
 plugin-br-sisbajud
 # charter pins the 1.0.0-beta.6 app until its first stable (Fred Amaral, owner decision 49, 2026-12-16).
 charter
+# audit-trail pins a beta app until its first stable.
+audit-trail

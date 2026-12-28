@@ -1218,7 +1218,9 @@
               "BALANCE_SYNC_FORK_BACKOFF_MAX_MS",
               "REDIS_PORT",
               "TRANSACTION_BATCH_MAX_SIZE",
-              "ALLOW_INSECURE_OTEL"
+              "ALLOW_INSECURE_OTEL",
+              "AUTH_M2M_INVERSION_ENABLED",
+              "AUTH_M2M_PRODUCT_FORWARD_ENABLED"
             ]
           }
         },

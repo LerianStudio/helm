@@ -1,5 +1,17 @@
 # Plugin-br-pix-jd Changelog
 
+## [0.9.8](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.8)
+
+🛠️ Fixes:
+- The `TRUSTED_PROXIES` setting is now rendered in the API configmap, so the value you configure is applied to the API. (#3787, @fredcamaral)
+
+🧰 Maintenance:
+- The Helm chart's `plugin-br-pix-jd` component was updated automatically to `1.10.0`. (#3685, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-jd-v0.9.7...plugin-br-pix-jd-v0.9.8)
+
+---
+
 ## [0.9.7](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-jd-v0.9.7)
 
 🧰 Maintenance:

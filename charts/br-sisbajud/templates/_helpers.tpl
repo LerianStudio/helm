@@ -703,7 +703,7 @@ STA_OBJECT_STORAGE_ENDPOINT: {{ include $osv (dict "context" $ "dedicated" $osDe
 {{ include $kv (dict "cm" $cm "p" $w.slaAlert "f" "scanInterval" "k" "SLA_ALERT_SCAN_INTERVAL" "d" "60") }}
 {{ include $kv (dict "cm" $cm "p" $w.returnFile "f" "enabled" "k" "RETURN_FILE_GENERATION_ENABLED" "d" "false") }}
 {{ include $kv (dict "cm" $cm "p" $w.returnFile "f" "scanInterval" "k" "RETURN_FILE_GENERATION_SCAN_INTERVAL" "d" "3600") }}
-{{ include $kv (dict "cm" $cm "p" $w.returnFile "f" "limit" "k" "RETURN_FILE_GENERATION_LIMIT" "d" "500") }}
+{{ include $kv (dict "cm" $cm "p" $w.returnFile "f" "limit" "k" "RETURN_FILE_GENERATION_LIMIT" "opt" true) }}
 {{ include $kv (dict "cm" $cm "p" $w.returnFile "f" "environment" "k" "RETURN_FILE_ENVIRONMENT" "d" "HOMOLOGATION") }}
 {{ include $kv (dict "cm" $cm "p" $w.informationReturnFile "f" "enabled" "k" "INFORMATION_RETURN_FILE_GENERATION_ENABLED" "d" "false") }}
 {{ include $kv (dict "cm" $cm "p" $w.informationReturnFile "f" "scanInterval" "k" "INFORMATION_RETURN_FILE_GENERATION_SCAN_INTERVAL" "d" "3600") }}

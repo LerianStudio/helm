@@ -1,0 +1,148 @@
+suite: audit-trail deployment
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: audit-trail
+  namespace: audit-trail
+set:
+  global.datastores.postgres.host: pg.example
+  global.datastores.redis.host: redis.example
+  audit-trail.image.tag: 9.9.9
+tests:
+  - it: runs non-root with a read-only root filesystem and no capabilities
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/lerianstudio/audit-trail:9.9.9
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            runAsGroup: 65532
+            runAsUser: 65532
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop: [ALL]
+
+  - it: probes the API port, which is the only port that answers
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value: {path: /readyz, port: 8080}
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value: {path: /health, port: 8080}
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet
+          value: {path: /health, port: 8080}
+      - lengthEqual:
+          path: spec.template.spec.containers[0].ports
+          count: 1
+
+  - it: renders no preStop hook, as the image has no shell
+    template: templates/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle
+
+  - it: sizes the grace period from the same numbers as the shutdown variables
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 55
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SHUTDOWN_DRAIN_DELAY, value: 15s}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SHUTDOWN_TIMEOUT, value: 30s}
+
+  - it: follows health.drainSeconds and health.shutdownSeconds
+    template: templates/deployment.yaml
+    set:
+      audit-trail.health.drainSeconds: 5
+      audit-trail.health.shutdownSeconds: 20
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 35
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SHUTDOWN_DRAIN_DELAY, value: 5s}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SHUTDOWN_TIMEOUT, value: 20s}
+
+  - it: runs two replicas, with no autoscaler to move them
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+
+  - it: refuses a tag older than the first one that has a migrations image
+    template: templates/service.yaml
+    set:
+      audit-trail.image.tag: 1.0.0-beta.20
+    asserts:
+      - failedTemplate:
+          errorPattern: "is below"
+
+  - it: exposes a ClusterIP service with the API port only
+    template: templates/service.yaml
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+      - equal:
+          path: spec.ports[0].port
+          value: 8080
+
+  - it: reads credentials from an existing secret when asked
+    template: templates/deployment.yaml
+    set:
+      audit-trail.useExistingSecret: true
+      audit-trail.existingSecretName: my-secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content: {secretRef: {name: my-secret}}
+
+  - it: refuses useExistingSecret without a secret name
+    template: templates/deployment.yaml
+    set:
+      audit-trail.useExistingSecret: true
+    asserts:
+      - failedTemplate:
+          errorPattern: existingSecretName is required
+
+  - it: reads the bundled passwords from the subchart Secrets
+    template: templates/deployment.yaml
+    set:
+      postgresql.enabled: true
+      postgresql.external: false
+      valkey.enabled: true
+      valkey.external: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom: {secretKeyRef: {name: audit-trail-postgresql, key: password}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom: {secretKeyRef: {name: audit-trail-valkey, key: valkey-password}}

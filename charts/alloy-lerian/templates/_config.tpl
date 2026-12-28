@@ -8,8 +8,9 @@ derives the wiring.
 
 Why the chain is closed: in this agent components form a graph through
 `output` references, not an ordered list. Swapping two stages produces no
-error — it produces telemetry without enrichment, silently. Three ordering
-constraints in this file were each verified by deliberately breaking them.
+error — it produces telemetry without enrichment, silently. The ordering
+constraint in this file (admission first) was verified by deliberately breaking
+it.
 
 Verified empirically against the pinned agent version (see the sanitisation
 evidence in the pre-dev artefacts):
@@ -69,6 +70,10 @@ livedebugging {
 // `fleetManagement.enabled: false` e o procedimento de DR — desligar faz este
 // template render a corrente completa outra vez. Ver docs/DR-SANITIZACAO.md.
 {{- else }}
+{{- $fila := int64 (.Values.destination.queue.sizeBytes | default 12582912) }}
+{{- if lt $fila 8388608 }}
+{{- fail (printf "\n\nalloy-lerian: `destination.queue.sizeBytes` = %d. O minimo e 8388608 (8 MiB, o maior lote).\n\nO padrao e 12582912; para outro valor: docs/DIMENSIONAMENTO-FILA.md.\n" $fila) }}
+{{- end }}
 
 otelcol.receiver.otlp "entrada" {
   grpc {
@@ -76,6 +81,10 @@ otelcol.receiver.otlp "entrada" {
   }
   http {
     endpoint = "0.0.0.0:4318"
+    // The queue refuses a call above its size with a retryable 503. This limit
+    // answers 400 instead. It counts the decompressed body, so it also refuses
+    // JSON that would fit the queue as protobuf.
+    max_request_body_size = "{{ min $fila 20971520 }}B"
 {{- if .Values.receiver.preserveLegacyTimeouts }}
     // Restores the pre-v1.18.0 behaviour of no timeout. Set only for an
     // application with long-lived connections that the new defaults cut.
@@ -106,9 +115,7 @@ otelcol.processor.memory_limiter "admissao" {
   }
 }
 
-// STAGE 2 — context enrichment. Must precede batching: the connection-based
-// association path reads the peer address, which batching discards. Getting
-// this wrong yields telemetry with no pod attribution and NO error.
+// STAGE 2 — context enrichment.
 //
 // Two tiers, first match wins. The resource-attribute tier is preferred; the
 // connection tier exists because not every application declares k8s.pod.ip.
@@ -275,18 +282,18 @@ otelcol.processor.filter "ruido" {
 {{- end }}
 
   output {
-    metrics = [otelcol.processor.batch.agrupamento.input]
+    metrics = [otelcol.exporter.otlphttp.destino.input]
     logs    = [otelcol.processor.transform.sanitizacao.input]
 {{- if .Values.spanMetrics.enabled }}
     // Traces fan out: the span itself continues to the destination unchanged,
     // AND feeds the RED derivation. The concentrator downstream sees no
     // difference in the trace stream.
     traces  = [
-      otelcol.processor.batch.agrupamento.input,
+      otelcol.exporter.otlphttp.destino_traces.input,
       otelcol.connector.spanmetrics.red.input,
     ]
 {{- else }}
-    traces  = [otelcol.processor.batch.agrupamento.input]
+    traces  = [otelcol.exporter.otlphttp.destino_traces.input]
 {{- end }}
   }
 }
@@ -308,9 +315,6 @@ otelcol.processor.filter "ruido" {
 // exclusion (health probes, namespaces outside the perimeter), where the metric
 // SHOULD exclude too — not sampling, where it must not. Adding a tail sampler
 // downstream means moving this connector ahead of it.
-//
-// Feeds the batch stage rather than the exporter directly, so the derived
-// metrics get the same batching as everything else.
 otelcol.connector.spanmetrics "red" {
   histogram {
     explicit {
@@ -337,16 +341,25 @@ otelcol.connector.spanmetrics "red" {
   metrics_flush_interval = {{ include "alloy-lerian.spanMetricsFlushInterval" . }}
 {{- if gt (int .Values.spanMetrics.cardinalityLimit) 0 }}
 
-  // Runaway guard. Past this many distinct dimension combinations, further ones
-  // fold into a single entry labelled otel.metric.overflow="true" — visible at
-  // the destination, not discarded in silence. It exists mainly because
-  // span_name is an unavoidable dimension and a badly named span in one service
-  // is enough to blow up cardinality.
+  // Runaway guard, counted per pod: further combinations fold into one entry
+  // labelled otel.metric.overflow="true". span_name is always a dimension.
   aggregation_cardinality_limit = {{ int .Values.spanMetrics.cardinalityLimit }}
 {{- end }}
 
   output {
-    metrics = [otelcol.processor.batch.agrupamento.input]
+    metrics = [otelcol.processor.batch.red.input]
+  }
+}
+
+// Splits the flush, which is one call for the whole node: the exporter queue
+// refuses a call above its size.
+otelcol.processor.batch "red" {
+  timeout             = "0s"
+  send_batch_size     = 1024
+  send_batch_max_size = 1024
+
+  output {
+    metrics = [otelcol.exporter.otlphttp.destino.input]
   }
 }
 {{- end }}
@@ -358,21 +371,7 @@ otelcol.connector.spanmetrics "red" {
 // is exactly why correctness cannot depend on this mechanism reporting failure.
 // The delivery gate asserts each rule against a known input and expected
 // output, and blocks release on mismatch.
-{{ include "alloy-lerian.config.sanitizacao" (dict "nome" "sanitizacao" "saida" "otelcol.processor.batch.agrupamento.input") }}
-// STAGE 7 — batching. Must be last: enrichment operates on individual records,
-// and batching destroys the connection context stage 2 depends on.
-otelcol.processor.batch "agrupamento" {
-  timeout             = "200ms"
-  send_batch_size     = 512
-  send_batch_max_size = 1024
-
-  output {
-    metrics = [otelcol.exporter.otlphttp.destino.input]
-    logs    = [otelcol.exporter.otlphttp.destino.input]
-    traces  = [otelcol.exporter.otlphttp.destino.input]
-  }
-}
-
+{{ include "alloy-lerian.config.sanitizacao" (dict "nome" "sanitizacao" "saida" "otelcol.exporter.otlphttp.destino.input") }}
 // EXIT — to the central concentrator. Queue and retry are mandatory: without
 // them any blip in the destination is definitive, unrecorded loss.
 //
@@ -380,9 +379,16 @@ otelcol.processor.batch "agrupamento" {
 // are retryable, everything else is permanent and discarded immediately. So a
 // rejected credential (401/403) causes continuous silent loss, not a growing
 // queue — which is why permanent discard is alerted separately.
-otelcol.exporter.otlphttp "destino" {
+//
+// The exporter batches, by bytes: a batch cannot outgrow the queue or the 10 MB
+// request limit of the gateway. Two exporters because the wait belongs to the
+// exporter. Traces wait 1s only: tail sampling at the destination decides seconds
+// after the root span arrives, and later spans miss the decision.
+{{- range $nome, $espera := dict "destino" "5s" "destino_traces" "1s" }}
+
+otelcol.exporter.otlphttp {{ $nome | quote }} {
   client {
-    endpoint = {{ include "alloy-lerian.destinationEndpointRef" . }}
+    endpoint = {{ include "alloy-lerian.destinationEndpointRef" $ }}
 {{- if $authenticated }}
     headers = {
       "x-api-key" = sys.env("ALLOY_DESTINATION_CREDENTIAL"),
@@ -392,43 +398,30 @@ otelcol.exporter.otlphttp "destino" {
 
   sending_queue {
     enabled       = true
-    queue_size    = {{ .Values.destination.queue.size | default 1000 }}
-    num_consumers = {{ .Values.destination.queue.consumers | default 10 }}
-    // NAO bloquear no overflow: a contrapressao se propagaria as aplicacoes do
-    // cliente, e isso nao cabe a nos impor. Telemetria e auxiliar; a transacao e
-    // o negocio. Um coletor que trava o ledger porque o destino esta fora e uma
-    // troca ruim.
-    //
-    // ⚠️ E O CUSTO DISSO, MEDIDO, precisa estar visivel: fila cheia significa
-    // DESCARTE, e a aplicacao recebe 200 — ela considera entregue o que foi
-    // jogado fora. Com a fila padrao (1000) e o destino fora:
-    //
-    //   1800 envios -> 300 respostas 200, 58 retries, 800 DESCARTES
-    //   level=error "Exporting failed. Rejecting data." error="sending queue is full"
-    //
-    // Quanto a fila aguenta, com linha media de 909 bytes medida em producao:
-    // ~17 min em ambiente interno, ~18 s em cliente A (prd), ~1,7 s em cliente B (prd).
-    //
-    // ⚠️ Logo a fila NAO e a protecao para cliente de alto volume. O que torna
-    // essa perda percebida e o ALERTA de saturacao (`otelcol_exporter_queue_size`
-    // sobre `_capacity`), nao o tamanho da fila. Sem ele o dado some em silencio.
-    //
-    // ⚠️ A mesma evidencia aparece no values, no comentario de `singletonSize`:
-    // 256 eventos perdidos em cluster interno por fila cheia. Aumentar a fila adiou
-    // aquele caso; nao resolveu a classe do problema.
-    //
-    // `destination.queue.blockOnOverflow: true` inverte para contrapressao. Use
-    // apenas onde a aplicacao tolerar bloqueio — nao e o padrao por decisao.
-    block_on_overflow = {{ if kindIs "invalid" .Values.destination.queue.blockOnOverflow }}false{{ else }}{{ .Values.destination.queue.blockOnOverflow }}{{ end }}
+    sizer         = "bytes"
+    queue_size    = {{ $fila }}
+    num_consumers = {{ $.Values.destination.queue.consumers | default 10 }}
+    // Fila cheia recusa o envio na hora (503): o SDK da aplicacao tenta de novo em
+    // segundo plano e a transacao nao espera. Bloquear seguraria o envio aberto.
+    // O ALERTA de saturacao (`otelcol_exporter_queue_size` sobre `_capacity`) torna a perda visivel.
+    block_on_overflow = false
+
+    batch {
+      flush_timeout = {{ $espera | quote }}
+      sizer         = "bytes" // not inherited from the queue: the default counts items
+      min_size      = 524288  // 4% of the default queue, under the 5% the saturation alert reads
+      max_size      = 8388608
+    }
   }
 
   retry_on_failure {
     enabled          = true
     initial_interval = "5s"
     max_interval     = "30s"
-    max_elapsed_time = {{ .Values.destination.retry.maxElapsedTime | default "5m" | quote }}
+    max_elapsed_time = {{ $.Values.destination.retry.maxElapsedTime | default "5m" | quote }}
   }
 }
+{{- end }}
 {{- if (.Values.collection).containerUsage }}
 
 // ===========================================================================
@@ -939,15 +932,13 @@ otelcol.exporter.otlphttp "destino" {
   // carry a burst that steady-state sizing does not cover. The node role never
   // sees this — applications push at their own pace.
   //
-  // Deeper queue than the node role for that reason. Still bounded: a burst that
+  // Deep queue, counted in requests, for that reason. Still bounded: a burst that
   // outlasts the queue should drop rather than grow without limit.
   sending_queue {
     enabled       = true
     queue_size    = {{ .Values.destination.queue.singletonSize | default 5000 }}
     num_consumers = {{ .Values.destination.queue.consumers | default 10 }}
-    // Mesma razao do papel node: contrapressao nao e nossa para impor. E o mesmo
-    // custo — fila cheia descarta em silencio, e o alerta de saturacao e o que
-    // torna isso percebido. Ver o comentario extenso la.
+    // Fila cheia descarta aqui: nenhuma aplicacao esta esperando para tentar de novo.
     block_on_overflow = {{ if kindIs "invalid" .Values.destination.queue.blockOnOverflow }}false{{ else }}{{ .Values.destination.queue.blockOnOverflow }}{{ end }}
   }
 

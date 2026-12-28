@@ -30,7 +30,8 @@ config:
   ENVIRONMENT_NAME: ""
   # byoc in the client's cloud, saas on Lerian Cloud (refuses non-TLS datastores).
   DEPLOYMENT_MODE: "byoc"
-  # One organization per Courier deployment.
+  # One organization per Courier deployment. Only images up to 1.2.x read it;
+  # keep it to be able to return to one.
   ORGANIZATION_IDS: ""
   POSTGRES_HOST: ""
   POSTGRES_USER: ""
@@ -44,7 +45,9 @@ config:
   # goes in the Secret. README "Access Manager".
   IDP_HOST: ""
   IDP_M2M_CLIENT_ID: ""
-  # The Secrets Manager region of the engine credentials (default us-east-1).
+  # The Secrets Manager region of the engine credentials. Empty: images up to
+  # 1.2.x use us-east-1; 1.3.0 tries AWS_DEFAULT_REGION and the AWS config
+  # profile first.
   AWS_REGION: ""
   # Single-tenant SPB roles: JD's SPB address (https in production) and codes;
   # JD_PASSWORD goes in the Secret. JD_SOAP_PATH defaults to /soap.

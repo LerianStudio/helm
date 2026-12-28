@@ -1,0 +1,10 @@
+{{- if and (index .Values "audit-trail").enabled (index .Values "audit-trail").pdb.enabled }}
+{{- include "lerian-common.pdb" (dict
+      "pdb" (merge (dict "annotations" (index .Values "audit-trail").pdb.annotations) (include "audit-trail.api.health" . | fromYaml).pdb)
+      "name" (include "audit-trail.fullname" .)
+      "namespace" (include "global.namespace" .)
+      "labels" (include "audit-trail.labels" (dict "context" . "component" (index .Values "audit-trail").name "name" (index .Values "audit-trail").name))
+      "selector" (include "audit-trail.selectorLabels" (dict "context" . "component" (index .Values "audit-trail").name "name" (index .Values "audit-trail").name))
+      "minAvailableDefault" 1
+    ) }}
+{{- end }}

@@ -1,5 +1,17 @@
 # Alloy-lerian Changelog
 
+## [2.1.0](https://github.com/LerianStudio/helm/releases/tag/alloy-lerian-v2.1.0)
+
+🔄 Behavior changes:
+- alloy-lerian now batches logs and metrics for 5 seconds, so they may reach their destination a few seconds later than before. (#3771, @fredcamaral)
+
+🧰 Maintenance:
+- Documentation now includes an upgrade guide for `2.0.10`. (#3081, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/alloy-lerian-v2.0.10...alloy-lerian-v2.1.0)
+
+---
+
 ## [2.0.10](https://github.com/LerianStudio/helm/releases/tag/alloy-lerian-v2.0.10)
 
 Features:

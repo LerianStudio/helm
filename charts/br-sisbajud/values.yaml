@@ -352,6 +352,7 @@ brSisbajud:
   #   kekRewrapBackfill:     { enabled, scanInterval, batchSize }
   #   slaAlert:              { enabled, scanInterval }
   #   returnFile:            { enabled, scanInterval, limit, environment }
+  #                          limit unset = the app default of the deployed image
   #   informationReturnFile: { enabled, scanInterval, limit }
   #   processingLockReaper:  { enabled, intervalSec }
   # (The monolith's executor-side workers — execution, reconciliation,

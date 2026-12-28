@@ -1,5 +1,77 @@
 # Product-console Changelog
 
+## [4.5.38](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.38)
+
+🧰 Maintenance:
+- Updated the product-console Helm chart components to `3.34.1` through an automated update. (#3798, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.37...product-console-v4.5.38)
+
+---
+
+## [4.5.37](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.37)
+
+🧰 Maintenance:
+- Automated update of the product-console Helm chart components to `3.34.0`. (#3793, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.36...product-console-v4.5.37)
+
+---
+
+## [4.5.36](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.36)
+
+🧰 Maintenance:
+- Updated product-console to version `3.33.0` through an automated release update. (#3785, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.35...product-console-v4.5.36)
+
+---
+
+## [4.5.35](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.35)
+
+🧰 Maintenance:
+- Automated update of the product-console Helm chart component to version `3.32.1`. (#3774, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.34...product-console-v4.5.35)
+
+---
+
+## [4.5.34](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.34)
+
+🧰 Maintenance:
+- Automated update of the product-console Helm chart components to `3.32.0`. (#3758, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.33...product-console-v4.5.34)
+
+---
+
+## [4.5.33](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.33)
+
+🧰 Maintenance:
+- Automated update of the Helm chart components to `product-console@3.31.1`. (#3748, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.32...product-console-v4.5.33)
+
+---
+
+## [4.5.32](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.32)
+
+🧰 Maintenance:
+- Automated Helm chart component update that bumps product-console to `3.31.0`. (#3746, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.31...product-console-v4.5.32)
+
+---
+
+## [4.5.31](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.31)
+
+🧰 Maintenance:
+- Updated the `product-console` Helm chart components through automated updates to `3.27.1`, `3.28.0`, `3.29.0` and `3.30.0`. (#3686, #3691, #3693, #3728, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/product-console-v4.5.30...product-console-v4.5.31)
+
+---
+
 ## [4.5.30](https://github.com/LerianStudio/helm/releases/tag/product-console-v4.5.30)
 
 🧰 Maintenance:

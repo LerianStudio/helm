@@ -1,0 +1,108 @@
+{{- $m := .Values.migrations | default dict -}}
+{{- if $m.enabled }}
+{{- /* The service image is distroless and cannot apply its own /migrations: this hook Job runs the
+   audit-trail-migrations runner. post-install/upgrade (helm) and Sync (ArgoCD), so the Job reads this
+   release's Secret; the Job name carries no tag, hook-delete recreates it (spec.template is immutable). */ -}}
+{{- $w := (index .Values "audit-trail") -}}
+{{- if not $w.enabled }}{{ fail "audit-trail: migrations.enabled requires audit-trail.enabled" }}{{ end }}
+{{- $repo := trim (toString (dig "image" "repository" "" $m)) -}}
+{{- if not $repo }}
+{{- fail "audit-trail: migrations.enabled=true needs migrations.image.repository. There is NO default: the application image is gcr.io/distroless/static with no `migrate` binary and no shell, so it cannot run this Job. Set migrations.image.repository (ghcr.io/lerianstudio/audit-trail-migrations) or disable the Job with migrations.enabled=false." }}
+{{- end }}
+{{- $cm := include "audit-trail.configmap" . | fromYaml -}}
+{{- $pg := .Values.postgresql | default dict -}}
+{{- $pgInternal := and (ne (toString $pg.enabled) "false") (not $pg.external) -}}
+{{- $d := include "audit-trail.datastoreDefaults" . | fromYaml -}}
+{{- $host := (dig "postgres" "host" "" $m) | default (include "lerian-common.datastore.value" (dict "context" . "configmap" $cm "type" "postgres" "field" "host" "nativeKey" "POSTGRES_HOST" "default" $d.pgHost) | default $d.pgHost) -}}
+{{- $port := (dig "postgres" "port" "" $m) | default (include "lerian-common.datastore.value" (dict "context" . "configmap" $cm "type" "postgres" "field" "port" "nativeKey" "POSTGRES_PORT" "default" "5432")) -}}
+{{- $user := (dig "postgres" "user" "" $m) | default (include "lerian-common.datastore.value" (dict "context" . "configmap" $cm "type" "postgres" "field" "user" "nativeKey" "POSTGRES_USER" "default" "audit-trail")) -}}
+{{- $database := (dig "postgres" "database" "" $m) | default (include "lerian-common.cfgValue" (dict "configmap" $cm "nativeKey" "POSTGRES_NAME" "params" (dict) "field" "name" "default" "audit-trail")) -}}
+{{- $sslMode := (dig "postgres" "sslMode" "" $m) | default (include "lerian-common.datastore.value" (dict "context" . "configmap" $cm "type" "postgres" "field" "ssl" "nativeKey" "POSTGRES_SSLMODE" "default" $d.pgSsl)) -}}
+{{- if not $host }}{{ fail "audit-trail: migrations need a Postgres host — set migrations.postgres.host or global.datastores.postgres.host" }}{{ end }}
+{{- /* The password follows the workload's branch: a bundled subchart Secret, else this chart's Secret. */ -}}
+{{- $secretOverride := (dig "postgres" "passwordSecret" "name" "" $m) -}}
+{{- $useBundledSecret := and (not $secretOverride) $pgInternal -}}
+{{- $appSecret := include "audit-trail.fullname" . -}}
+{{- if $w.useExistingSecret }}{{- $appSecret = $w.existingSecretName -}}{{- end -}}
+{{- $secretName := $secretOverride | default $appSecret -}}
+{{- $secretKey := (dig "postgres" "passwordSecret" "key" "POSTGRES_PASSWORD" $m) -}}
+{{- $jobName := printf "%s-migrations" (include "audit-trail.fullname" .) | trunc 63 | trimSuffix "-" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $jobName }}
+  namespace: {{ include "global.namespace" . }}
+  labels:
+    {{- include "audit-trail.labels" (dict "context" . "component" "migrations" "name" "migrations") | nindent 4 }}
+  annotations:
+    {{- /* ArgoCD Sync hook: excluded from the app's desired-state diff, so a
+       recreated Job never holds the Application OutOfSync. HookSucceeded removes
+       the Job once it completes; BeforeHookCreation clears a same-named leftover
+       before a re-sync recreates it (a Job spec is immutable, so recreate — not
+       patch — is required on a chart-only bump). Re-running is safe: golang-migrate
+       tracks progress in schema_migrations. */}}
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    {{- with $m.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  backoffLimit: {{ if hasKey $m "backoffLimit" }}{{ $m.backoffLimit }}{{ else }}3{{ end }}
+  activeDeadlineSeconds: {{ $m.activeDeadlineSeconds | default 600 }}
+  ttlSecondsAfterFinished: {{ $m.ttlSecondsAfterFinished | default 600 }}
+  template:
+    metadata:
+      labels:
+        {{- include "audit-trail.selectorLabels" (dict "context" . "component" "migrations" "name" "migrations") | nindent 8 }}
+        {{- with .Values.commonLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with ($m.imagePullSecrets | default $w.imagePullSecrets) }}
+      {{- include "lerian-common.imagePullSecrets" . | nindent 6 }}
+      {{- end }}
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ $m.waitImage | default "busybox:1.37" | quote }}
+          command:
+            - /bin/sh
+            - -ec
+            - >-
+              until nc -z {{ $host }} {{ $port }}; do
+                echo "waiting for postgres {{ $host }}:{{ $port }}"; sleep 5;
+              done
+          securityContext:
+            {{- toYaml $w.securityContext | nindent 12 }}
+      containers:
+        - name: migrations
+          image: "{{ $repo }}:{{ dig "image" "tag" "" $m | default (regexReplaceAll "@.*" (include "audit-trail.defaultTag" .) "") }}"
+          imagePullPolicy: {{ dig "image" "pullPolicy" "IfNotPresent" $m }}
+          env:
+            - name: POSTGRES_HOST
+              value: {{ $host | quote }}
+            - name: POSTGRES_PORT
+              value: {{ $port | quote }}
+            - name: POSTGRES_USER
+              value: {{ $user | quote }}
+            - name: POSTGRES_NAME
+              value: {{ $database | quote }}
+            - name: POSTGRES_SSLMODE
+              value: {{ $sslMode | quote }}
+            {{- if $useBundledSecret }}
+            {{- include "audit-trail.infraSecretRef" (dict "context" . "subchart" "postgresql" "key" "password" "envName" "POSTGRES_PASSWORD") | nindent 12 }}
+            {{- else }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ $secretKey }}
+            {{- end }}
+          securityContext:
+            {{- toYaml $w.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml ($m.resources | default (dict "requests" (dict "cpu" "50m" "memory" "64Mi") "limits" (dict "memory" "256Mi"))) | nindent 12 }}
+{{- end }}

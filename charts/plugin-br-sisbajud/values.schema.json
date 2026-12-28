@@ -185,6 +185,7 @@
               "SWAGGER_TITLE",
               "SWAGGER_VERSION",
               "SYSTEMPLANE_ENABLED",
+              "TED_BASE_URL",
               "TLS_TERMINATED_UPSTREAM",
               "TRUSTED_PROXIES",
               "VAULT_ADDR",
@@ -367,7 +368,7 @@
                   ]
                 }
               ],
-              "description": "MENSAGERIA_PERMANENT_BLOCK_ENABLED (default false; needs global.streaming.enabled=true written and brokers, inbound auth on, single tenant and the result emitter not false). Never turns the stream on."
+              "description": "MENSAGERIA_PERMANENT_BLOCK_ENABLED (default false; needs global.streaming.enabled=true written and brokers, inbound auth on and the result emitter not false; multi-tenant also needs image >= 1.6.0 (stable) or >= 2.0.0-beta.32 (pre-release, not 2.0.0-rc.1)). Never turns the stream on."
             }
           }
         },
@@ -389,7 +390,7 @@
                   ]
                 }
               ],
-              "description": "DIRECT_PERMANENT_BLOCK_ENABLED (default true; needs global.streaming.brokers, inbound auth on and single tenant; false otherwise)."
+              "description": "DIRECT_PERMANENT_BLOCK_ENABLED (default true; needs global.streaming.brokers, inbound auth on and single tenant; false otherwise, multi-tenant included)."
             },
             "permanentRefreshEvery": {
               "type": "string",

@@ -1943,3 +1943,13 @@ rabbitmq:
 # OTEL_EXPORTER_OTLP_ENDPOINT to an external collector for production.
 otel-collector-lerian:
   enabled: false
+
+# -- Prometheus Operator alerts. Off by default: a cluster without the Operator
+# has no PrometheusRule resource. Renders the SPI alerts
+# for a parked inbound credit, a failing blocked-Pix release and a parked MED return.
+monitoring:
+  prometheusRule:
+    # -- Render the PrometheusRule
+    enabled: false
+    # -- Extra labels on the PrometheusRule (the Operator selects rules by label and by namespace)
+    labels: {}

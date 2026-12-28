@@ -1,4 +1,4 @@
-JD Courier {{ .Chart.AppVersion }} — roles rendered:
+JD Courier {{ include "br-jd-courier.image" . }} — roles rendered:
 {{- range $key, $role := dict "spbConsumer" "spb-consumer" "spbSender" "spb-sender" "pixIngress" "pix-ingress" "admin" "admin" }}
 {{- $values := index $.Values.roles $key }}
   {{ $role }}: {{ if $values.enabled }}{{ $values.replicas }} replica(s){{ else }}disabled{{ end }}

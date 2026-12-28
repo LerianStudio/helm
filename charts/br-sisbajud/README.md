@@ -184,7 +184,7 @@ The chart always sets `HEALTH_PORT` to `8099`, declares the container port `heal
 | `sta.documentTypeAjud302` / `documentTypeAjud309` / `documentTypeAjud302b` | `STA_DOCUMENT_TYPE_AJUD302` / `STA_DOCUMENT_TYPE_AJUD309` / `STA_DOCUMENT_TYPE_AJUD302B` | `AJUD302` / `AJUD309` / `AJUD302B` |
 | `workers.kekRewrapBackfill.{enabled,scanInterval,batchSize}` | `KEK_REWRAP_BACKFILL_*` | `false` / `300` / `100` |
 | `workers.slaAlert.{enabled,scanInterval}` | `SLA_ALERT_*` | `false` / `60` |
-| `workers.returnFile.{enabled,scanInterval,limit,environment}` | `RETURN_FILE_GENERATION_*`, `RETURN_FILE_ENVIRONMENT` | `false` / `3600` / `500` / `HOMOLOGATION` |
+| `workers.returnFile.{enabled,scanInterval,limit,environment}` | `RETURN_FILE_GENERATION_*`, `RETURN_FILE_ENVIRONMENT` | `false` / `3600` / unset (the app default applies) / `HOMOLOGATION` |
 | `workers.informationReturnFile.{enabled,scanInterval,limit}` | `INFORMATION_RETURN_FILE_GENERATION_*` | `false` / `3600` / `500` |
 | `workers.processingLockReaper.{enabled,intervalSec}` | `PROCESSING_LOCK_REAPER_*` | `true` / `300` |
 | `outbox.enabled` / `tableName` | `OUTBOX_ENABLED` / `OUTBOX_TABLE_NAME` | `true` / `outbox_events` |

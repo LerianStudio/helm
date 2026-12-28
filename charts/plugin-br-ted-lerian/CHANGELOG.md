@@ -1,5 +1,26 @@
 # Plugin-br-ted-lerian Changelog
 
+## [1.4.1](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.4.1)
+
+🛠️ Fixes:
+- The alert shown when a TED transfer is refused now names the new ways out, so you can see which options are available to proceed. (#3762, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-ted-lerian-v1.4.0...plugin-br-ted-lerian-v1.4.1)
+
+---
+
+## [1.4.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.4.0)
+
+✨ Features:
+- Alerts are now raised when a TED posting is refused, so you are notified of refused postings. (#3738, @fredcamaral)
+
+🧰 Maintenance:
+- Documentation was added: a Helm upgrade guide for `v1.3.0` and a description of the antifraud destination lists. (#3322, @lerian-studio-midaz-push-bot; #3346, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-ted-lerian-v1.3.0...plugin-br-ted-lerian-v1.4.0)
+
+---
+
 ## [1.3.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-ted-lerian-v1.3.0)
 
 Features:

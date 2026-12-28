@@ -1,5 +1,35 @@
 # Midaz Changelog
 
+## [11.12.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.12.0)
+
+⚠️ Breaking changes / action required:
+- When authentication is enabled, midaz now requires an address to be configured for it. Before upgrading, check every deployment that has authentication enabled and set this address, because a configuration without it is no longer accepted. The change does not name the setting, so check the configuration reference for its name. (#3805, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.11.1...midaz-v11.12.0)
+
+---
+
+## [11.11.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.11.1)
+
+🛠️ Fixes:
+- The `max_locks_per_transaction` setting has been raised, and a retired configuration key has been removed. (#3712, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.11.0...midaz-v11.11.1)
+
+---
+
+## [11.11.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.11.0)
+
+⚠️ Breaking changes / action required:
+- The chart now ships `midaz-ledger`, `midaz-tracer`, `midaz-ledger-migrations` and `midaz-tracer-migrations` at `4.8.0`. This update introduces new environment variables that may require configuration, so review the release's configuration changes and set any that apply to your deployment before upgrading. (#3683, @lerian-studio-midaz-push-bot)
+
+✨ Features:
+- Added a values profile for deploying only the tracer, so you can install it without the rest of the stack. (#3710, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.10.0...midaz-v11.11.0)
+
+---
+
 ## [11.10.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.10.0)
 
 🔄 Behavior changes:

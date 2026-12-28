@@ -91,6 +91,8 @@ EXECUTOR_ENABLED: {{ $exOn | quote }}
 {{- end }}
 {{- include $kv (dict "cm" $cm "p" $ex "f" "resultMaxAttempts" "k" "EXECUTOR_RESULT_MAX_ATTEMPTS" "d" "12") }}
 {{- include $kv (dict "cm" $cm "p" $ex "f" "orderSweepEnabled" "k" "EXECUTOR_ORDER_SWEEP_ENABLED" "d" "false") }}
+# --- Executor: TED plugin (external judicial transfer; emitted only when set) -----
+{{- include $kv (dict "cm" $cm "p" ($s.ted | default dict) "f" "baseUrl" "k" "TED_BASE_URL" "opt" true) }}
 # --- Direct channel: drainer alarms + permanent-block switch ----------------------
 {{- include $kv (dict "cm" $cm "p" $exDirect "f" "drainerInfraAlarmThreshold" "k" "EXECUTOR_DIRECT_DRAINER_INFRA_ALARM_THRESHOLD" "d" "3") }}
 {{- include $kv (dict "cm" $cm "p" $exDirect "f" "purgeEligibleAlarmAfter" "k" "EXECUTOR_DIRECT_PURGE_ELIGIBLE_ALARM_AFTER" "d" "168h") }}

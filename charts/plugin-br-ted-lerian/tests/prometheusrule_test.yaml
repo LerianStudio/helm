@@ -1,0 +1,50 @@
+suite: refused postings alert
+templates:
+  - templates/prometheusrule.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing when the release values have no monitoring block
+    set:
+      monitoring: null
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders the refused postings group when enabled
+    set:
+      monitoring.prometheusRule.enabled: true
+      monitoring.prometheusRule.labels: {release: kube-prometheus-stack}
+    asserts:
+      - isKind:
+          of: PrometheusRule
+      - equal:
+          path: metadata.labels.release
+          value: kube-prometheus-stack
+      - lengthEqual:
+          path: spec.groups
+          count: 1
+      - equal:
+          path: spec.groups[0].name
+          value: ted-refused-postings
+      - equal:
+          path: spec.groups[0].rules[0].alert
+          value: TedRefusedPostingParked
+      - equal:
+          path: spec.groups[0].rules[0].expr
+          value: max by (tenant, kind, class, code) (ted_refused_postings_parked) > 0
+      - equal:
+          path: spec.groups[0].rules[0].for
+          value: 0m
+      - equal:
+          path: spec.groups[0].rules[0].labels.severity
+          value: critical
+      - equal:
+          path: spec.groups[0].rules[0].annotations.summary
+          value: "Refused {{ $labels.kind }} ({{ $labels.class }}) waiting for institution {{ $labels.tenant }}"
+      - equal:
+          path: spec.groups[0].rules[0].annotations.runbook
+          value: "credit: GET /v1/reconciliation/queue?kind=MANUAL_REVIEW; refund: GET /v1/reconciliation/reviews"
+      - notExists:
+          path: spec.groups[0].rules[0].annotations.runbook_url

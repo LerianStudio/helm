@@ -1,5 +1,32 @@
 # Br-jd-courier Changelog
 
+## [2.3.2](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.3.2)
+
+🧰 Maintenance:
+- Updated the Helm chart components to `br-jd-courier@1.3.1` and added an upgrade guide for chart `2.3.2`, including a check of old and open sends after the upgrade. (#3778, @lerian-studio-midaz-push-bot; #3784, #3775, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-jd-courier-v2.3.1...br-jd-courier-v2.3.2)
+
+---
+
+## [2.3.1](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.3.1)
+
+🧰 Maintenance:
+- Automated update of the Helm chart components to `1.3.0`. (#3773, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-jd-courier-v2.3.0...br-jd-courier-v2.3.1)
+
+---
+
+## [2.3.0](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.3.0)
+
+🔄 Behavior changes:
+- For deployments running image `1.3.0` or later, the health check now probes the health port. (#3770, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-jd-courier-v2.2.3...br-jd-courier-v2.3.0)
+
+---
+
 ## [2.2.3](https://github.com/LerianStudio/helm/releases/tag/br-jd-courier-v2.2.3)
 
 🧰 Maintenance:

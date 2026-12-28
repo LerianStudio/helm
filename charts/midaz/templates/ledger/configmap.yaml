@@ -69,6 +69,7 @@ data:
   # =============================================================================
   {{- $authEnv := include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_HOST") }}
   {{- $authEnv | nindent 2 }}
+  {{- include "midaz.validateAuthAddress" (dict "name" "ledger" "hostKey" "PLUGIN_AUTH_HOST" "env" ($authEnv | fromYaml) "configmap" $cm "extra" .Values.ledger.extraEnvVars) }}
   {{- /* Render-time mirror of the 4.x ledger boot gate (validateBootAuthGates): ENV_NAME=production
      without PLUGIN_AUTH_ENABLED=true exits at boot, so fail here instead of shipping a CrashLoopBackOff. */}}
   {{- if and (include "midaz.tagIsV4" (.Values.ledger.image.tag | default .Chart.AppVersion)) (eq (lower (trim $envName)) "production") (not (include "midaz.isTrue" (($authEnv | fromYaml).PLUGIN_AUTH_ENABLED | default "false"))) }}
@@ -506,6 +507,8 @@ data:
   STREAMING_TENANT_KAFKA: {{ .Values.ledger.configmap.STREAMING_TENANT_KAFKA | default "false" | quote }}
   TRANSACTION_CREATED_BY_ENABLED: {{ .Values.ledger.configmap.TRANSACTION_CREATED_BY_ENABLED | default "false" | quote }}
   TRANSACTION_FEE_ITEMS_ENABLED: {{ .Values.ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED | default "false" | quote }}
+  AUTH_M2M_INVERSION_ENABLED: {{ .Values.ledger.configmap.AUTH_M2M_INVERSION_ENABLED | default "false" | quote }}
+  AUTH_M2M_PRODUCT_FORWARD_ENABLED: {{ .Values.ledger.configmap.AUTH_M2M_PRODUCT_FORWARD_ENABLED | default "false" | quote }}
   # Extra Env Vars
   {{- with .Values.ledger.extraEnvVars }}
   {{- toYaml . | nindent 2 }}

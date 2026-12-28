@@ -1,0 +1,135 @@
+suite: tracer-only profile
+templates:
+  - templates/tracer/configmap.yaml
+  - templates/tracer/deployment.yaml
+  - templates/tracer/secrets.yaml
+  - templates/tracer/service.yaml
+  - templates/tracer/migrations-job.yaml
+  - templates/ledger/deployment.yaml
+  - templates/ledger/migrations-job.yaml
+  - templates/ledger/secrets.yaml
+  - templates/ledger/configmap.yaml
+  - templates/crm/deployment.yaml
+  - templates/crm/secrets.yaml
+  - templates/crm/configmap.yaml
+  - templates/rabbitmq_load_definitions.yaml
+  - templates/bootstrap-rabbitmq.yaml
+  - templates/datastore-secrets.yaml
+values:
+  - ../values-tracer-only.yaml
+release:
+  name: midaz
+  namespace: tracer
+set:
+  tracer.datastores.postgres.host: tracer-db.example.test
+  tracer.datastores.postgres.user: tracer
+  tracer.secrets.DB_PASSWORD: sample
+  tracer.secrets.LICENSE_KEY: sample
+  tracer.configmap.IDP_HOST: http://identity.example.test:4001
+  tracer.configmap.IDP_M2M_CLIENT_ID: declaration-client
+  tracer.secrets.IDP_M2M_CLIENT_SECRET: sample
+  tracer.configmap.TRACER_SEAM_ALLOWED_CLIENTS: declaration-client
+tests:
+  - it: renders the tracer and its migration Job without the ledger
+    asserts:
+      - hasDocuments: {count: 1}
+        template: templates/tracer/deployment.yaml
+      - hasDocuments: {count: 1}
+        template: templates/tracer/service.yaml
+      - hasDocuments: {count: 1}
+        template: templates/tracer/migrations-job.yaml
+      - hasDocuments: {count: 0}
+        template: templates/ledger/deployment.yaml
+      - hasDocuments: {count: 0}
+        template: templates/ledger/migrations-job.yaml
+      - hasDocuments: {count: 0}
+        template: templates/ledger/secrets.yaml
+      - hasDocuments: {count: 0}
+        template: templates/ledger/configmap.yaml
+      - hasDocuments: {count: 0}
+        template: templates/crm/deployment.yaml
+      - hasDocuments: {count: 0}
+        template: templates/crm/secrets.yaml
+      - hasDocuments: {count: 0}
+        template: templates/crm/configmap.yaml
+      - hasDocuments: {count: 0}
+        template: templates/rabbitmq_load_definitions.yaml
+      - hasDocuments: {count: 0}
+        template: templates/bootstrap-rabbitmq.yaml
+      - hasDocuments: {count: 0}
+        template: templates/datastore-secrets.yaml
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "1"
+        template: templates/tracer/deployment.yaml
+
+  - it: renders the single-tenant posture
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.DEPLOYMENT_MODE, value: byoc}
+      - equal: {path: data.MULTI_TENANT_ENABLED, value: "false"}
+      - equal: {path: data.PLUGIN_AUTH_ENABLED, value: "true"}
+      - equal: {path: data.AUTH_M2M_INVERSION_ENABLED, value: "true"}
+      - equal: {path: data.AUTH_M2M_PRODUCT_FORWARD_ENABLED, value: "true"}
+      - equal: {path: data.IDP_DECLARATION_ENABLED, value: "true"}
+      - notExists: {path: data.MULTI_TENANT_URL}
+
+  - it: carries the installation values it is given
+    set:
+      tracer.configmap.PLUGIN_AUTH_ADDRESS: http://auth.example.test:4000
+    asserts:
+      - equal: {path: data.PLUGIN_AUTH_ADDRESS, value: "http://auth.example.test:4000"}
+        template: templates/tracer/configmap.yaml
+      - equal: {path: data.IDP_HOST, value: "http://identity.example.test:4001"}
+        template: templates/tracer/configmap.yaml
+      - equal: {path: data.IDP_M2M_CLIENT_ID, value: declaration-client}
+        template: templates/tracer/configmap.yaml
+      - equal: {path: data.TRACER_SEAM_ALLOWED_CLIENTS, value: declaration-client}
+        template: templates/tracer/configmap.yaml
+      - exists: {path: data.IDP_M2M_CLIENT_SECRET}
+        template: templates/tracer/secrets.yaml
+      - exists: {path: data.LICENSE_KEY}
+        template: templates/tracer/secrets.yaml
+      - exists: {path: data.DB_PASSWORD}
+        template: templates/tracer/secrets.yaml
+
+  - it: points the tracer and its migrations at the installation PostgreSQL
+    asserts:
+      - equal: {path: data.DB_HOST, value: tracer-db.example.test}
+        template: templates/tracer/configmap.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_HOST
+            value: tracer-db.example.test
+        template: templates/tracer/migrations-job.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PASSWORD
+            valueFrom: {secretKeyRef: {name: midaz-tracer, key: DB_PASSWORD}}
+        template: templates/tracer/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PASSWORD
+            valueFrom: {secretKeyRef: {name: midaz-tracer, key: DB_PASSWORD}}
+        template: templates/tracer/migrations-job.yaml
+
+  - it: refuses the render without the installation PostgreSQL host
+    template: templates/tracer/migrations-job.yaml
+    set:
+      tracer.datastores.postgres.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: tracer Postgres host is required
+
+  - it: leaves the global routes open
+    set:
+      tracer.datastores: null
+      global.auth.host: http://auth-global.example.test:4000
+      global.datastores.postgres.host: db-global.example.test
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.PLUGIN_AUTH_ADDRESS, value: "http://auth-global.example.test:4000"}
+      - equal: {path: data.DB_HOST, value: db-global.example.test}

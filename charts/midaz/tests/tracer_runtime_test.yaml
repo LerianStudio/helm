@@ -37,3 +37,90 @@ tests:
       tracer.extraEnvVars.GOGC: "800"
     asserts:
       - equal: {path: data.GOGC, value: "800"}
+  - it: renders the retired rule sync staleness key for a tracer tag below 4.8.0-beta.42
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: 4.7.1
+    asserts:
+      - equal: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS, value: "50"}
+  - it: keeps the configmap override of the staleness key for a tracer tag below 4.8.0-beta.42
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: v4.7.1
+      tracer.configmap.RULE_SYNC_STALENESS_THRESHOLD_SECONDS: "90"
+    asserts:
+      - equal: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS, value: "90"}
+  - it: renders the staleness key for the last pre-4.8.0 prerelease
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: 4.7.2-rc.1
+    asserts:
+      - equal: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS, value: "50"}
+  - it: drops the staleness key for tracer 4.8.0
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: 4.8.0
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: renders the staleness key for 4.8.0-beta.41, which still reads it
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: 4.8.0-beta.41
+    asserts:
+      - equal: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS, value: "50"}
+  - it: drops the staleness key for 4.8.0-beta.42, the first tag without it
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: 4.8.0-beta.42
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: drops the staleness key for 4.8.0-rc.1
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: 4.8.0-rc.1
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: drops the staleness key for the default tracer tag
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: falls back to the chart appVersion when the tracer tag is empty (below 4.8.0-beta.42)
+    template: templates/tracer/configmap.yaml
+    chart:
+      appVersion: 4.7.1
+    set:
+      tracer.image.tag: ""
+    asserts:
+      - equal: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS, value: "50"}
+  - it: falls back to the chart appVersion when the tracer tag is empty (4.8.0)
+    template: templates/tracer/configmap.yaml
+    chart:
+      appVersion: 4.8.0
+    set:
+      tracer.image.tag: ""
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: drops the staleness key even when an override is set on a 4.8.0 tracer
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.configmap.RULE_SYNC_STALENESS_THRESHOLD_SECONDS: "90"
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: treats a tag that is not SemVer as the current line without failing the render
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: latest
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: treats a sha tag as the current line without failing the render
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: sha-3f2a9c1
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}
+  - it: treats a malformed version as the current line without failing the render
+    template: templates/tracer/configmap.yaml
+    set:
+      tracer.image.tag: 4.0.0.1
+    asserts:
+      - notExists: {path: data.RULE_SYNC_STALENESS_THRESHOLD_SECONDS}

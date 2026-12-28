@@ -263,7 +263,7 @@ ledger:
     # -- Image tag used for deployment. The default is the stable 4.4.0. A tag from
     # 4.5.0-beta.94 on turns on the health preset (HEALTH_PORT 8099, preset probes, PDB and
     # rollout); the partition runner is on from 4.5.0-beta.1; a lower tag keeps the 4.4 probes and ports.
-    tag: "4.7.0"
+    tag: "4.8.0"
   # -- Dedicated migration runner (`midaz-ledger-migrations`, built FROM
   # migrate/migrate) applying the onboarding and transaction migration sets.
   migrations:
@@ -932,7 +932,7 @@ tracer:
     # -- Image tag used for deployment. The default is the stable 4.4.0. A tag from
     # 4.5.0-beta.94 on turns on the health preset (HEALTH_PORT 8099, preset probes, PDB and
     # rollout); a lower tag keeps the 4.4 probes and ports.
-    tag: "4.7.0"
+    tag: "4.8.0"
   # -- Dedicated migration runner (`midaz-tracer-migrations`, built FROM
   # migrate/migrate). The v4 tracer no longer migrates at startup: it boots
   # against an already-migrated schema, so this Job has to apply it.
@@ -1267,8 +1267,7 @@ postgresql:
     replicationPassword: ""
     # -- Secret with the passwords. The default points the subchart at the one this chart keeps across
     # uninstall (templates/datastore-secrets.yaml); midaz's own templates read it as empty. Name yours to replace it.
-    existingSecret: '{{ if eq .Chart.Name "postgresql" }}{{ include "common.names.fullname"
-      . }}{{ end }}'
+    existingSecret: '{{ if eq .Chart.Name "postgresql" }}{{ include "common.names.fullname" . }}{{ end }}'
   primary:
     extraVolumes:
       - name: init-script
@@ -1289,6 +1288,19 @@ postgresql:
       max_wal_senders = 20
       wal_keep_size = 512MB
       max_replication_slots = 20
+      # max_locks_per_transaction: midaz 4.8.0 scales its lock-floor check by PARTITION_LOCK_CHECK_PODS
+      # (the chart passes the ledger HPA max, 9) and counts transaction_intention. With the PostgreSQL
+      # default 64 the daily partition `ensure` exits 1 (lock_table_below_floor) from about 20
+      # partitions per table, roughly 11 months after a new database (9 on the default monthly layout,
+      # +12 a year). 512 is the top of the range midaz measured with 500 connections: it covers the
+      # ensure check for about 12 years and runtime planning by up to 500 sessions (the chart's pools)
+      # for about 5.9 years, counting the ledger alone (midaz says to multiply when the tracer database
+      # shares the instance, which roughly halves that). See midaz
+      # docs/infra/migrations.md ("Floor") at v4.8.0.
+      # Keep the same value in both blocks (a standby below the primary refuses to start); each
+      # extendedConfiguration is a whole string, so set it in both if you override either.
+      # An external PostgreSQL needs the same setting, set by its operator.
+      max_locks_per_transaction = 512
     extraEnvVars:
       - name: POSTGRESQL_WAL_LEVEL
         value: "logical"
@@ -1313,6 +1325,8 @@ postgresql:
       max_wal_senders = 20
       max_replication_slots = 20
       wal_keep_size = 512MB
+      # max_locks_per_transaction: same value as the primary (see postgresql.primary).
+      max_locks_per_transaction = 512
     extraEnvVars:
       - name: POSTGRESQL_WAL_LEVEL
         value: "logical"
@@ -1343,8 +1357,7 @@ mongodb:
     rootUser: midaz
     rootPassword: ""
     # -- Secret with the passwords, as postgresql.auth.existingSecret.
-    existingSecret: '{{ if eq .Chart.Name "mongodb" }}{{ include "common.names.fullname"
-      . }}{{ end }}'
+    existingSecret: '{{ if eq .Chart.Name "mongodb" }}{{ include "common.names.fullname" . }}{{ end }}'
   resourcesPreset: "medium"
   # A replica set: the ledger records fee quota usage in a Mongo transaction.
   architecture: replicaset
@@ -1406,7 +1419,7 @@ otel-collector-lerian:
   enabled: true
 midaz-ledger-migrations:
   image:
-    tag: 4.7.0
+    tag: 4.8.0
 midaz-tracer-migrations:
   image:
-    tag: 4.7.0
+    tag: 4.8.0

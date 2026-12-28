@@ -37,6 +37,7 @@ jobs:
       pr_title_scopes: |
         agent
         alloy-lerian
+        audit-trail
         br-ccs
         br-jd-courier
         br-sisbajud

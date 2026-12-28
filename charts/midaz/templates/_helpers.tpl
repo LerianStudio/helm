@@ -657,6 +657,18 @@ Health preset inputs per component. minImage is the first Midaz image that serve
 {{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (lt ((semver $tag).Compare (semver (include "midaz.healthMinImage" .context))) 0) -}}true{{- end -}}
 {{- end -}}
 
+{{/* "true" when the tracer's effective image tag is a SemVer below 4.8.0-beta.42, the first tag that
+     retired RULE_SYNC_STALENESS_THRESHOLD_SECONDS (it ignores the key; beta.41 still reads it and
+     refuses to boot when it is below RULE_SYNC_POLL_INTERVAL_SECONDS). Like belowHealthMin, a tag that is not
+     SemVer (latest, a digest, a sha, 4.0.0.1) is not below: it renders as the current line, and the
+     anchored regex keeps semverCompare off those tags. */}}
+{{- define "midaz.tracerRuleSyncStalenessApplies" -}}
+{{- $tag := toString (.Values.tracer.image.tag | default .Chart.AppVersion) | trimPrefix "v" -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag -}}
+{{- if semverCompare "<4.8.0-beta.42" $tag -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/*
 The 4.4 layout in the preset's output shape (dict name, component, context): the images
 below minImage serve /health and /readyz on the main port and read no HEALTH_PORT.
@@ -712,5 +724,24 @@ PDB spec and rollout strategy come from the health preset; an operator override 
 {{- else -}}
 {{- include "midaz.presetOwned" (dict "name" "tracer" "component" .Values.tracer) -}}
 {{- include "lerian-common.health" (dict "name" "tracer" "component" .Values.tracer "health" .Values.tracer.health "port" (int .Values.tracer.service.port) "minImage" (include "midaz.healthMinImage" .) "replicas" .Values.tracer.replicaCount "autoscaling" .Values.tracer.autoscaling) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+midaz.validateAuthAddress: discovery replaces the static address only when lookup succeeds.
+The flag is trimmed: ledgers 4.4 to 4.8 read "true\n" as true.
+Input: name, hostKey, env (rendered auth keys), configmap, extra (extraEnvVars, which win).
+*/}}
+{{- define "midaz.validateAuthAddress" -}}
+{{- $env := mergeOverwrite (dict) .env (.extra | default dict) -}}
+{{- $host := get $env .hostKey | default "" | toString | replace "<no value>" "" | trim -}}
+{{- if and (include "midaz.isTrue" (get $env "PLUGIN_AUTH_ENABLED" | toString | trim)) (not $host) -}}
+{{- $remedy := "Set global.auth.host to the Access Manager address." -}}
+{{- if hasKey (.extra | default dict) .hostKey -}}
+{{- $remedy = printf "Remove the empty %s.extraEnvVars.%s override so the configured Access Manager address can apply." .name .hostKey -}}
+{{- else if hasKey (.configmap | default dict) .hostKey -}}
+{{- $remedy = printf "Remove the empty %s.configmap.%s override so the configured Access Manager address can apply." .name .hostKey -}}
+{{- end -}}
+{{- fail (printf "%s: authentication is on (PLUGIN_AUTH_ENABLED=true) but %s is empty: %s Older images may leave requests without token checks if discovery is disabled or fails at startup; newer images may refuse to start." .name .hostKey $remedy) -}}
 {{- end -}}
 {{- end -}}

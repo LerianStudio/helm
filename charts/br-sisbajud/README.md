@@ -35,6 +35,21 @@ The Midaz ledger is not called by the Mensageria: plugin-br-sisbajud executes or
 
 ## Install
 
+The chart and its images (`br-sisbajud`, `br-sisbajud-migrations`) are not public. Ask Lerian for read access, then log in to ghcr.io and create a pull secret in the namespace you install into. `GHCR_USERNAME` is the GitHub account Lerian granted read access to, and `GHCR_READ_TOKEN` is a personal access token (classic) of that account with the `read:packages` scope:
+
+```console
+$ echo "$GHCR_READ_TOKEN" | helm registry login ghcr.io -u "$GHCR_USERNAME" --password-stdin
+$ kubectl create namespace br-sisbajud
+$ kubectl -n br-sisbajud create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
+```
+
+Name the secret in `my-values.yaml`, or the pods stay in `ImagePullBackOff`:
+
+```yaml
+imagePullSecrets:
+  - name: ghcr-pull
+```
+
 ```console
 $ helm install br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version <version> -n br-sisbajud --create-namespace -f my-values.yaml
 ```
@@ -359,7 +374,7 @@ The postgresql / valkey / seaweedfs bundles render in any environment, as in the
 - **OpenBao restarts lose its keys.** The next `helm upgrade` / sync re-mounts Transit, but previously encrypted rows are unreadable: reset the database too.
 - **The OpenBao dev root token is generated per install.** It is a random 40-character value in the Secret named in `openbao.server.extraSecretEnvironmentVars` (default `br-sisbajud-openbao-dev-token`), reused on upgrade via `lookup`. OpenBao reads it as `BAO_DEV_ROOT_TOKEN_ID`, which wins over the subchart's plaintext `VAULT_DEV_ROOT_TOKEN_ID` default, so that default is not a working token. The app, the Transit Job and the `transit` initContainer read the same Secret, under the same `secretKey`. Under GitOps, where `lookup` sees nothing, set `openbaoDevToken.token` (an AVP placeholder) or the token rotates on every render. The Secret name is fixed: one bundled OpenBao per namespace.
 - **Images.** The `bitnami/*` tags that postgresql 16.3.5 / valkey 2.4.7 default to were removed from Docker Hub. The chart pins the same tags from `bitnamilegacy/*` (`postgresql:17.2.0-debian-12-r5`, `valkey:8.0.2-debian-12-r6`) by tag, with `global.security.allowInsecureImages: true`. SeaweedFS and the bucket Job run `chrislusf/seaweedfs:3.93`. OpenBao and the Transit Job run `quay.io/openbao/openbao:2.7.0`. Redpanda runs its chart default (`docker.redpanda.com/redpandadata/redpanda:v26.2.3`).
-- **The app and migrations images** (`ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations`) are public on GHCR: no pull secret is needed. To pull them from a private mirror/registry, set top-level `imagePullSecrets` (default `[]`), which covers the app, migrations and bucket pods; `brSisbajud/migrations.imagePullSecrets` override it per workload.
+- **The app and migrations images** (`ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations`) are not public: ask Lerian for read access and create a ghcr.io pull secret (see [Install](#install)). Name it in top-level `imagePullSecrets` (default `[]`), which covers the app, migrations and bucket pods; `brSisbajud/migrations.imagePullSecrets` override it per workload.
 - **The bundled Valkey regenerates an empty password on every render** (upstream Bitnami), which rotates it and restarts Valkey and the app on each `helm upgrade`. `values-dev.yaml` pins public dev passwords for PostgreSQL and Valkey; set them explicitly in any other dev values file. After changing them, delete the PVCs (the Postgres volume keeps the first password).
 
 {% endraw %}

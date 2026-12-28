@@ -43,6 +43,8 @@ $ kubectl create namespace br-sisbajud
 $ kubectl -n br-sisbajud create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
 ```
 
+The token is visible in the process list while `kubectl` runs. On a shared host, use a token dedicated to this pull, or create the Secret from a file with `--from-file=.dockerconfigjson=<file> --type=kubernetes.io/dockerconfigjson`.
+
 Name the secret in `my-values.yaml`, or the pods stay in `ImagePullBackOff`:
 
 ```yaml
@@ -59,6 +61,8 @@ For a step-by-step installation (dev bundle, pairing with br-sta, production), v
 Start `my-values.yaml` from [`values-template.yaml`](values-template.yaml). It is in the canonical global-first shape.
 
 ## Upgrading
+
+An install that pulled the chart and the images without credentials needs the registry login, the pull secret and `imagePullSecrets` from [Install](#install) before its next upgrade.
 
 ```console
 $ helm upgrade br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version <new-version> -n br-sisbajud -f my-values.yaml
@@ -314,8 +318,10 @@ The chart ships no topic bootstrap: the service creates its own topics in both m
 
 ```console
 $ helm dependency update charts/br-sisbajud
-$ helm install br-sisbajud charts/br-sisbajud -f charts/br-sisbajud/values-dev.yaml -n sisb-dev --create-namespace
+$ helm install br-sisbajud charts/br-sisbajud -f charts/br-sisbajud/values-dev.yaml -n sisb-dev --set 'imagePullSecrets[0].name=ghcr-pull'
 ```
+
+The images are not public: create the `sisb-dev` namespace and the `ghcr-pull` secret in it first (see [Install](#install)).
 
 It bundles, in the release namespace:
 
@@ -331,7 +337,7 @@ It runs with `ENVIRONMENT_NAME=development`, which relaxes the app's production 
 
 ### With a br-sta dev bundle
 
-[`values-dev-with-br-sta.yaml`](values-dev-with-br-sta.yaml), layered on `values-dev.yaml`, wires br-sisbajud to a br-sta dev bundle (release `br-sta`) in the same namespace: it reuses br-sta's SeaweedFS and Redpanda (the STA transfer bucket and endpoint then match, `sta_bucket_parity` is up) and points the transfers client at `http://br-sta-manager:4028`. The br-sta business-fact consumer stays off: the Mensageria requires SASL on br-sta's cluster (`sta.stream`), which the br-sta dev Redpanda does not offer. Install br-sta with `--set-json 'seaweedfsBuckets.extraBuckets=["sisbajud"]'` so its bucket Job also creates br-sisbajud's own bucket. There is no plugin-access-manager in either bundle, so the transfers client cannot mint its m2m bearer; transfer submission needs a real `global.auth.host`.
+[`values-dev-with-br-sta.yaml`](values-dev-with-br-sta.yaml), layered on `values-dev.yaml`, wires br-sisbajud to a br-sta dev bundle (release `br-sta`) in the same namespace: it reuses br-sta's SeaweedFS and Redpanda (the STA transfer bucket and endpoint then match, `sta_bucket_parity` is up) and points the transfers client at `http://br-sta-manager:4028`. The br-sta business-fact consumer stays off: the Mensageria requires SASL on br-sta's cluster (`sta.stream`), which the br-sta dev Redpanda does not offer. Install br-sta with `--set-json 'seaweedfsBuckets.extraBuckets=["sisbajud"]'` so its bucket Job also creates br-sisbajud's own bucket, and with `--set 'imagePullSecrets[0].name=ghcr-pull'`, because its mock STA image is not public either. There is no plugin-access-manager in either bundle, so the transfers client cannot mint its m2m bearer; transfer submission needs a real `global.auth.host`.
 
 ### Derived connections
 

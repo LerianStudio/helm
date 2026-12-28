@@ -67,7 +67,8 @@ global:
     # redisHost: "valkey.internal"
 
 # REQUIRED: the images are not public. Ask Lerian for read access and name a ghcr.io
-# pull secret here, e.g. [{name: ghcr-pull}].
+# pull secret here, e.g. [{name: ghcr-pull}]. The chart is not public either: run
+# `helm registry login ghcr.io` first (README, Install).
 imagePullSecrets: []
 
 brSisbajud:

@@ -66,7 +66,12 @@ A Mensageria não chama o ledger Midaz: o plugin-br-sisbajud executa as ordens n
 O chart e as imagens não são públicos. Peça acesso de leitura à Lerian antes de instalar.
 `GHCR_USERNAME` é a conta do GitHub que recebeu o acesso, e `GHCR_READ_TOKEN` é um personal
 access token (classic) dessa conta com o escopo `read:packages`. Sem o pull secret, os pods
-ficam em `ImagePullBackOff`.
+ficam em `ImagePullBackOff`. O bundle br-sisbajud + br-sta também precisa de leitura no
+`mock-sta-server`.
+
+O token aparece na lista de processos enquanto o `kubectl` roda. Num host compartilhado, use um
+token dedicado a esse pull ou crie o Secret a partir de um arquivo com
+`--from-file=.dockerconfigjson=<arquivo> --type=kubernetes.io/dockerconfigjson`.
 
 ### Dev bundle
 
@@ -108,7 +113,7 @@ removê-los. O próximo upgrade os substitui.
 ### br-sisbajud + br-sta juntos
 
 ```bash
-# 0. namespace e pull secret (as imagens do br-sisbajud não são públicas)
+# 0. namespace e pull secret (as imagens do br-sisbajud e do mock STA não são públicas)
 kubectl create namespace sisb-dev
 kubectl create secret docker-registry ghcr-pull -n sisb-dev \
   --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
@@ -117,6 +122,7 @@ kubectl create secret generic br-sta-license -n sisb-dev \
   --from-file=LICENSE_KEY=./br-sta.license
 helm dependency update charts/br-sta
 helm install br-sta charts/br-sta -n sisb-dev -f charts/br-sta/values-dev.yaml \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
   --set-json 'seaweedfsBuckets.extraBuckets=["sisbajud"]' \
   --set-json 'common.secretRefs={"LICENSE_KEY":{"name":"br-sta-license","key":"LICENSE_KEY"}}' \
   --set common.license.organizationIds=<organization id do br-sta>
@@ -197,7 +203,7 @@ externa):
 
 1. Provisione PostgreSQL, Valkey, os buckets S3 (`global.objectStorage.sisbajud.bucket`
    e o bucket de transfer do br-sta), Vault Transit (ou AWS KMS) e o broker.
-2. Crie o Secret fora do chart (`brSisbajud.useExistingSecret` + `existingSecretName`)
+2. Crie o namespace (`kubectl create namespace <namespace>`) e o Secret fora do chart (`brSisbajud.useExistingSecret` + `existingSecretName`)
    ou preencha `brSisbajud.secrets` com placeholders `<path:...>`.
 3. Pull secret: obrigatório. As imagens não são públicas e o default do chart é
    `imagePullSecrets: []`. Crie o Secret com o acesso que a Lerian liberou e defina a

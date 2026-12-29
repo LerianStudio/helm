@@ -87,7 +87,7 @@ Chart 11.4.0 adds `TRANSACTION_FEE_ITEMS_ENABLED` to the ledger ConfigMap, with 
 
 **Before (v11.3.0):**
 
-The ledger ConfigMap did not include `TRANSACTION_FEE_ITEMS_ENABLED`. The ledger used its own default, `false`.
+The ledger ConfigMap did not include `TRANSACTION_FEE_ITEMS_ENABLED`. Ledger 4.5.1 has no such setting and cannot record fee lists.
 
 **After (v11.4.0):**
 
@@ -108,7 +108,7 @@ The ledger ConfigMap now explicitly sets this flag. The default `"false"` preser
 
 - **Default behavior:** With the default `"false"`, the ledger continues to operate as it did in 11.3.0. No client-facing behavior changes.
 - **Pod restart:** Adding this ConfigMap key changes the `midaz-ledger` pod template checksum, triggering a rollout when you upgrade to 11.4.0.
-- **Turning the flag on:** the ledger writes the fee list of each new transaction to the fees MongoDB. A transaction with more than 10,000 fee items is refused with `0515`, and the items count toward the size limits of an atomic batch or a cross-ledger request (`0516`).
+- **Turning the flag on:** the ledger writes a fee list to the fees MongoDB for each new `/v2` direct create or hold that evaluated at least one fee. A create that evaluated none, or whose fees were skipped, records nothing and still answers `fees.recorded: false`. A transaction with more than 10,000 fee items is refused with `0515`, and the items count toward the size limits of an atomic batch or a cross-ledger request (`0516`).
 
 #### Action required
 
@@ -124,7 +124,16 @@ ledger:
 
 > **Important:** Charts 11.4.0 to 11.12.0 do not accept this key in `ledger.configmap`: the render fails with `invalid propertyName 'TRANSACTION_FEE_ITEMS_ENABLED'`. Use a later chart release. If you set the key in `ledger.extraEnvVars` to work around this, move it to `ledger.configmap` when you upgrade: from chart 11.4.0 on, `extraEnvVars` renders the key a second time in the same ConfigMap.
 
-> **Warning:** Pods older than 4.6.0 refuse a transaction record that carries a fee list, on the Lua engine after the money moved. Do not turn the flag on while such pods still run. To go back below 4.6.0 after it was on, turning it off is not enough: no record in transit, open hold or pending external work may still carry a list.
+> **Warning:** Pods older than 4.6.0 refuse a transaction record that carries a fee list, on the Lua engine after the money moved. Do not turn the flag on while such pods still run.
+
+#### Going back below ledger 4.6.0 after the flag was on
+
+Turn the flag off on every pod first. Then check every tenant, in this order, before you roll back the image:
+
+1. **Lua engine, records in transit:** the recovery hashes `engine:{transactions}:recover` and `backup_queue:{transactions}` are empty, and no quarantine entry is unresolved.
+2. **Both engines, holds:** every hold created since the flag was first turned on is committed or canceled, with or without a fee list.
+3. **Lua engine, retained records:** after checks 1 and 2 both pass, wait the longest `X-TTL` in use (at most 604,800 seconds) plus 10 seconds for one cleanup pass. Then repeat check 1. Until then, a finished transaction keeps its record with the fee list, and an older pod can fail to commit, cancel, revert or read it.
+4. **PostgreSQL engine, external work:** every `transaction_external_work` row of any kind created since the flag was first turned on is `PUBLISHED`. A `PENDING`, `PROCESSING`, `FAILED` or `INVALID` row blocks the rollback.
 
 ## Configuration reference
 

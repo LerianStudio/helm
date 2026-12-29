@@ -134,7 +134,7 @@ The templates render three new keys, always with the value `"false"`:
 What the flags do in Midaz 4.5.0, for reference:
 
 - `STREAMING_TENANT_KAFKA` has effect only with `MULTI_TENANT_ENABLED=true`. Each tenant then publishes to its own topic, with the brokers and credentials that the Tenant Manager serves, and the service does not read `STREAMING_BROKERS`.
-- `TRANSACTION_CREATED_BY_ENABLED` records the authenticated caller on each transaction. It has effect only with `PLUGIN_AUTH_ENABLED=true`. Pods older than 4.5.0 refuse a completion plan that carries `createdBy`, so do not turn it on while 4.4.x pods still run.
+- `TRANSACTION_CREATED_BY_ENABLED` records the authenticated caller on each transaction. It has effect only with `PLUGIN_AUTH_ENABLED=true`. Pods older than 4.5.0 refuse a completion plan that carries `createdBy`, so do not turn it on while 4.4.x pods still run. To go back below 4.5.0 after it was on, turn it off on every pod and commit or cancel the holds created while it was on. Then wait the longest `X-TTL` in use (at most 604,800 seconds) plus one cleanup pass, and confirm on every tenant that both recovery hashes (`engine:{transactions}:recover` and `backup_queue:{transactions}`) are empty.
 
 ### 5. OTEL_TRUST_INBOUND_TRACE_CONTEXT now takes effect
 

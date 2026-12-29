@@ -131,6 +131,8 @@ The templates render three new keys, always with the value `"false"`:
 
 > **Important:** Chart 11.2.0 does not let you change these keys. The templates read `ledger.configmap.STREAMING_TENANT_KAFKA`, `ledger.configmap.TRANSACTION_CREATED_BY_ENABLED` and `tracer.configmap.STREAMING_TENANT_KAFKA`, but `values.schema.json` does not allow them. `helm template` then fails with `invalid propertyName 'STREAMING_TENANT_KAFKA'`. Chart releases after 11.12.0 accept the three keys.
 
+> **Note:** A chart after 11.12.0 also moves the ledger, the tracer and their migration Jobs to newer images, unless you pin the tags. Check the image tags of the target chart and read every upgrade guide in between, in particular [11.11.1](UPGRADE-11.11.1.md) for the PostgreSQL lock setting and [11.12](UPGRADE-11.12.md) for the auth host.
+
 What the flags do in Midaz 4.5.0, for reference:
 
 - `STREAMING_TENANT_KAFKA` has effect only with `MULTI_TENANT_ENABLED=true`. Each tenant then publishes to its own topic, with the brokers and credentials that the Tenant Manager serves, and the service does not read `STREAMING_BROKERS`.

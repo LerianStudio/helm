@@ -512,7 +512,7 @@ lerian-common.streaming.env renders nothing without shared brokers. In tenant mo
 none: each tenant brings its own. The process still refuses to boot without
 STREAMING_CLOUDEVENTS_SOURCE, and with DEPLOYMENT_MODE=saas without
 STREAMING_TLS_ENABLED=true, so this case renders every key but STREAMING_BROKERS.
-A key in extraEnvVars counts for the mode and renders in the passthrough only.
+A key in extraEnvVars counts for the mode, and this helper leaves it to the passthrough.
 
 Inputs: context, enabled, configmap, extraEnvVars, clientId, cloudeventsSource.
 */}}
@@ -524,7 +524,7 @@ Inputs: context, enabled, configmap, extraEnvVars, clientId, cloudeventsSource.
 {{- range $key, $value := $cm }}{{- $_ := set $env $key $value }}{{- end -}}
 {{- range $key, $value := $extra }}{{- $_ := set $env $key $value }}{{- end -}}
 {{- $tenantMode := and (include "midaz.isTrue" $env.STREAMING_ENABLED) (include "midaz.isTrue" $env.MULTI_TENANT_ENABLED) (include "midaz.isTrue" $env.STREAMING_TENANT_KAFKA) -}}
-{{- $brokers := or (((.context.Values.global | default dict).streaming | default dict).brokers) (hasKey $cm "STREAMING_BROKERS") -}}
+{{- $brokers := ((.context.Values.global | default dict).streaming | default dict).brokers -}}
 {{- if and $tenantMode (not $brokers) -}}
 {{- $_ := set $env "STREAMING_BROKERS" "" -}}
 {{- $rendered := include "lerian-common.streaming.env" (dict "context" .context "enabled" true "configmap" $env "clientId" .clientId "cloudeventsSource" .cloudeventsSource) | fromYaml -}}

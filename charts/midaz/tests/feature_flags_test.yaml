@@ -165,3 +165,4 @@ tests:
     template: templates/ledger/configmap.yaml
     asserts:
       - notExists: {path: data.STREAMING_CLOUDEVENTS_SOURCE}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "false"}

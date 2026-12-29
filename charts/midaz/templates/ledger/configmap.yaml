@@ -524,6 +524,11 @@ data:
   {{- end }}
   # Extra Env Vars
   {{- with .Values.ledger.extraEnvVars }}
-  {{- toYaml . | nindent 2 }}
+  {{- /* A bool becomes a string. A number stays as is and Kubernetes refuses it:
+     toString would turn a large one into 1.048576e+07. */}}
+  {{- range $key, $value := . }}
+  {{- if kindIs "bool" $value }}{{ $value = toString $value }}{{ end }}
+  {{- toYaml (dict $key $value) | nindent 2 }}
+  {{- end }}
   {{- end }}
 {{- end }}

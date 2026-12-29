@@ -492,8 +492,9 @@ data:
   # Billing events use the Schema Registry independently of the Kafka broker endpoint.
   # Empty is intentional: billing emission stays disabled until an operator configures it.
   STREAMING_SCHEMA_REGISTRY_URL: {{ $cm.STREAMING_SCHEMA_REGISTRY_URL | default "" | quote }}
-  {{- include "lerian-common.streaming.env" (dict
+  {{- include "midaz.streamingEnv" (dict
         "context" $
+        "extraEnvVars" .Values.ledger.extraEnvVars
         "enabled" $streamingEnabled
         "configmap" $cm
         "clientId" (include "midaz-ledger.fullname" .)

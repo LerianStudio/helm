@@ -70,12 +70,16 @@ access token (classic) of that account with the `read:packages` scope. Without t
 secret, the pods stay in `ImagePullBackOff`. The br-sisbajud + br-sta bundle also needs read
 access to `mock-sta-server`.
 
+Create the pull secret in the namespace the pods run in: `namespaceOverride` when it is set, the
+release namespace otherwise.
+
 The token is visible in the process list while `kubectl` runs. On a shared host, use a token
 dedicated to this pull, or run
 `kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<file>`,
 where `<file>` is a Docker config JSON with an `auths` entry for ghcr.io only. The entry must
-contain `auth` (base64 of `user:token`): a file written by `docker login` with a credential
-store does not have it. Create the file under `umask 077` and delete it once the secret exists.
+carry the credential inline, as `auth` (base64 of `user:token`) or as `username` and `password`:
+a file written by `docker login` with a credential store has neither. Create the file under
+`umask 077` and delete it once the secret exists.
 
 ### Dev bundle
 

@@ -35,7 +35,7 @@ The Midaz ledger is not called by the Mensageria: plugin-br-sisbajud executes or
 
 ## Install
 
-The chart and its images (`br-sisbajud`, `br-sisbajud-migrations`) are not public. Ask Lerian for read access, then log in to ghcr.io and create a pull secret in the namespace you install into. `GHCR_USERNAME` is the GitHub account Lerian granted read access to, and `GHCR_READ_TOKEN` is a personal access token (classic) of that account with the `read:packages` scope:
+The chart and its images (`br-sisbajud`, `br-sisbajud-migrations`) are not public. Ask Lerian for read access, then log in to ghcr.io and create a pull secret in the namespace the pods run in: `namespaceOverride` when it is set, the release namespace otherwise. `GHCR_USERNAME` is the GitHub account Lerian granted read access to, and `GHCR_READ_TOKEN` is a personal access token (classic) of that account with the `read:packages` scope:
 
 ```console
 $ echo "$GHCR_READ_TOKEN" | helm registry login ghcr.io -u "$GHCR_USERNAME" --password-stdin
@@ -43,7 +43,7 @@ $ kubectl create namespace br-sisbajud
 $ kubectl -n br-sisbajud create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
 ```
 
-The token is visible in the process list while `kubectl` runs. On a shared host, use a token dedicated to this pull, or run `kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<file>`, where `<file>` is a Docker config JSON with an `auths` entry for ghcr.io only. The entry must contain `auth` (base64 of `user:token`): a file written by `docker login` with a credential store does not have it. Create the file under `umask 077` and delete it once the secret exists.
+The token is visible in the process list while `kubectl` runs. On a shared host, use a token dedicated to this pull, or run `kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<file>`, where `<file>` is a Docker config JSON with an `auths` entry for ghcr.io only. The entry must carry the credential inline, as `auth` (base64 of `user:token`) or as `username` and `password`: a file written by `docker login` with a credential store has neither. Create the file under `umask 077` and delete it once the secret exists.
 
 Name the secret in `my-values.yaml`, or the pods stay in `ImagePullBackOff`:
 

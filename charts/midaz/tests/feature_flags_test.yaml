@@ -1,0 +1,168 @@
+suite: feature flags
+release:
+  name: midaz
+  namespace: midaz
+set:
+  ledger.secrets.LCRYPTO_HASH_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ledger.secrets.LCRYPTO_ENCRYPT_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ledger.secrets.RABBITMQ_DEFAULT_PASS: sample
+  ledger.secrets.RABBITMQ_CONSUMER_PASS: sample
+  ledger.secrets.LICENSE_KEY: sample
+  ledger.configmap.ENV_NAME: development
+  tracer.enabled: true
+  rabbitmq.authentication.erlangCookie.value: "0123456789abcdef0123456789abcdef"
+tests:
+  - it: renders the ledger flags off by default
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "false"}
+      - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "false"}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "false"}
+  - it: accepts the flags in ledger.configmap
+    set:
+      ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED: "true"
+      ledger.configmap.TRANSACTION_CREATED_BY_ENABLED: "true"
+      ledger.configmap.STREAMING_TENANT_KAFKA: "true"
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "true"}
+      - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "true"}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+  - it: renders the tracer flag off by default
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "false"}
+  - it: accepts the flag in tracer.configmap
+    set:
+      tracer.configmap.STREAMING_TENANT_KAFKA: "true"
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+  - it: renders each ledger flag once when it is set in extraEnvVars
+    set:
+      ledger.extraEnvVars.TRANSACTION_FEE_ITEMS_ENABLED: "true"
+      ledger.extraEnvVars.TRANSACTION_CREATED_BY_ENABLED: "true"
+      ledger.extraEnvVars.STREAMING_TENANT_KAFKA: "true"
+      ledger.extraEnvVars.AUTH_M2M_INVERSION_ENABLED: "true"
+      ledger.extraEnvVars.AUTH_M2M_PRODUCT_FORWARD_ENABLED: "true"
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "true"}
+      - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "true"}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+      - equal: {path: data.AUTH_M2M_INVERSION_ENABLED, value: "true"}
+      - equal: {path: data.AUTH_M2M_PRODUCT_FORWARD_ENABLED, value: "true"}
+  - it: renders each tracer flag once when it is set in extraEnvVars
+    set:
+      tracer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+  - it: prefers ledger.extraEnvVars over a conflicting ledger.configmap value
+    set:
+      ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED: "true"
+      ledger.extraEnvVars.TRANSACTION_FEE_ITEMS_ENABLED: "false"
+      ledger.configmap.TRANSACTION_CREATED_BY_ENABLED: "true"
+      ledger.extraEnvVars.TRANSACTION_CREATED_BY_ENABLED: "false"
+      ledger.configmap.STREAMING_TENANT_KAFKA: "true"
+      ledger.extraEnvVars.STREAMING_TENANT_KAFKA: "false"
+      ledger.configmap.AUTH_M2M_INVERSION_ENABLED: "true"
+      ledger.extraEnvVars.AUTH_M2M_INVERSION_ENABLED: "false"
+      ledger.configmap.AUTH_M2M_PRODUCT_FORWARD_ENABLED: "true"
+      ledger.extraEnvVars.AUTH_M2M_PRODUCT_FORWARD_ENABLED: "false"
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "false"}
+      - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "false"}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "false"}
+      - equal: {path: data.AUTH_M2M_INVERSION_ENABLED, value: "false"}
+      - equal: {path: data.AUTH_M2M_PRODUCT_FORWARD_ENABLED, value: "false"}
+  - it: prefers tracer.extraEnvVars over a conflicting tracer.configmap value
+    set:
+      tracer.configmap.STREAMING_TENANT_KAFKA: "true"
+      tracer.extraEnvVars.STREAMING_TENANT_KAFKA: "false"
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "false"}
+  - it: renders the ledger streaming identity and transport in tenant mode without shared brokers
+    set: &ledgerTenant
+      ledger.configmap.MULTI_TENANT_ENABLED: "true"
+      ledger.configmap.MULTI_TENANT_URL: http://tenant-manager:4003
+      ledger.configmap.MULTI_TENANT_REDIS_HOST: valkey
+      ledger.secrets.MULTI_TENANT_SERVICE_API_KEY: sample
+      ledger.configmap.PLUGIN_AUTH_ENABLED: "true"
+      ledger.configmap.PLUGIN_AUTH_HOST: http://auth:4000
+      ledger.configmap.STREAMING_ENABLED: "true"
+      global.streaming.tlsEnabled: true
+      ledger.configmap.STREAMING_TENANT_KAFKA: "true"
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_CLOUDEVENTS_SOURCE, value: ledger}
+      - equal: {path: data.STREAMING_TLS_ENABLED, value: "true"}
+      - equal: {path: data.STREAMING_COMPRESSION, value: lz4}
+      - notExists: {path: data.STREAMING_BROKERS}
+  - it: reads the ledger tenant mode from extraEnvVars and renders each key once
+    set:
+      <<: *ledgerTenant
+      ledger.configmap.STREAMING_TENANT_KAFKA: "false"
+      global.streaming.tlsEnabled: false
+      ledger.extraEnvVars.STREAMING_TENANT_KAFKA: "true"
+      ledger.extraEnvVars.STREAMING_TLS_ENABLED: "true"
+      ledger.extraEnvVars.STREAMING_CLOUDEVENTS_SOURCE: ledger
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_CLOUDEVENTS_SOURCE, value: ledger}
+      - equal: {path: data.STREAMING_TLS_ENABLED, value: "true"}
+      - equal: {path: data.STREAMING_CLIENT_ID, value: midaz-ledger}
+  - it: leaves the ledger streaming keys out without brokers when tenant mode is off
+    set:
+      <<: *ledgerTenant
+      ledger.configmap.STREAMING_TENANT_KAFKA: "false"
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - notExists: {path: data.STREAMING_CLOUDEVENTS_SOURCE}
+  - it: renders the tracer streaming identity and transport in tenant mode without shared brokers
+    set: &tracerTenant
+      tracer.configmap.MULTI_TENANT_ENABLED: "true"
+      tracer.configmap.MULTI_TENANT_URL: http://tenant-manager:4003
+      tracer.configmap.MULTI_TENANT_REDIS_HOST: valkey
+      tracer.secrets.MULTI_TENANT_SERVICE_API_KEY: sample
+      tracer.configmap.PLUGIN_AUTH_ENABLED: "true"
+      tracer.configmap.PLUGIN_AUTH_ADDRESS: http://auth:4000
+      tracer.configmap.STREAMING_ENABLED: "true"
+      global.streaming.tlsEnabled: true
+      tracer.configmap.STREAMING_TENANT_KAFKA: "true"
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_CLOUDEVENTS_SOURCE, value: tracer}
+      - equal: {path: data.STREAMING_TLS_ENABLED, value: "true"}
+      - equal: {path: data.STREAMING_COMPRESSION, value: lz4}
+      - notExists: {path: data.STREAMING_BROKERS}
+  - it: reads the tracer tenant mode from extraEnvVars and renders each key once
+    set:
+      <<: *tracerTenant
+      tracer.configmap.STREAMING_TENANT_KAFKA: "false"
+      global.streaming.tlsEnabled: false
+      tracer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"
+      tracer.extraEnvVars.STREAMING_TLS_ENABLED: "true"
+      tracer.extraEnvVars.STREAMING_CLOUDEVENTS_SOURCE: tracer
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_CLOUDEVENTS_SOURCE, value: tracer}
+      - equal: {path: data.STREAMING_TLS_ENABLED, value: "true"}
+      - equal: {path: data.STREAMING_CLIENT_ID, value: midaz-tracer}
+  - it: leaves the tracer streaming keys out without brokers when tenant mode is off
+    set:
+      <<: *tracerTenant
+      tracer.configmap.STREAMING_TENANT_KAFKA: "false"
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - notExists: {path: data.STREAMING_CLOUDEVENTS_SOURCE}
+  - it: lets an unquoted false in ledger.extraEnvVars turn tenant mode off
+    set:
+      <<: *ledgerTenant
+      ledger.extraEnvVars.STREAMING_TENANT_KAFKA: false
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - notExists: {path: data.STREAMING_CLOUDEVENTS_SOURCE}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "false"}

@@ -505,6 +505,40 @@ Matching is exact (no trimming), like ParseBool: " true" is false at runtime.
 {{- end -}}
 
 {{/*
+midaz.streamingEnv: the lib-streaming constants of one component.
+
+lerian-common.streaming.env renders nothing without shared brokers. In tenant mode
+(STREAMING_ENABLED, MULTI_TENANT_ENABLED and STREAMING_TENANT_KAFKA all on) there are
+none: each tenant brings its own. The process still refuses to boot without
+STREAMING_CLOUDEVENTS_SOURCE, and with DEPLOYMENT_MODE=saas without
+STREAMING_TLS_ENABLED=true, so this case renders every key but STREAMING_BROKERS.
+A key in extraEnvVars counts for the mode, and this helper leaves it to the passthrough.
+
+Inputs: context, enabled, configmap, extraEnvVars, clientId, cloudeventsSource.
+*/}}
+{{- define "midaz.streamingEnv" -}}
+{{- $cm := .configmap | default dict -}}
+{{- $extra := .extraEnvVars | default dict -}}
+{{- /* Set key by key: mergeOverwrite would drop an unquoted `false`. */ -}}
+{{- $env := dict "STREAMING_ENABLED" .enabled -}}
+{{- range $key, $value := $cm }}{{- $_ := set $env $key $value }}{{- end -}}
+{{- range $key, $value := $extra }}{{- $_ := set $env $key $value }}{{- end -}}
+{{- $tenantMode := and (include "midaz.isTrue" $env.STREAMING_ENABLED) (include "midaz.isTrue" $env.MULTI_TENANT_ENABLED) (include "midaz.isTrue" $env.STREAMING_TENANT_KAFKA) -}}
+{{- $brokers := ((.context.Values.global | default dict).streaming | default dict).brokers -}}
+{{- if and $tenantMode (not $brokers) -}}
+{{- $_ := set $env "STREAMING_BROKERS" "" -}}
+{{- $rendered := include "lerian-common.streaming.env" (dict "context" .context "enabled" true "configmap" $env "clientId" .clientId "cloudeventsSource" .cloudeventsSource) | fromYaml -}}
+{{- range $key, $value := $rendered }}
+{{- if not (or (eq $key "STREAMING_BROKERS") (hasKey $extra $key)) }}
+{{ $key }}: {{ $value | quote }}
+{{- end }}
+{{- end }}
+{{- else -}}
+{{- include "lerian-common.streaming.env" (dict "context" .context "enabled" .enabled "configmap" $cm "clientId" .clientId "cloudeventsSource" .cloudeventsSource) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 A flag that defaults to "true". Sprig `default` treats an explicit boolean false
 as empty, so a bool is rendered as-is. Input: the value.
 */}}

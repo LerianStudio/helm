@@ -192,7 +192,7 @@ The 1.1.x native keys keep working. Move to the right-hand column to use the pro
 
 ### Step 2: Render with your current values
 
-Keep your 1.1.x values. If you relied on the old pull secret default, add `imagePullSecrets: [{name: ghcr-credential}]`. Pin the environment explicitly if you relied on the old default (`global.env.name`), remove the keys from [section 4](#4-keys-app-1x-no-longer-reads-are-dropped), and diff the render (next section). The expected difference is the new default keys plus the removed ones.
+Keep your 1.1.x values. If you relied on the old pull secret default, add `imagePullSecrets: [{name: ghcr-credential}]`. The Secret must exist in the release namespace before the upgrade, with a token that can read the images; an install that pulled anonymously may have none. [Install](../README.md#install) in the README shows how to create it: use the name `ghcr-credential`, and delete an outdated Secret first. Pin the environment explicitly if you relied on the old default (`global.env.name`), remove the keys from [section 4](#4-keys-app-1x-no-longer-reads-are-dropped), and diff the render (next section). The expected difference is the new default keys plus the removed ones.
 
 ### Step 3: Move to the global-first shape (optional, recommended)
 

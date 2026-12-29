@@ -43,7 +43,7 @@ $ kubectl create namespace br-sisbajud
 $ kubectl -n br-sisbajud create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
 ```
 
-The token is visible in the process list while `kubectl` runs. On a shared host, use a token dedicated to this pull, or run `kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<file>`, where `<file>` is a Docker config JSON with an `auths` entry for ghcr.io only.
+The token is visible in the process list while `kubectl` runs. On a shared host, use a token dedicated to this pull, or run `kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<file>`, where `<file>` is a Docker config JSON with an `auths` entry for ghcr.io only. The entry must contain `auth` (base64 of `user:token`): a file written by `docker login` with a credential store does not have it. Create the file under `umask 077` and delete it once the secret exists.
 
 Name the secret in `my-values.yaml`, or the pods stay in `ImagePullBackOff`:
 

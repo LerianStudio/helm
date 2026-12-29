@@ -73,7 +73,9 @@ access to `mock-sta-server`.
 The token is visible in the process list while `kubectl` runs. On a shared host, use a token
 dedicated to this pull, or run
 `kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<file>`,
-where `<file>` is a Docker config JSON with an `auths` entry for ghcr.io only.
+where `<file>` is a Docker config JSON with an `auths` entry for ghcr.io only. The entry must
+contain `auth` (base64 of `user:token`): a file written by `docker login` with a credential
+store does not have it. Create the file under `umask 077` and delete it once the secret exists.
 
 ### Dev bundle
 

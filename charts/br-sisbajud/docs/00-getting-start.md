@@ -72,7 +72,10 @@ ficam em `ImagePullBackOff`. O bundle br-sisbajud + br-sta também precisa de le
 O token aparece na lista de processos enquanto o `kubectl` roda. Num host compartilhado, use um
 token dedicado a esse pull ou rode
 `kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<arquivo>`,
-em que `<arquivo>` é um Docker config JSON com uma entrada `auths` só para o ghcr.io.
+em que `<arquivo>` é um Docker config JSON com uma entrada `auths` só para o ghcr.io. A entrada
+precisa ter `auth` (base64 de `usuario:token`): um arquivo gravado pelo `docker login` com um
+credential store não tem esse campo. Crie o arquivo com `umask 077` e apague-o depois que o
+secret existir.
 
 ### Dev bundle
 

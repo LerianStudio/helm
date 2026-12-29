@@ -32,7 +32,7 @@ Chart 1.2 moves br-sisbajud to application **1.2.0** and productizes the chart o
 | Default environment | `ENV_NAME=development` | `ENVIRONMENT_NAME=ENV_NAME=production` |
 | Topics Job | Pre-1.1 per-event topics | `lerian.streaming.br-sisbajud` (+ `.dlq`, `.commands`) |
 | envFrom order | Secret, then ConfigMap | ConfigMap, then Secret (Secret wins) |
-| Default `imagePullSecrets` | `[{name: ghcr-credential}]` | `[]` (the `br-sisbajud*` images are public on GHCR) |
+| Default `imagePullSecrets` | `[{name: ghcr-credential}]` | `[]` (set your own ghcr.io pull secret: the `br-sisbajud*` images are not public) |
 
 **Backward compatibility.** Every key a 1.1.x install sets under `brSisbajud.configmap`, `brSisbajud.secrets` or `brSisbajud.extraEnvVars` keeps reaching the pod with the same value: the native key wins over every new parameter. The only exceptions are the keys the application no longer reads ([section 4](#4-keys-app-1x-no-longer-reads-are-dropped)). Rendering the dev-st, stg-st and stg-mt values of chart 1.1.0 with 1.2.0 and comparing the effective pod env (ConfigMap, Secret and `env:`) gives zero changed values. Only the new defaults are added, and `LEDGER_BALANCE_TOPIC` is removed. One gate is new with application 1.2.0: a values file without `LICENSE_KEY` (and `ORGANIZATION_IDS=global`) now fails the render in every environment, development and staging included ([section 1](#1-application-120-a-license-is-required-in-every-environment)).
 
@@ -127,7 +127,7 @@ A values mistake now fails the render with the key to set, instead of CrashLoopi
 - With a bundled Postgres / Redpanda, the migrations / topics Jobs run as Helm post-install/post-upgrade (ArgoCD Sync) hooks instead of PreSync.
 - Against external infra, the migrations / topics Jobs and their Secrets are now also Helm `pre-install,pre-upgrade` hooks, so a plain `helm install/upgrade` migrates before the app. ArgoCD behavior is unchanged: the `argocd.argoproj.io/*` annotations win.
 - The migrations Job takes its Postgres password from the app's own credential source (existing Secret, `extraEnvVars`, `brSisbajud.secrets`, or the bundled/existing subchart Secret) instead of only `brSisbajud.secrets`. It fails the render if none is set.
-- **No default image pull secret.** The `ghcr.io/lerianstudio/br-sisbajud*` images are public, so `imagePullSecrets` defaults to `[]`. A 1.1.x install that relied on the `ghcr-credential` default needs nothing: the pods pull anonymously. An explicit `imagePullSecrets` (for a private mirror/registry) keeps working.
+- **No default image pull secret.** `imagePullSecrets` defaults to `[]`, and the `ghcr.io/lerianstudio/br-sisbajud*` images are not public. Every install must name a pull secret that exists and can read them, or the pods stay in `ImagePullBackOff`. This includes a 1.1.x install that already sets `imagePullSecrets`: the images used to be public, so a missing or outdated Secret went unnoticed. [Step 2](#step-2-render-with-your-current-values) has the checks.
 - **CORS now works.** The CORS middleware (lib-commons v7.9.0 `withCORS.go`) reads `ACCESS_CONTROL_ALLOW_ORIGIN` / `_METHODS` / `_HEADERS` / `_EXPOSE_HEADERS` / `_CREDENTIALS`, not the app's `CORS_*`. 1.1.x only set `CORS_*`, so the middleware fell back to `*` and denied every origin. The chart now renders both families from one resolution. An existing `brSisbajud.configmap.CORS_ALLOWED_ORIGINS` flows into `ACCESS_CONTROL_ALLOW_ORIGIN`, and so does a `brSisbajud.extraEnvVars` `CORS_*` entry, which is mirrored as an explicit `ACCESS_CONTROL_*` pod env. A native `ACCESS_CONTROL_*` (configmap or extraEnvVars) wins.
 - The bundled `postgresql` / `valkey` subcharts pull `bitnamilegacy/*` images: the `bitnami/*` tags they default to no longer exist on Docker Hub. The tags are the same, so existing data stays readable. The bundled Postgres now creates the `br_sisbajud` role and database, and the bundled Valkey runs standalone.
 - `SERVER_ADDRESS` defaults to `0.0.0.0:<service.port>`, and `VERSION` / `SWAGGER_VERSION` default to the image tag.
@@ -190,9 +190,16 @@ The 1.1.x native keys keep working. Move to the right-hand column to use the pro
 3. Provision `lerian.streaming.br-sisbajud.commands` (the topics Job does it by default), with the same partition count as the app topic.
 4. Drain `outbox_events` on the old build before switching topic generations (lib-streaming v3+ rollout in the application repository).
 
-### Step 2: Render with your current values, unchanged
+### Step 2: Render with your current values
 
-Keep your 1.1.x values. Pin the environment explicitly if you relied on the old default (`global.env.name`), remove the keys from [section 4](#4-keys-app-1x-no-longer-reads-are-dropped), and diff the render (next section). The expected difference is the new default keys plus the removed ones.
+Keep your 1.1.x values. Check the pull secret first, even if your values already name one:
+
+- The Secret must exist before the upgrade, in the namespace the pods run in (`namespaceOverride` when it is set, the release namespace otherwise), and its token must be able to read the app, migrations and topics images. `helm upgrade -n` still takes the release namespace.
+- If your current Secret (`ghcr-credential` by default in 1.1.x) passes that check, use it. Otherwise create one with a new name, as [Install](../README.md#install) in the README shows. Do not delete the old one: another release in the namespace may still use it.
+- Each pod uses one list: `brSisbajud.imagePullSecrets`, `migrations.imagePullSecrets` or `topics.imagePullSecrets` when it is not empty, the root `imagePullSecrets` otherwise. Append the Secret to the root list and to each of those three that is not empty, unless that list in your own values file already names it: a repeated name can make the upgrade fail. The 1.1.x default `ghcr-credential` does not count, because 1.2.0 drops it: write it in your root list if you use it. Leave an empty or unset one as it is, so it keeps inheriting the root list.
+- Only append. The entries already in a list may serve other images in the same pod, such as a private mirror for `migrations.waitImage`.
+
+Pin the environment explicitly if you relied on the old default (`global.env.name`), remove the keys from [section 4](#4-keys-app-1x-no-longer-reads-are-dropped), and diff the render (next section). The expected difference is the new default keys plus the removed ones.
 
 ### Step 3: Move to the global-first shape (optional, recommended)
 
@@ -200,7 +207,10 @@ Move connection keys to `global.*` and the rest to the grouped parameters (see t
 
 ## Preview changes before upgrading
 
+The chart is not public. `GHCR_USERNAME` is the GitHub account Lerian granted read access to, and `GHCR_READ_TOKEN` is its token with the `read:packages` scope.
+
 ```bash
+echo "$GHCR_READ_TOKEN" | helm registry login ghcr.io -u "$GHCR_USERNAME" --password-stdin
 helm template br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version 1.1.0 -f my-values.yaml > before.yaml
 helm template br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version 1.2.0 -f my-values.yaml > after.yaml
 diff before.yaml after.yaml

@@ -1,6 +1,10 @@
 # br-sisbajud — values-dev.yaml: a SELF-CONTAINED dev / evaluation install.
 #
-#   helm install br-sisbajud charts/br-sisbajud -f charts/br-sisbajud/values-dev.yaml -n sisb-dev --create-namespace
+#   helm install br-sisbajud charts/br-sisbajud -f charts/br-sisbajud/values-dev.yaml -n sisb-dev \
+#     --set 'imagePullSecrets[0].name=ghcr-pull'
+#
+# The images are not public: create the sisb-dev namespace and the ghcr-pull secret
+# in it first (README, Bundled infrastructure).
 #
 # Bundles PostgreSQL, Valkey, SeaweedFS (S3), OpenBao (Vault Transit, dev mode)
 # and Redpanda (Kafka API) in the release namespace.

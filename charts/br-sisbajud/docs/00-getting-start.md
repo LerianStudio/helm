@@ -19,7 +19,7 @@
 |---|---|
 | Produto / Chart | `br-sisbajud-helm` **1.6.0** / app **1.5.0** |
 | Componentes | um binário Go (API HTTP principal `:4031`, API de execução `:4032` e workers de background), Job de migrations |
-| Imagens | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations` (ambas públicas no GHCR) |
+| Imagens | `ghcr.io/lerianstudio/br-sisbajud`, `br-sisbajud-migrations` (no GHCR, não são públicas: peça acesso de leitura à Lerian) |
 | Guia de upgrade | vindo do chart 1.1.x: [`UPGRADE-1.2.md`](UPGRADE-1.2.md) |
 | Última revisão deste runbook | 2026-10-05, contra chart 1.2.0 / app 1.2.0 |
 | Contato de escalação | `@LerianStudio/G_Github_Devops` (ver `.github/CODEOWNERS`) |
@@ -61,18 +61,40 @@ A Mensageria não chama o ledger Midaz: o plugin-br-sisbajud executa as ordens n
 
 ## 3. Ordem de instalação
 
+### Acesso ao registry
+
+O chart e as imagens não são públicos. Peça acesso de leitura à Lerian antes de instalar.
+`GHCR_USERNAME` é a conta do GitHub que recebeu o acesso, e `GHCR_READ_TOKEN` é um personal
+access token (classic) dessa conta com o escopo `read:packages`. Sem o pull secret, os pods
+ficam em `ImagePullBackOff`. O bundle br-sisbajud + br-sta também precisa de leitura no
+`mock-sta-server`.
+
+Crie o pull secret no namespace em que os pods rodam: o `namespaceOverride`, quando definido, ou o
+namespace da release.
+
+O token aparece na lista de processos enquanto o `kubectl` roda. Num host compartilhado, use um
+token dedicado a esse pull ou rode
+`kubectl -n <namespace> create secret docker-registry ghcr-pull --from-file=.dockerconfigjson=<arquivo>`,
+em que `<arquivo>` é um Docker config JSON com uma entrada `auths` só para o ghcr.io. A entrada
+precisa trazer a credencial em `auth` (base64 de `usuario:token`) ou em `username` e `password`: um
+arquivo gravado pelo `docker login` com um credential store não tem nenhum dos dois. Crie o arquivo com `umask 077` e apague-o depois que o
+secret existir.
+
 ### Dev bundle
 
 > A infraestrutura embutida é apenas para desenvolvimento e quickstart. Instalações de produção devem usar infraestrutura externa e gerenciada. Não promova este perfil para um tier de produção.
 
 ```bash
 kubectl create namespace sisb-dev
+kubectl create secret docker-registry ghcr-pull -n sisb-dev \
+  --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
 # a chave de licença fica num arquivo: nunca vai para o histórico do shell nem para os args do processo
 kubectl create secret generic br-sisbajud-license -n sisb-dev \
   --from-file=LICENSE_KEY=./br-sisbajud.license
 helm dependency update charts/br-sisbajud
 helm install br-sisbajud charts/br-sisbajud -n sisb-dev \
   -f charts/br-sisbajud/values-dev.yaml \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
   --set-json 'brSisbajud.secretRefs={"LICENSE_KEY":{"name":"br-sisbajud-license","key":"LICENSE_KEY"}}'
 ```
 
@@ -80,8 +102,7 @@ A licença é obrigatória aqui também. A app 1.5.0 exige a licença em todo am
 `development` incluído (sem bypass de dev). O `values-dev.yaml` não traz chave: sem o `secretRefs`
 acima, o render falha e diz qual chave falta.
 
-As imagens são públicas, então não é preciso pull secret (o `imagePullSecrets` de topo
-é só para um mirror/registry privado). Com as
+O `imagePullSecrets` de topo vale para os pods da app, de migrations e buckets. Com as
 dependências embutidas, o pod da app roda initContainers idempotentes (migrations e
 mount do Transit) antes de subir,
 então nunca sobe sem schema ou Transit montado.
@@ -99,13 +120,16 @@ removê-los. O próximo upgrade os substitui.
 ### br-sisbajud + br-sta juntos
 
 ```bash
-# 0. namespace (as imagens dos dois charts são públicas: sem pull secret)
+# 0. namespace e pull secret (as imagens do br-sisbajud e do mock STA não são públicas)
 kubectl create namespace sisb-dev
+kubectl create secret docker-registry ghcr-pull -n sisb-dev \
+  --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
 # 1. dev bundle do br-sta, somando o bucket do br-sisbajud ao Job de buckets dele
 kubectl create secret generic br-sta-license -n sisb-dev \
   --from-file=LICENSE_KEY=./br-sta.license
 helm dependency update charts/br-sta
 helm install br-sta charts/br-sta -n sisb-dev -f charts/br-sta/values-dev.yaml \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
   --set-json 'seaweedfsBuckets.extraBuckets=["sisbajud"]' \
   --set-json 'common.secretRefs={"LICENSE_KEY":{"name":"br-sta-license","key":"LICENSE_KEY"}}' \
   --set common.license.organizationIds=<organization id do br-sta>
@@ -115,6 +139,7 @@ kubectl create secret generic br-sisbajud-license -n sisb-dev \
 helm dependency update charts/br-sisbajud
 helm install br-sisbajud charts/br-sisbajud -n sisb-dev \
   -f charts/br-sisbajud/values-dev.yaml -f charts/br-sisbajud/values-dev-with-br-sta.yaml \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
   --set-json 'brSisbajud.secretRefs={"LICENSE_KEY":{"name":"br-sisbajud-license","key":"LICENSE_KEY"}}'
 ```
 
@@ -185,23 +210,24 @@ externa):
 
 1. Provisione PostgreSQL, Valkey, os buckets S3 (`global.objectStorage.sisbajud.bucket`
    e o bucket de transfer do br-sta), Vault Transit (ou AWS KMS) e o broker.
-2. Crie o Secret fora do chart (`brSisbajud.useExistingSecret` + `existingSecretName`)
+2. Crie o namespace (`kubectl create namespace <namespace>`) e o Secret fora do chart (`brSisbajud.useExistingSecret` + `existingSecretName`)
    ou preencha `brSisbajud.secrets` com placeholders `<path:...>`.
-3. Pull secret: opcional. As imagens são públicas no GHCR e o default do chart é
-   `imagePullSecrets: []`. Só para um mirror/registry privado, crie o Secret e defina a
+3. Pull secret: obrigatório. As imagens não são públicas e o default do chart é
+   `imagePullSecrets: []`. Crie o Secret com o acesso que a Lerian liberou e defina a
    lista raiz, usada pelos pods da app, de migrations e buckets:
 
    ```bash
-   kubectl -n <namespace> create secret docker-registry <seu-secret> \
-     --docker-server=<registry> --docker-username=<usuario> --docker-password=<token>
+   kubectl -n <namespace> create secret docker-registry ghcr-pull \
+     --docker-server=ghcr.io --docker-username="$GHCR_USERNAME" --docker-password="$GHCR_READ_TOKEN"
    ```
 
    ```yaml
-   imagePullSecrets: [{name: <seu-secret>}]
+   imagePullSecrets: [{name: ghcr-pull}]
    ```
-4. `helm install` a partir do registry OCI, fixando a versão do chart:
+4. `helm install` a partir do registry OCI, fixando a versão do chart (o chart também não é público):
 
    ```bash
+   echo "$GHCR_READ_TOKEN" | helm registry login ghcr.io -u "$GHCR_USERNAME" --password-stdin
    helm install br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version <versão> \
      -n <namespace> -f my-values.yaml
    ```
@@ -254,7 +280,7 @@ Ligação com o br-sta (valores agrupados em `brSisbajud.sta`): `consumerEnabled
 | OpenBao modo dev | Reiniciar o pod do OpenBao perde todas as chaves Transit: linhas criptografadas antes ficam ilegíveis | Só dev/avaliação; resete o banco junto |
 | Cliente de transfers do STA | Precisa de um plugin-access-manager acessível para emitir o bearer m2m | Sem ele, o envio de arquivo de retorno ao br-sta falha |
 | Fatos do br-sta de transfers desconhecidos | Comportamento conhecido da app: um fato em `lerian.streaming.br-sta` de um transfer que o br-sisbajud não criou é reprocessado (segurando a partição) até esgotar o orçamento de tentativas e depois estacionado na DLQ (`transfer_not_found_after_retry`) | Acompanhe `sta_consumer` no `/readyz` (`consumer_not_polling`) |
-| Imagens | Imagens da app e de migrations são públicas no GHCR | Pull secret (`imagePullSecrets`) só para um mirror/registry privado |
+| Imagens | Imagens da app e de migrations não são públicas | Peça acesso de leitura à Lerian e defina um pull secret do ghcr.io em `imagePullSecrets` |
 
 ### Licença
 

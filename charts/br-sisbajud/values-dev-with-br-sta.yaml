@@ -2,9 +2,14 @@
 # a br-sta dev bundle installed in the SAME namespace. Layer it on values-dev.yaml:
 #
 #   helm install br-sta charts/br-sta -n <ns> -f charts/br-sta/values-dev.yaml \
-#     --set-json 'seaweedfsBuckets.extraBuckets=["sisbajud"]'
+#     --set-json 'seaweedfsBuckets.extraBuckets=["sisbajud"]' \
+#     --set 'imagePullSecrets[0].name=ghcr-pull'
 #   helm install br-sisbajud charts/br-sisbajud -n <ns> \
-#     -f charts/br-sisbajud/values-dev.yaml -f charts/br-sisbajud/values-dev-with-br-sta.yaml
+#     -f charts/br-sisbajud/values-dev.yaml -f charts/br-sisbajud/values-dev-with-br-sta.yaml \
+#     --set 'imagePullSecrets[0].name=ghcr-pull'
+#
+# ghcr-pull is a ghcr.io pull secret in <ns>: the br-sisbajud and mock STA images
+# are not public (README, Install).
 #
 # It reuses br-sta's SeaweedFS (S3) and Redpanda, and keeps br-sisbajud's own
 # PostgreSQL, Valkey and OpenBao. Short Service names resolve inside the shared

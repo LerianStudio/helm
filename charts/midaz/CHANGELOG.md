@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [11.12.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.12.1)
+
+🛠️ Fixes:
+- Midaz now accepts the feature flags that its configmaps read, so deployments that set them work as expected. (#3828, @ClaraTersi)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.12.0...midaz-v11.12.1)
+
+---
+
 ## [11.12.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.12.0)
 
 ⚠️ Breaking changes / action required:

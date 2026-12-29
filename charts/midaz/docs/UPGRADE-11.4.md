@@ -40,7 +40,7 @@ The migration Jobs take their tag from `ledger.migrations.image.tag` (or `tracer
 - **Migrations:** Check the Midaz 4.6.0 release notes for any new migrations. The migration Jobs will apply them during the upgrade hook phase.
 - **Reconcile Job:** the Job name carries the image tag, so it runs again on this upgrade. The build time grows with the `transaction` table, so keep `--timeout 35m` as in [Command to upgrade](#command-to-upgrade).
 - **Schedule:** the `midaz-ledger-partition` CronJob uses the `4.6.0` image from its next run.
-- **Rollback:** If 4.6.0 adds migrations, a Helm rollback to 11.3.0 may require a database restore. Verify the migration set before planning rollback procedures. Read [Going back below ledger 4.6.0](#going-back-below-ledger-460) first.
+- **Rollback:** Do not use a Helm rollback to 11.3.0 after 4.6.0 has served traffic: see [Going back below ledger 4.6.0](#going-back-below-ledger-460).
 
 ### Action required
 
@@ -132,18 +132,7 @@ ledger:
 
 To stop recording fee lists, turn the flag off and stay on 4.6.0 or later. That is always safe, and the lists already recorded stay readable.
 
-Going back to 4.5.x is not a routine rollback. 4.6.0 stores data that 4.5.x misreads, whether or not the flag was ever on. Do not go back when any of these applies to any tenant:
-
-- **`received` fees:** an account plan version, in effect or scheduled, has a fee with `trigger.direction` `received`. 4.5.x charges it to the sending account, or refuses the transaction with `0548`. Publish versions without `received` fees while every pod still runs 4.6.0 or later, and wait until they are in effect.
-- **`rounding`:** an account plan version, in effect or scheduled, has a `rounding`. 4.5.x charges its fees unrounded, and the API cannot remove a stored `rounding`. Stay on 4.6.0 or later while an account uses that plan.
-- **History archive:** `SELECT count(*) FROM partition_archive_unit WHERE format_version >= 6` does not answer 0. Suspend the archive CronJob and let an active run finish before you count, even if archiving is off now. 4.6.0 and later write every unit at format 6 or later. 4.5.x answers those transactions without their fee lists, and its runner stops on the unit or archives later days without the lists.
-
-If none applies and `TRANSACTION_FEE_ITEMS_ENABLED` was ever on, turn it off on every pod. Then check every tenant, in this order:
-
-1. **Lua engine, records in transit:** the recovery hashes `engine:{transactions}:recover` and `backup_queue:{transactions}` are empty, and no quarantine entry is unresolved. In multi-tenant mode both hash names carry the tenant prefix, `tenant:<tenant-id>:`, with a UUID in lowercase and without dashes. Without the prefix, `HLEN` reads a key that does not exist and answers 0.
-2. **Both engines, holds:** every hold created since the flag was first turned on is committed or canceled, with or without a fee list.
-3. **Lua engine, retained records:** after checks 1 and 2 both pass, wait the longest `X-TTL` in use (at most 604,800 seconds) plus 10 seconds for one cleanup pass. Then repeat check 1. Until then, a finished transaction keeps its record with the fee list, and an older pod can fail to commit, cancel, revert or read it.
-4. **PostgreSQL engine, external work:** every `transaction_external_work` row of any kind created since the flag was first turned on is `PUBLISHED`. A `PENDING`, `PROCESSING`, `FAILED` or `INVALID` row blocks the rollback.
+> **Warning:** Do not roll the ledger image back to 4.5.x once 4.6.0 has served traffic. This holds even if the flag was never on. 4.6.0 stores data that 4.5.x cannot read or reads differently, for example fee lists, `received` fees and `rounding` in account plans, and archived history. An older pod can then charge a wrong fee, or leave a transaction without its row after the money moved. This guide has no procedure that makes the rollback safe. If you cannot stay on 4.6.0 or later, contact Lerian support before you change the image.
 
 ## Configuration reference
 

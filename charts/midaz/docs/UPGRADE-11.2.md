@@ -140,19 +140,7 @@ What the flags do in Midaz 4.5.0, for reference:
 
 To stop recording the caller, turn `TRANSACTION_CREATED_BY_ENABLED` off and stay on 4.5.0 or later. That is always safe.
 
-Going back to 4.4.x is not a routine rollback. 4.5.0 writes data that 4.4.x cannot read, whether or not the flag was ever on. Do not go back when any of these applies to any tenant:
-
-- **`subType`:** a client has sent `subType` on a `/v2` create. No wait settles this: 4.4.x cannot commit or cancel an open cross-ledger hold that carries it.
-- **`deferrable` plan fees:** an account plan fee has `deferrable` set to `true`. 4.4.x ignores it and refuses an unfunded plan fee with `0018`. Set it back to `false` first.
-- **History archive:** `SELECT count(*) FROM partition_archive_unit` does not answer 0. Suspend the archive CronJob and let an active run finish before you count, even if archiving is off now.
-- **Deleted balances:** the `partition archive-deleted-balances` job has removed balances and clients need point-in-time balance reads. 4.4.x answers those reads without the removed balances and without an error. The archive count above does not cover them. Suspend this schedule too.
-- **PostgreSQL engine:** the tenant is not on the Lua engine.
-
-If none applies and `TRANSACTION_CREATED_BY_ENABLED` was ever on, turn it off on every pod. Then follow this order on every tenant:
-
-1. Wait until both recovery hashes (`engine:{transactions}:recover` and `backup_queue:{transactions}`) are empty, and resolve every quarantine entry. In multi-tenant mode both hash names carry the tenant prefix, `tenant:<tenant-id>:`, with a UUID in lowercase and without dashes. Without the prefix, `HLEN` reads a key that does not exist and answers 0.
-2. Commit or cancel every hold created while the flag was on.
-3. When 1 and 2 both hold, wait the longest `X-TTL` in use (at most 604,800 seconds) plus 10 seconds for one cleanup pass. The retention of a record starts only when its transaction is final and saved in PostgreSQL, so an earlier start is not enough. Then repeat check 1.
+> **Warning:** Do not roll the ledger image back to 4.4.x once 4.5.0 has served traffic. This holds even if the flag was never on. 4.5.0 stores data that 4.4.x cannot read or reads differently, for example `createdBy`, `subType`, account plan fees and archived history. An older pod can then charge a wrong fee, or leave a transaction without its row after the money moved. This guide has no procedure that makes the rollback safe. If you cannot stay on 4.5.0 or later, contact Lerian support before you change the image.
 
 ### 5. OTEL_TRUST_INBOUND_TRACE_CONTEXT now takes effect
 
@@ -166,7 +154,7 @@ With `"true"`, the service trusts the inbound trace context: the caller chooses 
 - **Upgrade order:** the migrations and the reconcile Job run before the new pods. A failed or timed-out hook stops the upgrade after the migrations.
 - **Rollout:** `maxSurge` is now `25%` with `maxUnavailable: 0`. The ledger previously surged `100%`, so its rollout takes more steps.
 - **Schedule:** the new `midaz-ledger-partition` CronJob runs every day at 06:00 against the transaction database.
-- **Rollback:** Helm rollback does not revert the database migrations. Restore from backup if you must return to 4.4.3. Read [Going back below ledger 4.5.0](#going-back-below-ledger-450) first.
+- **Rollback:** Helm rollback does not revert the database migrations. A restore of the backup taken before the upgrade loses every transaction recorded after it, and the balances in Valkey do not go back with it. Do not use it to return to 4.4.3 after 4.5.0 has served traffic: see [Going back below ledger 4.5.0](#going-back-below-ledger-450).
 
 ## Preview changes before upgrading
 

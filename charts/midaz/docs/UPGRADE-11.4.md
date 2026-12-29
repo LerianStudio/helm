@@ -122,7 +122,9 @@ ledger:
     TRANSACTION_FEE_ITEMS_ENABLED: "true"
 ```
 
-> **Important:** Charts 11.4.0 to 11.12.0 do not accept this key in `ledger.configmap`: the render fails with `invalid propertyName 'TRANSACTION_FEE_ITEMS_ENABLED'`. Use a later chart release. If you set the key in `ledger.extraEnvVars` instead, these charts render it twice in the same ConfigMap. Helm takes the last value, which is yours, but Kustomize refuses the duplicate, so a post-renderer or a Helmfile release with patches fails. Later charts render the key once and `ledger.extraEnvVars` takes precedence over `ledger.configmap`.
+> **Important:** Charts 11.4.0 to 11.12.0 do not accept this key in `ledger.configmap`: the render fails with `invalid propertyName 'TRANSACTION_FEE_ITEMS_ENABLED'`. Use a later chart release, which is a separate upgrade: see the note below. If you set the key in `ledger.extraEnvVars` instead, these charts render it twice in the same ConfigMap. Helm takes the last value, which is yours, but Kustomize refuses the duplicate, so a post-renderer or a Helmfile release with patches fails. Later charts render the key once and `ledger.extraEnvVars` takes precedence over `ledger.configmap`.
+
+> **Note:** A chart after 11.12.0 also moves the ledger, the tracer and their migration Jobs to newer images, unless you pin the tags. Check the image tags of the target chart and read every upgrade guide in between, in particular [11.11.1](UPGRADE-11.11.1.md) for the PostgreSQL lock setting and [11.12](UPGRADE-11.12.md) for the auth host.
 
 > **Warning:** Pods older than 4.6.0 refuse a transaction record that carries a fee list, on the Lua engine after the money moved. Do not turn the flag on while such pods still run.
 
@@ -134,6 +136,9 @@ Turn the flag off on every pod first. Then check every tenant, in this order, be
 2. **Both engines, holds:** every hold created since the flag was first turned on is committed or canceled, with or without a fee list.
 3. **Lua engine, retained records:** after checks 1 and 2 both pass, wait the longest `X-TTL` in use (at most 604,800 seconds) plus 10 seconds for one cleanup pass. Then repeat check 1. Until then, a finished transaction keeps its record with the fee list, and an older pod can fail to commit, cancel, revert or read it.
 4. **PostgreSQL engine, external work:** every `transaction_external_work` row of any kind created since the flag was first turned on is `PUBLISHED`. A `PENDING`, `PROCESSING`, `FAILED` or `INVALID` row blocks the rollback.
+5. **Both engines, history archive:** suspend the archive CronJob and let an active run finish. Then `SELECT count(*) FROM partition_archive_unit WHERE format_version >= 6` must answer 0. Any such row blocks the rollback, because an older ledger answers those transactions without their fee lists and an older runner stops on the unit or archives later days without the lists.
+
+> **Important:** Check 5 also applies when the flag was never on and when archiving is off now: ledger 4.6.0 and later write every archive unit at format 6 or later.
 
 ## Configuration reference
 

@@ -1,4 +1,4 @@
-suite: ledger feature flags
+suite: feature flags
 release:
   name: midaz
   namespace: midaz
@@ -9,18 +9,32 @@ set:
   ledger.secrets.RABBITMQ_CONSUMER_PASS: sample
   ledger.secrets.LICENSE_KEY: sample
   ledger.configmap.ENV_NAME: development
+  tracer.enabled: true
   rabbitmq.authentication.erlangCookie.value: "0123456789abcdef0123456789abcdef"
-templates:
-  - templates/ledger/configmap.yaml
 tests:
-  - it: renders the flags off by default
+  - it: renders the ledger flags off by default
+    template: templates/ledger/configmap.yaml
     asserts:
       - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "false"}
       - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "false"}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "false"}
   - it: accepts the flags in ledger.configmap
     set:
       ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED: "true"
       ledger.configmap.TRANSACTION_CREATED_BY_ENABLED: "true"
+      ledger.configmap.STREAMING_TENANT_KAFKA: "true"
+    template: templates/ledger/configmap.yaml
     asserts:
       - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "true"}
       - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "true"}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+  - it: renders the tracer flag off by default
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "false"}
+  - it: accepts the flag in tracer.configmap
+    set:
+      tracer.configmap.STREAMING_TENANT_KAFKA: "true"
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}

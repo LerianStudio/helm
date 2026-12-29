@@ -195,8 +195,8 @@ The 1.1.x native keys keep working. Move to the right-hand column to use the pro
 Keep your 1.1.x values. Check the pull secret first, even if your values already name one:
 
 - The Secret must exist before the upgrade, in the namespace the pods run in (`namespaceOverride` when it is set, the release namespace otherwise), and its token must be able to read the app, migrations and topics images. `helm upgrade -n` still takes the release namespace.
-- If your current Secret (`ghcr-credential` by default in 1.1.x) passes that check, name it in the root `imagePullSecrets`. Otherwise create one with a new name, as [Install](../README.md#install) in the README shows, and use that name. Do not delete the old one: another release in the namespace may still use it.
-- `brSisbajud.imagePullSecrets`, `migrations.imagePullSecrets` and `topics.imagePullSecrets` replace the root list for their pods. If you set any of them, clear it or give it the same name.
+- If your current Secret (`ghcr-credential` by default in 1.1.x) passes that check, add it to the root `imagePullSecrets`. Otherwise create one with a new name, as [Install](../README.md#install) in the README shows, and add that name. Keep the entries other images need, such as a private mirror for `migrations.waitImage`. Do not delete the old one: another release in the namespace may still use it.
+- `brSisbajud.imagePullSecrets`, `migrations.imagePullSecrets` and `topics.imagePullSecrets` replace the root list for their pods. If you set any of them, add the same Secret there and keep its other entries. Clear one only if the root list covers every image in that pod, init containers included.
 
 Pin the environment explicitly if you relied on the old default (`global.env.name`), remove the keys from [section 4](#4-keys-app-1x-no-longer-reads-are-dropped), and diff the render (next section). The expected difference is the new default keys plus the removed ones.
 

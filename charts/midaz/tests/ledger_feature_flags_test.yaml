@@ -1,0 +1,26 @@
+suite: ledger feature flags
+release:
+  name: midaz
+  namespace: midaz
+set:
+  ledger.secrets.LCRYPTO_HASH_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ledger.secrets.LCRYPTO_ENCRYPT_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ledger.secrets.RABBITMQ_DEFAULT_PASS: sample
+  ledger.secrets.RABBITMQ_CONSUMER_PASS: sample
+  ledger.secrets.LICENSE_KEY: sample
+  ledger.configmap.ENV_NAME: development
+  rabbitmq.authentication.erlangCookie.value: "0123456789abcdef0123456789abcdef"
+templates:
+  - templates/ledger/configmap.yaml
+tests:
+  - it: renders the flags off by default
+    asserts:
+      - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "false"}
+      - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "false"}
+  - it: accepts the flags in ledger.configmap
+    set:
+      ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED: "true"
+      ledger.configmap.TRANSACTION_CREATED_BY_ENABLED: "true"
+    asserts:
+      - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "true"}
+      - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "true"}

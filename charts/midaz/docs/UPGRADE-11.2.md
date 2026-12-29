@@ -129,7 +129,7 @@ The templates render three new keys, always with the value `"false"`:
 | `midaz-ledger` | `TRANSACTION_CREATED_BY_ENABLED` | `"false"` |
 | `midaz-tracer` | `STREAMING_TENANT_KAFKA` | `"false"` |
 
-> **Important:** Chart 11.2.0 does not let you change these keys. The templates read `ledger.configmap.STREAMING_TENANT_KAFKA`, `ledger.configmap.TRANSACTION_CREATED_BY_ENABLED` and `tracer.configmap.STREAMING_TENANT_KAFKA`, but `values.schema.json` does not allow them. `helm template` then fails with `invalid propertyName 'STREAMING_TENANT_KAFKA'`. Keep the default until a chart release adds the keys to the schema.
+> **Important:** Chart 11.2.0 does not let you change these keys. The templates read `ledger.configmap.STREAMING_TENANT_KAFKA`, `ledger.configmap.TRANSACTION_CREATED_BY_ENABLED` and `tracer.configmap.STREAMING_TENANT_KAFKA`, but `values.schema.json` does not allow them. `helm template` then fails with `invalid propertyName 'STREAMING_TENANT_KAFKA'`. Chart releases after 11.12.0 accept `ledger.configmap.TRANSACTION_CREATED_BY_ENABLED`. Keep the default of the `STREAMING_TENANT_KAFKA` keys until a chart release adds them to the schema.
 
 What the flags do in Midaz 4.5.0, for reference:
 

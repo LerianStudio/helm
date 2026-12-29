@@ -122,7 +122,7 @@ ledger:
     TRANSACTION_FEE_ITEMS_ENABLED: "true"
 ```
 
-> **Important:** Charts 11.4.0 to 11.12.0 do not accept this key in `ledger.configmap`: the render fails with `invalid propertyName 'TRANSACTION_FEE_ITEMS_ENABLED'`. Use a later chart release. If you set the key in `ledger.extraEnvVars` to work around this, move it to `ledger.configmap` when you upgrade: from chart 11.4.0 on, `extraEnvVars` renders the key a second time in the same ConfigMap.
+> **Important:** Charts 11.4.0 to 11.12.0 do not accept this key in `ledger.configmap`: the render fails with `invalid propertyName 'TRANSACTION_FEE_ITEMS_ENABLED'`. Use a later chart release. If you set the key in `ledger.extraEnvVars` instead, these charts render it twice in the same ConfigMap. Helm takes the last value, which is yours, but Kustomize refuses the duplicate, so a post-renderer or a Helmfile release with patches fails. Later charts render the key once and `ledger.extraEnvVars` takes precedence over `ledger.configmap`.
 
 > **Warning:** Pods older than 4.6.0 refuse a transaction record that carries a fee list, on the Lua engine after the money moved. Do not turn the flag on while such pods still run.
 

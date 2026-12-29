@@ -38,3 +38,23 @@ tests:
     template: templates/tracer/configmap.yaml
     asserts:
       - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+  - it: renders each ledger flag once when it is set in extraEnvVars
+    set:
+      ledger.extraEnvVars.TRANSACTION_FEE_ITEMS_ENABLED: "true"
+      ledger.extraEnvVars.TRANSACTION_CREATED_BY_ENABLED: "true"
+      ledger.extraEnvVars.STREAMING_TENANT_KAFKA: "true"
+      ledger.extraEnvVars.AUTH_M2M_INVERSION_ENABLED: "true"
+      ledger.extraEnvVars.AUTH_M2M_PRODUCT_FORWARD_ENABLED: "true"
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "true"}
+      - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "true"}
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+      - equal: {path: data.AUTH_M2M_INVERSION_ENABLED, value: "true"}
+      - equal: {path: data.AUTH_M2M_PRODUCT_FORWARD_ENABLED, value: "true"}
+  - it: renders each tracer flag once when it is set in extraEnvVars
+    set:
+      tracer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"
+    template: templates/tracer/configmap.yaml
+    asserts:
+      - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}

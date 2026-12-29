@@ -134,14 +134,25 @@ The templates render three new keys, always with the value `"false"`:
 What the flags do in Midaz 4.5.0, for reference:
 
 - `STREAMING_TENANT_KAFKA` has effect only with `MULTI_TENANT_ENABLED=true`. Each tenant then publishes to its own topic, with the brokers and credentials that the Tenant Manager serves, and the service does not read `STREAMING_BROKERS`.
-- `TRANSACTION_CREATED_BY_ENABLED` records the authenticated caller on each transaction. It has effect only with `PLUGIN_AUTH_ENABLED=true`. Pods older than 4.5.0 refuse a completion plan that carries `createdBy`, so do not turn it on while 4.4.x pods still run. See the steps below before you go back below 4.5.0.
+- `TRANSACTION_CREATED_BY_ENABLED` records the authenticated caller on each transaction. It has effect only with `PLUGIN_AUTH_ENABLED=true`. Pods older than 4.5.0 refuse a completion plan that carries `createdBy`, so do not turn it on while 4.4.x pods still run. See [Going back below ledger 4.5.0](#going-back-below-ledger-450).
 
-To go back below 4.5.0 after `TRANSACTION_CREATED_BY_ENABLED` was on, turn it off on every pod first. Then follow this order on every tenant:
+#### Going back below ledger 4.5.0
 
-1. Wait until both recovery hashes (`engine:{transactions}:recover` and `backup_queue:{transactions}`) are empty, and resolve every quarantine entry.
+To stop recording the caller, turn `TRANSACTION_CREATED_BY_ENABLED` off and stay on 4.5.0 or later. That is always safe.
+
+Going back to 4.4.x is not a routine rollback. 4.5.0 writes data that 4.4.x cannot read, whether or not the flag was ever on. Do not go back when any of these applies to any tenant:
+
+- **`subType`:** a client has sent `subType` on a `/v2` create. No wait settles this: 4.4.x cannot commit or cancel an open cross-ledger hold that carries it.
+- **`deferrable` plan fees:** an account plan fee has `deferrable` set to `true`. 4.4.x ignores it and refuses an unfunded plan fee with `0018`. Set it back to `false` first.
+- **History archive:** `SELECT count(*) FROM partition_archive_unit` does not answer 0. Suspend the archive CronJob and let an active run finish before you count, even if archiving is off now.
+- **Deleted balances:** the `partition archive-deleted-balances` job has removed balances and clients need point-in-time balance reads. 4.4.x answers those reads without the removed balances and without an error. The archive count above does not cover them. Suspend this schedule too.
+- **PostgreSQL engine:** the tenant is not on the Lua engine.
+
+If none applies and `TRANSACTION_CREATED_BY_ENABLED` was ever on, turn it off on every pod. Then follow this order on every tenant:
+
+1. Wait until both recovery hashes (`engine:{transactions}:recover` and `backup_queue:{transactions}`) are empty, and resolve every quarantine entry. In multi-tenant mode both hash names carry the tenant prefix, `tenant:<tenant-id>:`, with a UUID in lowercase and without dashes. Without the prefix, `HLEN` reads a key that does not exist and answers 0.
 2. Commit or cancel every hold created while the flag was on.
 3. When 1 and 2 both hold, wait the longest `X-TTL` in use (at most 604,800 seconds) plus 10 seconds for one cleanup pass. The retention of a record starts only when its transaction is final and saved in PostgreSQL, so an earlier start is not enough. Then repeat check 1.
-4. Check the history archive, also when the flag was never on and when archiving is off now. Suspend the archive CronJob and let an active run finish. Then `SELECT count(*) FROM partition_archive_unit` must answer 0. Ledger 4.4.x cannot read archived history, so any row blocks the rollback.
 
 ### 5. OTEL_TRUST_INBOUND_TRACE_CONTEXT now takes effect
 
@@ -155,7 +166,7 @@ With `"true"`, the service trusts the inbound trace context: the caller chooses 
 - **Upgrade order:** the migrations and the reconcile Job run before the new pods. A failed or timed-out hook stops the upgrade after the migrations.
 - **Rollout:** `maxSurge` is now `25%` with `maxUnavailable: 0`. The ledger previously surged `100%`, so its rollout takes more steps.
 - **Schedule:** the new `midaz-ledger-partition` CronJob runs every day at 06:00 against the transaction database.
-- **Rollback:** Helm rollback does not revert the database migrations. Restore from backup if you must return to 4.4.3.
+- **Rollback:** Helm rollback does not revert the database migrations. Restore from backup if you must return to 4.4.3. Read [Going back below ledger 4.5.0](#going-back-below-ledger-450) first.
 
 ## Preview changes before upgrading
 

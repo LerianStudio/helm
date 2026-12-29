@@ -1,5 +1,14 @@
 # Br-sisbajud Changelog
 
+## [1.8.3](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.8.3)
+
+🧰 Maintenance:
+- Documentation for br-sisbajud now states that the chart and images require a pull secret. (#3821, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.8.2...br-sisbajud-v1.8.3)
+
+---
+
 ## [1.8.2](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.8.2)
 
 🔄 Behavior changes:

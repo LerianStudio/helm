@@ -250,6 +250,10 @@ pix:
     DECLARATION_ENABLED: "false"
     # Defaults to the identity service in the Helm release namespace when empty.
     PLUGIN_IDENTITY_HOST: ""
+    # lib-auth M2M switches, rendered only when set. FORWARD_ENABLED only takes effect with
+    # INVERSION_ENABLED also "true". Unset keeps the library defaults.
+    # AUTH_M2M_INVERSION_ENABLED: "false"
+    # AUTH_M2M_PRODUCT_FORWARD_ENABLED: "false"
     # Anti-Fraud Decision Hook (cashin / refund-cashin)
     # Master flag off by default; when false none of the other ANTIFRAUD_HOOK_* vars
     # are read or validated by the app. When true: URL must be HTTPS (unless

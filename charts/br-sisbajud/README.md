@@ -62,7 +62,7 @@ Start `my-values.yaml` from [`values-template.yaml`](values-template.yaml). It i
 
 ## Upgrading
 
-An install that pulled the chart and the images without credentials needs the registry login, the pull secret and `imagePullSecrets` from [Install](#install) before its next upgrade.
+An install that pulled the chart and the images without credentials needs the registry login, the pull secret and `imagePullSecrets` from [Install](#install) before its next upgrade. Check a Secret your values already name too: it must exist and be able to read the images. `brSisbajud.imagePullSecrets` and `migrations.imagePullSecrets` replace the root list for their pods, so clear them or update them as well.
 
 ```console
 $ helm upgrade br-sisbajud oci://ghcr.io/lerianstudio/br-sisbajud-helm --version <new-version> -n br-sisbajud -f my-values.yaml

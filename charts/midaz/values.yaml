@@ -660,9 +660,10 @@ ledger:
     # for the synchronous replica (ledger default false). Ledger 4.8.0 also needs
     # LEDGER_ENGINE_METADATA_AFTER_RESPONSE_ENABLED in ledger.extraEnvVars (README).
     LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT: ""
-    # -- Engine role: confirm a transaction's Tracer reservations with one call (ledger
-    # default false). Set it only after every Tracer and then every engine pod runs a
-    # release that has it, with the same value on every engine pod.
+    # -- Engine role: confirm the Tracer reservations of an approved direct create or revert
+    # with one call when it holds 2 to 1,408 of them; larger sets are still confirmed one by
+    # one (ledger default false). Set it only after every Tracer and then every engine pod
+    # runs a release that has it, with the same value on every engine pod.
     LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED: ""
   # -- Existing secrets name
   useExistingSecret: false

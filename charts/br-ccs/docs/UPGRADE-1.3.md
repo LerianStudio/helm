@@ -22,7 +22,7 @@
 
 ## Overview
 
-Chart version 1.3.0 is a **minor release** that adds configuration support for MES gateway (br-mes) integration. This integration enables the application to communicate with the Brazilian instant payment system (MES) for payment processing and webhook event handling.
+Chart version 1.3.0 is a **minor release** that adds configuration support for MES gateway (br-mes) integration. The MES gateway is a message channel: an application version that supports it sends and receives CCS messages through the gateway, and gets the gateway's events on a webhook.
 
 **No breaking changes.** Existing installations continue to work without modification. The MES gateway integration is opt-in and disabled by default. Multi-client deployments using Tenant Manager can configure MES gateway credentials per client via External Connections, while single-client deployments use the new chart configuration surface.
 
@@ -62,7 +62,7 @@ The application serves a single tenant. MES gateway configuration is provided vi
 
 The application serves multiple tenants via Tenant Manager. Each client's MES gateway configuration is stored in Tenant Manager as an External Connection named `br-mes`. The chart-level MES gateway settings are ignored — the application reads credentials dynamically per client at runtime.
 
-> **Important:** The `MES_WEBHOOK_RATE_LIMIT_PER_MINUTE` setting applies in both single-client and multi-client modes. It limits the webhook requests of each client separately: every client has its own count, and the same limit applies to all of them.
+> **Important:** The `MES_WEBHOOK_RATE_LIMIT_PER_MINUTE` setting applies in both single-client and multi-client modes. It limits the webhook requests of each client separately: every client has its own count, and the same limit applies to all of them. The application image named in this guide (1.3.1) does not read this setting, so it has no effect on that image.
 
 ### 3. Configuration precedence and validation
 

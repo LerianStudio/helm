@@ -1041,6 +1041,7 @@
               "LEDGER_ENGINE_SASL_MECHANISM",
               "LEDGER_ENGINE_SASL_USERNAME",
               "LEDGER_ENGINE_TLS_ENABLED",
+              "LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED",
               "LEDGER_ROLE",
               "LOG_LEVEL",
               "MAX_PAGINATION_LIMIT",

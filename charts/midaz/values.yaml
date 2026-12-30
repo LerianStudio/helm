@@ -655,6 +655,10 @@ ledger:
     # -- Api role, experimental: release the metadata of an answered create without waiting
     # for the synchronous replica (ledger default false).
     LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT: ""
+    # -- Engine role: confirm a transaction's Tracer reservations with one call (ledger
+    # default false). Set it only after every Tracer and then every engine pod runs a
+    # release that has it, with the same value on every engine pod.
+    LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED: ""
   # -- Existing secrets name
   useExistingSecret: false
   existingSecretName: ""

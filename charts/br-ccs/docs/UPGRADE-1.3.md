@@ -221,7 +221,7 @@ brCcs:
 
 ### Scenario 2: Enable MES gateway in single-client mode
 
-**Use case:** Single-tenant deployment that needs to integrate with the MES gateway for instant payment processing.
+**Use case:** Single-tenant deployment that needs to exchange CCS messages through the MES gateway. This scenario needs an application version that supports the MES gateway; the application image named in this guide (1.3.1) does not.
 
 **Required configuration (v1.3.0):**
 
@@ -327,7 +327,7 @@ For each client that requires MES gateway integration, create an External Connec
 
 ### Scenario 4: Webhook secret rotation
 
-**Use case:** Rotating the MES webhook HMAC secret without downtime. The application must accept webhooks signed with either the current or previous secret during the rotation window.
+**Use case:** Rotating the MES webhook HMAC secret without downtime. The application must accept webhooks signed with either the current or previous secret during the rotation window. This scenario needs an application version that supports the MES gateway; the application image named in this guide (1.3.1) does not.
 
 **Current configuration (v1.3.0):**
 

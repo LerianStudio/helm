@@ -444,8 +444,6 @@ ledger:
   existingSecretName: "midaz-ledger"
 ```
 
-On a release that already runs with the Secret this chart generated, `midaz-ledger` exists and Helm deletes it when `useExistingSecret` is turned on: create yours under another name, with the current values, and set that name in `existingSecretName`.
-
 #### Enabling Ledger Service
 
 To enable the ledger service:
@@ -454,39 +452,6 @@ To enable the ledger service:
 ledger:
   enabled: true
 ```
-
-#### PostgreSQL Engine
-
-By default the ledger runs every role in one process on the Lua engine. The keys below select the ledger's role and its PostgreSQL engine. Each key renders only when set, and a key in `ledger.extraEnvVars` takes precedence.
-
-The defaults keep every tenant on the Lua engine, and setting these keys moves no tenant to the PostgreSQL engine. This section is only a reference of the keys: it does not describe how to deploy the PostgreSQL engine or how to move a tenant to it. For that, follow `docs/architecture/engine.md` of the Midaz release you run: "Engine role" and "Api role" for the processes and their requirements, "Per-tenant process" for `LEDGER_ENGINE_PER_TENANT`, and "Switch between engines" for the move and its preconditions. Do not set `LEDGER_ROLE` or `LEDGER_ENGINE` on a release that serves traffic outside that procedure: an `api` process refuses the transactions, balance reads and account creation of a tenant that was not moved.
-
-Five behaviors of this chart matter to that deployment:
-
-- **One role per release.** The chart renders a single ledger Deployment, so each role needs its own release. Two releases in one namespace collide on the objects with fixed names, such as the `midaz-init-sql` ConfigMap. In two namespaces, the bundled PostgreSQL, Valkey and MongoDB of each release are different stores under the same short names, and the engine never sees the tenant. Point both releases at the same stores, lane brokers and Tracer by their full addresses, and keep the bundled dependencies, the migrations, the partition jobs and the `global.external*Definitions` jobs on one release only. RabbitMQ is included: `api` and `engine` do not use it, but the `wait-for-dependencies` init container of every ledger pod waits for `RABBITMQ_HOST` on `RABBITMQ_PORT_HOST` (AMQP), so set both to an address that resolves from the release's own namespace, such as `midaz-rabbitmq.<namespace>.svc.cluster.local` and `5672`. Without it no pod of that release starts. Confirm that the engine release is rolled out and ready before you move a tenant.
-- **Nothing orders migrations or rollouts across releases.** The migration Job holds back only the Deployment of its own release, on `helm upgrade` and with the default Argo CD sync waves; a plain `helm install` creates the pods first. It migrates only the databases that the release configures, not each tenant's databases in a multi-tenant installation, and the automatic migration by the Tenant Manager starts only after the new pods are ready.
-  - Before any change of version, set the order of the migrations, the Tracer, the `engine` pods and the `api` or `all` pods, the versions you cannot skip and what to drain from the Midaz documents of both versions: `docs/architecture/engine.md` ("Compatibility changes and rollout", "Rollout order", "Durability", "Per-tenant process" and "Tracer settlements"), `docs/architecture/ledger-tracer-topology.md` and `docs/infra/migrations.md` ("Multi-tenancy" for one run per tenant). An upgrade and a rollback can need different orders, and a wrong one can post a transfer twice or let one pass a limit.
-  - The chart does not order the ledger and the Tracer of one release either.
-  - From a version before `4.8.0`, take every pod to `4.8.0` first, with `LEDGER_ENGINE_METADATA_AFTER_RESPONSE_ENABLED` and `LEDGER_ENGINE_METADATA_AFTER_RESPONSE_READS` unset. Before any rollback of the PostgreSQL engine below `4.8.0`, whatever those two keys were, stop each tenant's creates and keep the current engine running until every `ledger.metadata.persist.v1` row of `transaction_external_work` in its transaction database is `PUBLISHED` or `INVALID`; an `INVALID` row waits for an operator. Otherwise a late write can restore a metadata key that a client deleted.
-- **The bundled PostgreSQL replica is asynchronous.** `postgresql.replication.numSynchronousReplicas: 1` has no effect while `postgresql.replication.synchronousCommit` is `off`, the subchart default. A failover to that replica can lose transactions already answered with 201. Before you move a tenant, use a PostgreSQL with a synchronous standby or a managed equivalent ("Durability" in `docs/architecture/engine.md`).
-- **`DEPLOYMENT_MODE` renders as `local` when unset.** In `local` the ledger accepts lane brokers without TLS and SASL; in `byoc` and `saas` it refuses to boot without them. In `saas` it also refuses to boot when a store it checks is not on TLS. In a single-tenant `api` or `all` process that check includes RabbitMQ, although `api` does not use it: set `RABBITMQ_URI: "amqps"` and the TLS port of the broker in `RABBITMQ_PORT_HOST`, because `RABBITMQ_TLS` alone does not satisfy it. Set `DEPLOYMENT_MODE` in every environment that is not a local one.
-- **The generated Secret has no lane credentials.** `LEDGER_ENGINE_SASL_PASSWORD` and `LEDGER_ENGINE_TLS_CA_CERT` need your own Secret, through `ledger.useExistingSecret: true` and `ledger.existingSecretName`. It replaces the whole generated Secret, so it must carry every other credential the ledger uses, those of the enabled integrations included.
-
-| Key | Role | Description |
-|---|---|---|
-| `LEDGER_ROLE` | all | `api` for the release that serves HTTP, `engine` for the one that runs the lanes. Empty is `all`. |
-| `LEDGER_ENGINE` | all | `postgres` with `api` and `engine`; empty or `lua` with `all`. The ledger refuses to boot with any other pair. |
-| `LEDGER_ENGINE_PER_TENANT` | `all` | `"true"` lets one multi-tenant process serve each tenant on its own engine. Needs `LEDGER_ENGINE` empty or `lua`. From ledger `4.8.0`; older ones ignore it. |
-| `LEDGER_ENGINE_LANES` | `api`, `engine` | The tenant id of the single lane, the same on both releases. Leave it empty with `MULTI_TENANT_ENABLED=true`. |
-| `LEDGER_ENGINE_BROKERS`, `LEDGER_ENGINE_TLS_ENABLED`, `LEDGER_ENGINE_SASL_MECHANISM`, `LEDGER_ENGINE_SASL_USERNAME` | `api`, `engine`, and `all` with `LEDGER_ENGINE_PER_TENANT` | Connection to the lane topics, the same brokers on both releases. |
-| `LEDGER_ENGINE_ASYNC_NOTICES_ENABLED` | `engine` | `"true"` publishes a batch's notices outside the lane. From ledger `4.9.0-beta.47`, but not in `4.9.0-rc.1`; ledger default `false`. |
-| `LEDGER_ENGINE_EARLY_RESPONSE_ENABLED` | `api`, or `all` with `LEDGER_ENGINE_PER_TENANT` | `"true"` lets an eligible create answer from the database when its notice is late. From ledger `4.9.0-beta.47`, but not in `4.9.0-rc.1`; ledger default `false`. |
-| `LEDGER_ENGINE_METADATA_BULK_ENABLED` | `engine` | Experimental. `"true"` writes a batch's metadata with one bulk write per collection. Keep it off on Amazon DocumentDB, where it cut approved transfers by about 65%. From ledger `4.8.0`; ledger default `false`. |
-| `LEDGER_ENGINE_LANE_PREPARATION` | `engine` | Experimental. `p2` prepares the next batch's reads during the commit, `p2m` during the metadata write. To change the mode, `off` included, drain the lane and restart every engine process with the same value; the rollout of a changed key does not drain it. Quote `"off"`: YAML reads a bare `off` as `false`, which the ledger refuses. From ledger `4.8.0`; ledger default `off`. |
-| `LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT` | `api`, or `all` with `LEDGER_ENGINE_PER_TENANT` | Experimental. `"true"` releases the metadata of an answered create without waiting for the synchronous replica, so a failover can delay that metadata. It does not change how the transaction itself is committed. Ledger `4.8.0` ignores it, with a warning, unless `LEDGER_ENGINE_METADATA_AFTER_RESPONSE_ENABLED: "true"` is in `ledger.extraEnvVars` of both releases; from `4.9.0-beta.24` this key is enough. Ledger default `false`. |
-| `LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED` | `engine` | `"true"` confirms the Tracer reservations of an approved direct create or revert with one call instead of one per reservation, when it holds 2 to 1,408 distinct reservations. Larger sets are still confirmed one by one, and holds do not change. Set it only after every Tracer pod, and then every engine pod, runs a release that has it, with the same value on every engine pod. Turning it off does not change the confirmations already written: before an engine or a Tracer moves to any release without it, `4.9.0-rc.1` included, turn it off on every engine pod and drain them as "Tracer settlements" describes in `docs/architecture/engine.md` of the release that wrote them. From ledger `4.9.0-beta.50`, but not in `4.9.0-rc.1`; ledger default `false`. |
-
-Other engine settings go in `ledger.extraEnvVars`.
 
 ### CRM (Customer Relationship Management)
 

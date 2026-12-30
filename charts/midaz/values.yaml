@@ -625,9 +625,11 @@ ledger:
     # When set, a revoked permission can take up to this long to stop working, and a
     # new one up to this long to start.
     AUTH_CACHE_TTL: ""
-    # -- Role and PostgreSQL engine of this release (README, "PostgreSQL Engine").
-    # Rendered only when set; empty keeps the `all` role on the Lua engine. Pairs
-    # the ledger accepts: all + lua, api + postgres, engine + postgres.
+    # -- Role and PostgreSQL engine of this release. Rendered only when set; empty keeps
+    # the `all` role on the Lua engine. Pairs the ledger accepts: all + lua, api + postgres,
+    # engine + postgres. These keys only configure the process: how to deploy the roles,
+    # move a tenant, upgrade and roll back is in docs/architecture/engine.md of the Midaz
+    # release you run.
     LEDGER_ROLE: ""
     LEDGER_ENGINE: ""
     # -- "true" lets one multi-tenant `all` process serve each tenant on its own engine.
@@ -653,19 +655,20 @@ ledger:
     # approved transfers by about 65%.
     LEDGER_ENGINE_METADATA_BULK_ENABLED: ""
     # -- Engine role, experimental: prepare the next batch's reads during the commit (p2)
-    # or during the metadata write (p2m). Ledger default off; any other value stops the boot.
+    # or during the metadata write (p2m). Ledger default off; any other value stops the boot,
+    # a bare `off` included, which YAML reads as false: quote it.
     # Drain the lane and restart every engine process to change it.
     LEDGER_ENGINE_LANE_PREPARATION: ""
     # -- Api role, experimental: release the metadata of an answered create without waiting
     # for the synchronous replica (ledger default false). Ledger 4.8.0 also needs
-    # LEDGER_ENGINE_METADATA_AFTER_RESPONSE_ENABLED in ledger.extraEnvVars (README).
+    # LEDGER_ENGINE_METADATA_AFTER_RESPONSE_ENABLED in ledger.extraEnvVars.
     LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT: ""
     # -- Engine role: confirm the Tracer reservations of an approved direct create or revert
     # with one call when it holds 2 to 1,408 of them; larger sets are still confirmed one by
     # one (ledger default false). Set it only after every Tracer and then every engine pod
     # runs a release that has it, with the same value on every engine pod.
-    # Before a move to any release without it, 4.9.0-rc.1 included, turn it off and
-    # drain (README).
+    # Before a move to any release without it, 4.9.0-rc.1 included, turn it off and drain
+    # ("Tracer settlements" in docs/architecture/engine.md of the release that has it).
     LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED: ""
   # -- Existing secrets name
   useExistingSecret: false

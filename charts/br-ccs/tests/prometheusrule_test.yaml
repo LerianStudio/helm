@@ -1,0 +1,133 @@
+suite: br-ccs alert rules (PrometheusRule)
+templates:
+  - templates/prometheusrule.yaml
+release:
+  name: br-ccs
+  namespace: br-ccs
+values:
+  - values/boot-contract.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when the release values have no monitoring block
+    set:
+      monitoring: null
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when br-ccs is off
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders both rule groups with telemetry and the batch scheduler on
+    set:
+      monitoring.prometheusRule.enabled: true
+      monitoring.prometheusRule.labels: {release: kube-prometheus-stack}
+      brCcs.configmap.ENABLE_TELEMETRY: "true"
+      brCcs.configmap.BATCH_SCHEDULER_ENABLED: "true"
+    asserts:
+      - isKind:
+          of: PrometheusRule
+      - equal:
+          path: metadata.name
+          value: br-ccs-alerts
+      - equal:
+          path: metadata.namespace
+          value: br-ccs
+      - equal:
+          path: metadata.labels.release
+          value: kube-prometheus-stack
+      - lengthEqual:
+          path: spec.groups
+          count: 2
+      - equal:
+          path: spec.groups[0].name
+          value: br-ccs.regulatory
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 25
+      - equal:
+          path: spec.groups[1].name
+          value: br-ccs.mes-gateway
+      - lengthEqual:
+          path: spec.groups[1].rules
+          count: 8
+      - contains:
+          path: spec.groups[0].rules
+          content:
+            alert: CcsBatchSchedulerStalled
+          any: true
+      - matchRegex:
+          path: spec.groups[0].rules[?(@.alert=="CcsBatchRenderRefused")].annotations.description
+          pattern: \(reason \{\{ \$labels\.reason \}\}\)
+      - exists:
+          path: spec.groups[*].rules[*].annotations.summary
+      - notExists:
+          path: spec.groups[*].rules[*].annotations.threshold_source
+      - notExists:
+          path: spec.groups[*].rules[*].annotations.runbook_url
+      - notExists:
+          path: spec.groups[*].rules[*].annotations.runbook_heading
+
+  - it: drops only the scheduler heartbeat alert when the batch scheduler is off
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.configmap.ENABLE_TELEMETRY: "true"
+    asserts:
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 24
+      - notContains:
+          path: spec.groups[0].rules
+          content:
+            alert: CcsBatchSchedulerStalled
+          any: true
+      - contains:
+          path: spec.groups[0].rules
+          content:
+            alert: CcsBatchSchedulerNeedsHuman
+          any: true
+      - lengthEqual:
+          path: spec.groups[1].rules
+          count: 8
+
+  - it: fails the render with telemetry off
+    set:
+      monitoring.prometheusRule.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: needs telemetry on .* collector endpoint
+
+  - it: renders with telemetry turned on for the whole environment
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+    asserts:
+      - isKind:
+          of: PrometheusRule
+
+  - it: fails when an empty brCcs.configmap.ENABLE_TELEMETRY overrides the global switch
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+      brCcs.configmap.ENABLE_TELEMETRY: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: needs telemetry on
+
+  - it: reads brCcs.extraEnvVars.ENABLE_TELEMETRY before brCcs.configmap
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.configmap.ENABLE_TELEMETRY: "true"
+      brCcs.extraEnvVars.ENABLE_TELEMETRY: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: needs telemetry on

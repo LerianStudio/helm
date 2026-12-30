@@ -84,3 +84,5 @@
 | `aws.rolesAnywhere.sessionDuration` | int | `3600` | Session duration (seconds) for issued credentials |
 | `aws.rolesAnywhere.certificateSecretName` | string | `"br-ccs-iam-tls"` | Name of the Secret holding the X.509 client cert (tls.crt/tls.key) |
 | `aws.rolesAnywhere.sidecar.port` | int | `9911` | Local IMDS port the sidecar listens on |
+| `monitoring.prometheusRule.enabled` | bool | `false` | Render the br-ccs alert rules as a PrometheusRule (needs the Prometheus Operator and telemetry on; see README "Prometheus alerts") |
+| `monitoring.prometheusRule.labels` | object | `{}` | Extra labels on the PrometheusRule (the Operator selects rules by label) |

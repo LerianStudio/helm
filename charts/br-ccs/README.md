@@ -175,6 +175,41 @@ All containers run non-root (`runAsUser: 1000`, `runAsNonRoot: true`), with
 `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`,
 `capabilities.drop: [ALL]`, and `seccompProfile: RuntimeDefault`.
 
+## Prometheus alerts
+
+The chart ships the br-ccs alert rules as a `PrometheusRule` with two groups, `br-ccs.regulatory` and `br-ccs.mes-gateway`. It is off by default.
+
+```yaml
+monitoring:
+  prometheusRule:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack   # the label your Prometheus selects rules by
+brCcs:
+  configmap:
+    ENABLE_TELEMETRY: "true"
+```
+
+What it needs:
+
+- The Prometheus Operator, which provides the `PrometheusRule` kind. Your Prometheus has to select the object, by its labels and by its namespace.
+- Telemetry on, with a collector endpoint that gets the metrics into that Prometheus. With `brCcs.configmap.ENABLE_TELEMETRY: "true"` the pod sends to the collector on its own node; with only `global.observability.enabled`, set `global.observability.otlpEndpoint`. With telemetry off the render fails.
+- One metrics store per environment: the rules aggregate over every series they see.
+
+Routing and recipients belong to whoever operates the installation: the chart writes no destination, and the rules carry only the `severity` and `rail` labels.
+
+The full set of alerts needs br-ccs image 1.4.0 or later. The default image (1.3.1) does not export the metrics of 12 rules, so they stay silent on it: the eight rules of the `br-ccs.mes-gateway` group, `CcsBatchRenderRefused`, `CcsDetailRequisitionRepeated`, `CcsReporterBatchDispatchInvalid` and `CcsReporterPollHeld`.
+
+Before you turn them on:
+
+- `CcsBatchPendingApprovalNearDeadline` assumes `BATCH_SCHEDULE_HUMAN_APPROVAL_MARGIN_MIN=60`, and `CcsBatchSchedulerStalled` assumes `BATCH_SCHEDULER_TICK_INTERVAL_SEC=60`. If you change either variable, replace the matching rule with your own.
+- `CcsBatchSchedulerStalled` is rendered only when `BATCH_SCHEDULER_ENABLED` is `true`.
+- `CcsStaFactParked` and `CcsStaIntakeHalted` filter on `job="br-ccs"`, the value expected from the default `OTEL_RESOURCE_SERVICE_NAME`. If your br-ccs series carry another `job` label, these two stay silent.
+- In an installation split by run mode, turn the alerts on only in the release that runs background work (`CCS_RUN_MODE` `worker` or `all`).
+- Two rules use `keep_firing_for`, which needs a recent Prometheus and Prometheus Operator.
+
+The rules live in `files/alerts/ccs-rules.yaml`. That file is generated: do not edit it by hand, a test fails if you do.
+
 ## Validation
 
 ```bash
@@ -184,4 +219,5 @@ helm template charts/br-ccs -f charts/br-ccs/tests/values/boot-contract.yaml \
   -f charts/br-ccs/tests/values/multi-tenant.yaml   # multi-tenant mode
 helm unittest charts/br-ccs
 python3 charts/br-ccs/tests/test_no_duplicate_env_keys.py
+python3 charts/br-ccs/tests/test_alert_rules.py   # downloads promtool unless PROMTOOL is set
 ```

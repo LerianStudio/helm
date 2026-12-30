@@ -664,6 +664,7 @@ ledger:
     # with one call when it holds 2 to 1,408 of them; larger sets are still confirmed one by
     # one (ledger default false). Set it only after every Tracer and then every engine pod
     # runs a release that has it, with the same value on every engine pod.
+    # Before an older engine or Tracer returns, turn it off and drain (README).
     LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED: ""
   # -- Existing secrets name
   useExistingSecret: false

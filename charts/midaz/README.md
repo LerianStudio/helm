@@ -444,6 +444,8 @@ ledger:
   existingSecretName: "midaz-ledger"
 ```
 
+On a release that already runs with the Secret this chart generated, `midaz-ledger` exists and Helm deletes it when `useExistingSecret` is turned on: create yours under another name, with the current values, and set that name in `existingSecretName`.
+
 #### Enabling Ledger Service
 
 To enable the ledger service:
@@ -501,26 +503,28 @@ ledger:
     LEDGER_ENGINE_SASL_USERNAME: "<user>"
     TRACER_BASE_URL: "<tracer-host>:4021"
     TRACER_M2M_CLIENT_ID: "<client-id>"
-    # Plus every other setting of the first release's ledger, with the same values:
-    # ENV_NAME, APPLICATION_NAME, M2M_SECRETS_BACKEND, stores, TRACER_*, MULTI_TENANT_*,
-    # STREAMING_*, PLUGIN_AUTH_* and REQUEST_TIMEOUT_* included. The host of
-    # a dependency bundled in the first release is its full Service name, for example
+    # Plus the settings both releases share, with the same values: ENV_NAME,
+    # APPLICATION_NAME, M2M_SECRETS_BACKEND, stores, TRACER_*, MULTI_TENANT_*,
+    # STREAMING_* and PLUGIN_AUTH_*. Do not copy LEDGER_ENGINE_PER_TENANT: the engine
+    # role refuses to boot with it. The host of a dependency bundled in the first
+    # release is its full Service name, for example
     # midaz-valkey-primary.midaz.svc.cluster.local.
   extraEnvVars:
     GOMEMLIMIT: "966367641"      # 90% of the 1Gi limit
+    # Plus REQUEST_TIMEOUT_SEC and REQUEST_TIMEOUT_BATCH_SEC when the first release sets them.
 ```
 
 Both roles need:
 
-- **A synchronous standby.** An answered transaction survives a PostgreSQL failover only when the primary replicates synchronously, or with a managed equivalent such as RDS Multi-AZ or Aurora. With an asynchronous replica, a failover can lose transactions already answered with 201.
+- **A synchronous standby.** An answered transaction survives a PostgreSQL failover only when the primary replicates synchronously, or with a managed equivalent such as RDS Multi-AZ or Aurora. With an asynchronous replica, a failover can lose transactions already answered with 201. The bundled PostgreSQL does not meet this by default, because its `synchronousCommit` is off.
 - **TLS and SASL to the lane brokers.** The lane topics carry the requests that move money. With `DEPLOYMENT_MODE` `byoc` or `saas` the ledger refuses to boot without them. The chart renders `local` when the key is unset, and `local` skips that check, so set `DEPLOYMENT_MODE` in every environment that is not a local one. A process with `LEDGER_ENGINE_PER_TENANT` has the same requirement and also refuses to boot without brokers.
-- **The Tracer.** Set `TRACER_BASE_URL` and the same `TRACER_*` timeout, TLS and identity settings on both releases (see [Tracer](#tracer)); without the URL the `engine` role refuses to boot. In multi-tenant mode the identity is read per tenant from `M2M_SECRETS_BACKEND`, under a path built from `ENV_NAME` and `APPLICATION_NAME`: keep the three equal on both releases, and give the engine namespace its own access to that backend (workload identity and region, or Vault access). An engine that cannot read it does not confirm reservations, which expire after 5 minutes, and that spend stops counting against the limits. Only a stack with `DEPLOYMENT_MODE=local` can run without a Tracer, with `LEDGER_ENGINE_TRACER_DISABLED: "true"` in `ledger.extraEnvVars` and no URL.
-- **Their own Secret.** The chart's ledger Secret has no slot for `LEDGER_ENGINE_SASL_PASSWORD` and `LEDGER_ENGINE_TLS_CA_CERT` (the CA only for a private one). Provide them through `ledger.useExistingSecret: true` and `ledger.existingSecretName`. That replaces the whole generated Secret, so the recipe in [Creating Ledger Secret Manually](#creating-ledger-secret-manually) is only the baseline. Add the credential of every integration that is on, such as `MULTI_TENANT_SERVICE_API_KEY`, `TRACER_M2M_CLIENT_SECRET` and the `STREAMING_*` ones. For a store bundled in the first release, take the password from that store's own Secret. On the first release, use a name other than `midaz-ledger`: Helm deletes the Secret it generated under that name when you switch. Keep the current `LCRYPTO_*` values, or the stored CRM fields become unreadable.
-- **Memory.** Start from a 1Gi limit with `GOMEMLIMIT` at 90% of it, on the `api` pods and on an engine pod that serves one lane. An engine pod that serves more lanes needs more, and so does an `api` pod that takes many large batches at once. More engine replicas do not make a lane faster: one process owns it.
+- **The Tracer.** Set `TRACER_BASE_URL` and the same `TRACER_*` timeout, TLS and identity settings on both releases (see [Tracer](#tracer)); without the URL the `engine` role refuses to boot. In multi-tenant mode the identity is read per tenant from `M2M_SECRETS_BACKEND`, under a path built from `ENV_NAME` and `APPLICATION_NAME`: keep the three equal on both releases, and give the engine namespace its own access to that backend (workload identity and region, or Vault access). An engine that cannot read it does not settle reservations: the one of a direct transaction expires after 5 minutes and its spend stops counting against the limits until a confirmation arrives, and the one of a hold can keep its capacity much longer. Only a stack with `DEPLOYMENT_MODE=local` can run without a Tracer, with `LEDGER_ENGINE_TRACER_DISABLED: "true"` in `ledger.extraEnvVars` and no URL.
+- **Their own Secret.** The chart's ledger Secret has no slot for `LEDGER_ENGINE_SASL_PASSWORD` and `LEDGER_ENGINE_TLS_CA_CERT` (the CA only for a private one). Provide them through `ledger.useExistingSecret: true` and `ledger.existingSecretName`. That replaces the whole generated Secret, so the recipe in [Creating Ledger Secret Manually](#creating-ledger-secret-manually) is only the baseline. Add the credential of every integration that is on, such as `MULTI_TENANT_SERVICE_API_KEY`, `TRACER_M2M_CLIENT_SECRET` and the `STREAMING_*` ones. For a store bundled in the first release, take the password from that store's own Secret. On the first release, create it under a name other than `midaz-ledger`, for example `midaz-ledger-api`, because Helm deletes the Secret it generated under that name once `useExistingSecret` is on. Copy the current `LCRYPTO_*` values, or the stored CRM fields become unreadable. Make this change and wait for its rollout while every tenant is still on the Lua engine.
+- **Memory.** Start from a 1Gi limit with `GOMEMLIMIT` at 90% of it on `api` pods, on `all` pods with `LEDGER_ENGINE_PER_TENANT`, and on an engine pod that serves one lane. An engine pod that serves more lanes needs more, and more engine replicas do not make a lane faster. On the pods that serve HTTP, also limit how many large creates run at once: the ledger admits requests by the size of their bodies, not by the memory they need, and that budget grows with `GOMEMLIMIT`, so more memory alone does not prevent an OOM restart. Set it with `LEDGER_ENGINE_API_INFLIGHT_BYTES` in `ledger.extraEnvVars`, from a measurement of your load.
 
 **Moving a tenant.** Every tenant starts on the Lua engine and moves only through the `engine-switch` command of the ledger image. Until then an `api` release answers its transactions and balance reads with 503 (`0570`, `0542`), so do not set `LEDGER_ROLE: api` on the release that serves traffic before the switch.
 
-This README is not the procedure. Before you move a tenant, follow "Switch between engines" in `docs/architecture/engine.md` of the Midaz release you run. It has the order, the rollback and the preconditions that the command cannot check, such as open partition conversions, resolved quarantine rows and the ledger version of every pod. The `api` role also refuses to boot unless `LEDGER_ENGINE_API_WAIT_MS` (10 s by default) plus 5 s is below `REQUEST_TIMEOUT_SEC` and `REQUEST_TIMEOUT_BATCH_SEC`, so check those values before the switch: a moved tenant has no other pod to take its writes.
+This README is not the procedure. Before you move a tenant, follow "Switch between engines" in `docs/architecture/engine.md` of the Midaz release you run. It has the order, the rollback and the preconditions that the command cannot check, such as open partition conversions, resolved quarantine rows and the ledger version of every pod. The `api` role, and an `all` process as soon as `LEDGER_ENGINE_PER_TENANT` is on, also refuse to boot unless `LEDGER_ENGINE_API_WAIT_MS` (10 s by default) plus 5 s is below `REQUEST_TIMEOUT_SEC` and `REQUEST_TIMEOUT_BATCH_SEC`, so check those values before the switch: a moved tenant has no other pod to take its writes.
 
 | Key | Role | Description |
 |---|---|---|

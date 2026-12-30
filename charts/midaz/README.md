@@ -453,6 +453,22 @@ ledger:
   enabled: true
 ```
 
+#### PostgreSQL Engine
+
+By default the ledger runs every role in one process on the Lua engine. To run the PostgreSQL engine, install the chart twice, one release per role, with these keys in `ledger.configmap`. Each key renders only when set, and a key in `ledger.extraEnvVars` takes precedence.
+
+| Key | Role | Description |
+|---|---|---|
+| `LEDGER_ROLE` | all | `api` for the release that serves HTTP, `engine` for the one that runs the lanes. Empty is `all`. |
+| `LEDGER_ENGINE` | all | `postgres` with `api` and `engine`; empty or `lua` with `all`. The ledger refuses to boot with any other pair. |
+| `LEDGER_ENGINE_PER_TENANT` | `all` | `"true"` lets one multi-tenant process serve each tenant on its own engine. Needs `LEDGER_ENGINE` empty or `lua`. |
+| `LEDGER_ENGINE_LANES` | `api`, `engine` | The tenant id of the single lane, the same on both releases. Leave it empty with `MULTI_TENANT_ENABLED=true`. |
+| `LEDGER_ENGINE_BROKERS`, `LEDGER_ENGINE_TLS_ENABLED`, `LEDGER_ENGINE_SASL_MECHANISM`, `LEDGER_ENGINE_SASL_USERNAME` | every process on the PostgreSQL engine | Connection to the lane topics. |
+| `LEDGER_ENGINE_ASYNC_NOTICES_ENABLED` | `engine` | `"true"` publishes a batch's notices outside the lane. From ledger `4.9.0-beta.47`; ledger default `false`. |
+| `LEDGER_ENGINE_EARLY_RESPONSE_ENABLED` | `api`, or `all` with `LEDGER_ENGINE_PER_TENANT` | `"true"` lets an eligible create answer from the database when its notice is late. From ledger `4.9.0-beta.47`; ledger default `false`. |
+
+The chart's ledger Secret has no slot for `LEDGER_ENGINE_SASL_PASSWORD` and `LEDGER_ENGINE_TLS_CA_CERT`: provide them in your own Secret, together with the other ledger keys (see Creating Ledger Secret Manually), through `ledger.useExistingSecret` and `ledger.existingSecretName`. Other engine settings go in `ledger.extraEnvVars`.
+
 ### CRM (Customer Relationship Management)
 
 The `crm` service provides APIs for managing holder data and their relationships with ledger accounts. Previously available as a separate chart (`plugin-crm`) deployed in the `midaz-plugins` namespace, the CRM is now served in-process by the 4.x ledger (the chart default); this `crm` workload runs the standalone 3.x image (`lerianstudio/midaz-crm:3.8.4`).

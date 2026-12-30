@@ -620,6 +620,27 @@ ledger:
     # before the TRACER_TIMEOUT_MS budget of the call starts. Empty uses the ledger
     # default (3000).
     TRACER_M2M_WAIT_TIMEOUT_MS: ""
+    # -- Role and PostgreSQL engine of this release (README, "PostgreSQL Engine").
+    # Rendered only when set; empty keeps the `all` role on the Lua engine. Pairs
+    # the ledger accepts: all + lua, api + postgres, engine + postgres.
+    LEDGER_ROLE: ""
+    LEDGER_ENGINE: ""
+    # -- "true" lets one multi-tenant `all` process serve each tenant on its own engine.
+    LEDGER_ENGINE_PER_TENANT: ""
+    # -- Tenant id of the single lane; leave empty with MULTI_TENANT_ENABLED=true.
+    LEDGER_ENGINE_LANES: ""
+    # -- Brokers of the lane topics and their TLS and SASL. The password and the CA
+    # (LEDGER_ENGINE_SASL_PASSWORD, LEDGER_ENGINE_TLS_CA_CERT) go in the Secret named
+    # by ledger.existingSecretName.
+    LEDGER_ENGINE_BROKERS: ""
+    LEDGER_ENGINE_TLS_ENABLED: ""
+    LEDGER_ENGINE_SASL_MECHANISM: ""
+    LEDGER_ENGINE_SASL_USERNAME: ""
+    # -- Engine role: publish a batch's notices outside the lane (ledger default false).
+    LEDGER_ENGINE_ASYNC_NOTICES_ENABLED: ""
+    # -- Api role, or `all` with LEDGER_ENGINE_PER_TENANT: answer an eligible create from
+    # the database when its notice is late (ledger default false).
+    LEDGER_ENGINE_EARLY_RESPONSE_ENABLED: ""
   # -- Existing secrets name
   useExistingSecret: false
   existingSecretName: ""

@@ -62,7 +62,7 @@ The application serves a single tenant. MES gateway configuration is provided vi
 
 The application serves multiple tenants via Tenant Manager. Each client's MES gateway configuration is stored in Tenant Manager as an External Connection named `br-mes`. The chart-level MES gateway settings are ignored — the application reads credentials dynamically per client at runtime.
 
-> **Important:** The `MES_WEBHOOK_RATE_LIMIT_PER_MINUTE` setting applies in both single-client and multi-client modes. It controls the global rate limit for all incoming webhook requests across all tenants.
+> **Important:** The `MES_WEBHOOK_RATE_LIMIT_PER_MINUTE` setting applies in both single-client and multi-client modes. It limits the webhook requests of each client separately: every client has its own count, and the same limit applies to all of them.
 
 ### 3. Configuration precedence and validation
 
@@ -102,7 +102,7 @@ Chart 1.3.0 adds the following environment variables to the ConfigMap and Secret
 | `MES_GATEWAY_BASE_URL` | MES gateway API endpoint (e.g., `https://mes-gateway.example.com`) | None (blank = gateway not configured) |
 | `MES_GATEWAY_INSTITUTION_CNPJ_BASE` | 8-character CNPJ base identifying the institution | None (blank = gateway not configured) |
 | `MES_GATEWAY_CLIENT_ID` | OAuth2 client ID for gateway authentication | None (blank = gateway not configured) |
-| `MES_WEBHOOK_RATE_LIMIT_PER_MINUTE` | Maximum webhook requests per minute (global limit) | `"3000"` |
+| `MES_WEBHOOK_RATE_LIMIT_PER_MINUTE` | Maximum webhook requests per minute for each client | `"3000"` |
 
 **Secret variables (rendered only when explicitly set):**
 
@@ -319,9 +319,9 @@ For each client that requires MES gateway integration, create an External Connec
   - `client_secret`: OAuth2 client secret
   - `webhook_secret`: HMAC secret for webhook validation
 
-> **Note:** The `MES_WEBHOOK_RATE_LIMIT_PER_MINUTE` setting in the chart configuration applies globally to all clients. If you need per-client rate limiting, contact Lerian Studio support for guidance.
+> **Note:** The `MES_WEBHOOK_RATE_LIMIT_PER_MINUTE` setting in the chart configuration sets one limit value for all clients, and each client is counted separately against it. The chart has no setting for a different value per client.
 
-**Result after upgrade:** Application continues to read MES gateway credentials from Tenant Manager External Connections. Chart-level MES gateway configuration is ignored. The global webhook rate limit applies to all incoming webhook requests across all tenants.
+**Result after upgrade:** Application continues to read MES gateway credentials from Tenant Manager External Connections. Chart-level MES gateway configuration is ignored. The webhook rate limit applies to each client separately.
 
 ---
 

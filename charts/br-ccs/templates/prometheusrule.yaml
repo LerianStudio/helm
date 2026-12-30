@@ -1,0 +1,43 @@
+{{- if and .Values.brCcs.enabled ((.Values.monitoring).prometheusRule).enabled }}
+{{- /* ENABLE_TELEMETRY as templates/configmap.yaml renders it: brCcs.extraEnvVars
+       when the key is present, then brCcs.configmap, then
+       global.observability.enabled. */}}
+{{- $extra := .Values.brCcs.extraEnvVars | default dict }}
+{{- $telemetry := "" }}
+{{- if hasKey $extra "ENABLE_TELEMETRY" }}
+{{- $telemetry = toString (index $extra "ENABLE_TELEMETRY") | trim }}
+{{- else }}
+{{- $telemetry = include "lerian-common.globalValue" (dict "context" $ "configmap" (.Values.brCcs.configmap | default dict) "block" "observability" "field" "enabled" "nativeKey" "ENABLE_TELEMETRY" "default" "false") | trim }}
+{{- end }}
+{{- if ne $telemetry "true" }}
+{{- fail "br-ccs: monitoring.prometheusRule.enabled needs telemetry on (brCcs.configmap.ENABLE_TELEMETRY or global.observability.enabled) and a collector endpoint the app can reach (global.observability.otlpEndpoint or brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT; brCcs.configmap.ENABLE_TELEMETRY \"true\" uses the collector on the pod's node): without them no br-ccs series is stored and the rules are blind." }}
+{{- end }}
+{{- $spec := .Files.Get "files/alerts/ccs-rules.yaml" | fromYaml }}
+{{- if not $spec.groups }}
+{{- fail "br-ccs: files/alerts/ccs-rules.yaml has no rule groups" }}
+{{- end }}
+{{- /* The scheduler heartbeat alert fires on a missing series, so it leaves the
+       package while the batch scheduler is off. */}}
+{{- $scheduler := eq (include "br-ccs.envValue" (dict "context" . "key" "BATCH_SCHEDULER_ENABLED" "default" "false")) "true" }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "br-ccs.fullname" . }}-alerts
+  namespace: {{ include "global.namespace" . }}
+  labels:
+    {{- include "br-ccs.labels" (dict "context" . "component" .Values.brCcs.name "name" .Values.brCcs.name) | nindent 4 }}
+    {{- with .Values.monitoring.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- range $group := $spec.groups }}
+    - name: {{ $group.name }}
+      rules:
+        {{- range $rule := $group.rules }}
+        {{- if or $scheduler (ne $rule.alert "CcsBatchSchedulerStalled") }}
+        - {{- toYaml $rule | nindent 10 }}
+        {{- end }}
+        {{- end }}
+    {{- end }}
+{{- end }}

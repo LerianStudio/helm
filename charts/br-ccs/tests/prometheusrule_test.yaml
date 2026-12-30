@@ -53,7 +53,7 @@ tests:
           value: br-ccs.regulatory
       - lengthEqual:
           path: spec.groups[0].rules
-          count: 25
+          count: 27
       - equal:
           path: spec.groups[1].name
           value: br-ccs.mes-gateway
@@ -85,7 +85,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.groups[0].rules
-          count: 24
+          count: 26
       - notContains:
           path: spec.groups[0].rules
           content:

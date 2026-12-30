@@ -198,7 +198,7 @@ What it needs:
 
 Routing and recipients belong to whoever operates the installation: the chart writes no destination, and the rules carry only the `severity` and `rail` labels.
 
-The full set of alerts needs br-ccs image 1.4.0 or later. The default image (1.3.1) does not export the metrics of 14 rules, so they stay silent on it: the eight rules of the `br-ccs.mes-gateway` group, `CcsBatchRenderRefused`, `CcsDetailRequisitionRepeated`, `CcsReporterBatchDispatchInvalid`, `CcsReporterPollHeld`, `CcsReporterCatalogDispatchHeld` and `CcsReporterDetailDispatchInvalid`.
+The full set of alerts needs br-ccs image 1.4.0-beta.33 or a later build, and no stable release carries all of them yet. Image 1.4.0-rc.1 is an older build, although its number sorts higher: it lacks the metrics of six rules. The default image (1.3.1) does not export the metrics of 14 rules, so they stay silent on it: the eight rules of the `br-ccs.mes-gateway` group, `CcsBatchRenderRefused`, `CcsDetailRequisitionRepeated`, `CcsReporterBatchDispatchInvalid`, `CcsReporterPollHeld`, `CcsReporterCatalogDispatchHeld` and `CcsReporterDetailDispatchInvalid`.
 
 Before you turn them on:
 

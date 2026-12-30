@@ -68,8 +68,9 @@ tests:
       - matchRegex:
           path: spec.groups[0].rules[?(@.alert=="CcsBatchRenderRefused")].annotations.description
           pattern: \(reason \{\{ \$labels\.reason \}\}\)
-      - exists:
-          path: spec.groups[*].rules[*].annotations.summary
+      - equal:
+          path: spec.groups[0].rules[?(@.alert=="CcsBatchRenderRefused")].annotations.summary
+          value: A rendered ACCS001 was refused before transmission.
       - notExists:
           path: spec.groups[*].rules[*].annotations.threshold_source
       - notExists:

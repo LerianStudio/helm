@@ -963,6 +963,7 @@
               "API_KEY_LABEL",
               "APPLICATION_NAME",
               "AUDIT_LOG_ENABLED",
+              "AUTH_CACHE_TTL",
               "BALANCE_SYNC_BATCH_SIZE",
               "BALANCE_SYNC_FLUSH_TIMEOUT_MS",
               "BALANCE_SYNC_MAX_WORKERS",

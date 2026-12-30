@@ -522,6 +522,10 @@ data:
   {{- if not (hasKey (.Values.ledger.extraEnvVars | default dict) "AUTH_M2M_PRODUCT_FORWARD_ENABLED") }}
   AUTH_M2M_PRODUCT_FORWARD_ENABLED: {{ .Values.ledger.configmap.AUTH_M2M_PRODUCT_FORWARD_ENABLED | default "false" | quote }}
   {{- end }}
+  {{- /* lib-auth decision cache: off unless set to a positive Go duration. */}}
+  {{- if and $cm.AUTH_CACHE_TTL (not (hasKey (.Values.ledger.extraEnvVars | default dict) "AUTH_CACHE_TTL")) }}
+  AUTH_CACHE_TTL: {{ $cm.AUTH_CACHE_TTL | quote }}
+  {{- end }}
   {{- /* Role and PostgreSQL engine settings. Each renders only when set: an empty value
      would replace the ledger's default, or a login that comes from the Secret. */}}
   {{- $extra := .Values.ledger.extraEnvVars | default dict }}

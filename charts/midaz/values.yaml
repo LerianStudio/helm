@@ -620,6 +620,10 @@ ledger:
     # before the TRACER_TIMEOUT_MS budget of the call starts. Empty uses the ledger
     # default (3000).
     TRACER_M2M_WAIT_TIMEOUT_MS: ""
+    # -- How long each pod reuses an Access Manager decision, a Go duration with a unit
+    # (e.g. "60s"). Empty keeps the cache off: every request asks the Access Manager.
+    # When set, a revoked permission can take up to this long to stop working.
+    AUTH_CACHE_TTL: ""
     # -- Role and PostgreSQL engine of this release (README, "PostgreSQL Engine").
     # Rendered only when set; empty keeps the `all` role on the Lua engine. Pairs
     # the ledger accepts: all + lua, api + postgres, engine + postgres.

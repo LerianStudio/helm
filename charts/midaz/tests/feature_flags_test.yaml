@@ -28,6 +28,23 @@ tests:
       - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "true"}
       - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "true"}
       - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+  - it: leaves the ledger authorization cache off by default
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - notExists: {path: data.AUTH_CACHE_TTL}
+  - it: accepts the authorization cache in ledger.configmap
+    set:
+      ledger.configmap.AUTH_CACHE_TTL: 60s
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.AUTH_CACHE_TTL, value: 60s}
+  - it: prefers the authorization cache of ledger.extraEnvVars and renders it once
+    set:
+      ledger.configmap.AUTH_CACHE_TTL: 60s
+      ledger.extraEnvVars.AUTH_CACHE_TTL: 10s
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.AUTH_CACHE_TTL, value: 10s}
   - it: leaves the role and engine keys out by default
     template: templates/ledger/configmap.yaml
     asserts:

@@ -1,5 +1,14 @@
 # Plugin-br-pix-indirect-btg Changelog
 
+## [5.2.7](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-indirect-btg-v5.2.7)
+
+🧰 Maintenance:
+- Automated Helm chart update for the legacy `1.12.x` app line, moving `plugin-br-pix-indirect-btg` to version `1.12.5`. (#3833, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-indirect-btg-v5.2.6...plugin-br-pix-indirect-btg-v5.2.7)
+
+---
+
 ## [5.2.6](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-indirect-btg-v5.2.6)
 
 🧰 Maintenance:

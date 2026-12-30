@@ -193,7 +193,7 @@ brCcs:
 What it needs:
 
 - The Prometheus Operator, which provides the `PrometheusRule` kind. Your Prometheus has to select the object, by its labels and by its namespace.
-- Telemetry on, with a collector endpoint that gets the metrics into that Prometheus. With `brCcs.configmap.ENABLE_TELEMETRY: "true"` the pod sends to the collector on its own node; with only `global.observability.enabled`, set `global.observability.otlpEndpoint`. With telemetry off the render fails.
+- Telemetry on, with a collector endpoint that gets the metrics into that Prometheus. With `brCcs.configmap.ENABLE_TELEMETRY: "true"` the pod sends to the collector on its own node; with only `global.observability.enabled`, set `global.observability.otlpEndpoint`. When telemetry is turned on only through `brCcs.extraEnvVars.ENABLE_TELEMETRY`, set the collector endpoint too, in `global.observability.otlpEndpoint` or `brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT`. With telemetry off the render fails.
 - One metrics store per environment: the rules aggregate over every series they see.
 
 Routing and recipients belong to whoever operates the installation: the chart writes no destination, and the rules carry only the `severity` and `rail` labels.
@@ -202,11 +202,11 @@ The full set of alerts needs br-ccs image 1.4.0 or later. The default image (1.3
 
 Before you turn them on:
 
-- `CcsBatchPendingApprovalNearDeadline` assumes `BATCH_SCHEDULE_HUMAN_APPROVAL_MARGIN_MIN=60`, and `CcsBatchSchedulerStalled` assumes `BATCH_SCHEDULER_TICK_INTERVAL_SEC=60`. If you change either variable, replace the matching rule with your own.
+- `CcsBatchPendingApprovalNearDeadline` assumes `BATCH_SCHEDULE_HUMAN_APPROVAL_MARGIN_MIN=60`, and `CcsBatchSchedulerStalled` assumes `BATCH_SCHEDULER_TICK_INTERVAL_SEC=60`. If you change either variable, silence the matching alert in Alertmanager and add your own rule.
 - `CcsBatchSchedulerStalled` is rendered only when `BATCH_SCHEDULER_ENABLED` is `true`.
 - `CcsStaFactParked` and `CcsStaIntakeHalted` filter on `job="br-ccs"`, the value expected from the default `OTEL_RESOURCE_SERVICE_NAME`. If your br-ccs series carry another `job` label, these two stay silent.
 - In an installation split by run mode, turn the alerts on only in the release that runs background work (`CCS_RUN_MODE` `worker` or `all`).
-- Two rules use `keep_firing_for`, which needs a recent Prometheus and Prometheus Operator.
+- `CcsMesUnknownOutcome` and `CcsMesIntakeParked` use `keep_firing_for`, which needs Prometheus 2.42.0 or later and Prometheus Operator 0.66.0 or later.
 
 The rules live in `files/alerts/ccs-rules.yaml`. That file is generated: do not edit it by hand, a test fails if you do.
 

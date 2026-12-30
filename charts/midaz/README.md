@@ -455,23 +455,90 @@ ledger:
 
 #### PostgreSQL Engine
 
-By default the ledger runs every role in one process on the Lua engine. To run the PostgreSQL engine, install the chart twice, one release per role, with these keys in `ledger.configmap`. Each key renders only when set, and a key in `ledger.extraEnvVars` takes precedence.
+By default the ledger runs every role in one process on the Lua engine. The keys below select the ledger's role and its PostgreSQL engine. Each key renders only when set, and a key in `ledger.extraEnvVars` takes precedence.
+
+The chart renders one role per release, so the `engine` role is a second release of this chart beside the one that serves HTTP. Setting the keys does not move any tenant to the PostgreSQL engine, not even on a new database: see "Moving a tenant" below.
+
+**The engine release.** Give it its own namespace, because both releases create objects with the same names. It must reach the same PostgreSQL, Valkey, MongoDB, lane brokers and Tracer as the first release, so it runs none of the bundled dependencies and none of the maintenance jobs:
+
+```yaml
+namespaceOverride: midaz-engine
+global:
+  auth: {enabled: true, host: "<access-manager-host>"}
+  datastores:                    # the stores of the first release
+    postgresOnboarding: {host: "<postgres-host>"}
+    postgresTransaction: {host: "<postgres-host>"}
+    mongoOnboarding: {host: "<mongo-host>"}
+    mongoTransaction: {host: "<mongo-host>"}
+    mongoCrm: {host: "<mongo-host>"}
+    mongoFees: {host: "<mongo-host>"}
+    redis: {host: "<valkey-host>"}
+    broker: {host: "<rabbitmq-host>"}   # the init container waits for it, the role does not use it
+postgresql: {enabled: false}
+mongodb: {enabled: false}
+valkey: {enabled: false}
+rabbitmq: {enabled: false}
+ledger:
+  migrations: {enabled: false}   # the first release owns migrations and partitions
+  partition: {enabled: false}
+  autoscaling: {enabled: false}
+  replicaCount: 2                # one process owns the single lane, the other stands by
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  useExistingSecret: true
+  existingSecretName: midaz-ledger-engine
+  configmap:
+    DEPLOYMENT_MODE: byoc
+    DB_ONBOARDING_REPLICA_HOST: "<postgres-replica-host>"
+    DB_TRANSACTION_REPLICA_HOST: "<postgres-replica-host>"
+    LEDGER_ROLE: engine
+    LEDGER_ENGINE: postgres
+    LEDGER_ENGINE_LANES: "<tenant-id>"
+    LEDGER_ENGINE_BROKERS: "<broker>:9093"
+    LEDGER_ENGINE_TLS_ENABLED: "true"
+    LEDGER_ENGINE_SASL_MECHANISM: SCRAM-SHA-256
+    LEDGER_ENGINE_SASL_USERNAME: "<user>"
+    TRACER_BASE_URL: "<tracer-host>:4021"
+    TRACER_M2M_CLIENT_ID: "<client-id>"
+    # Plus every other store, TRACER_*, MULTI_TENANT_*, STREAMING_*, PLUGIN_AUTH_* and
+    # REQUEST_TIMEOUT_* setting of the first release, with the same values. The host of
+    # a dependency bundled in the first release is its full Service name, for example
+    # midaz-valkey-primary.midaz.svc.cluster.local.
+  extraEnvVars:
+    GOMEMLIMIT: "966367641"      # 90% of the 1Gi limit
+```
+
+Both roles need:
+
+- **TLS and SASL to the lane brokers.** The lane topics carry the requests that move money. With `DEPLOYMENT_MODE` `byoc` or `saas` the ledger refuses to boot without them. The chart renders `local` when the key is unset, and `local` skips that check, so set `DEPLOYMENT_MODE` in every environment that is not a local one. A process with `LEDGER_ENGINE_PER_TENANT` has the same requirement and also refuses to boot without brokers.
+- **The Tracer.** Set `TRACER_BASE_URL` and the same `TRACER_*` timeout, TLS and identity settings on both releases (see [Tracer](#tracer)); without the URL the `engine` role refuses to boot. Only a stack with `DEPLOYMENT_MODE=local` can run without a Tracer, with `LEDGER_ENGINE_TRACER_DISABLED: "true"` in `ledger.extraEnvVars` and no URL.
+- **Their own Secret.** The chart's ledger Secret has no slot for `LEDGER_ENGINE_SASL_PASSWORD` and `LEDGER_ENGINE_TLS_CA_CERT` (the CA only for a private one). Provide them through `ledger.useExistingSecret: true` and `ledger.existingSecretName`. That replaces the whole generated Secret, so the recipe in [Creating Ledger Secret Manually](#creating-ledger-secret-manually) is only the baseline. Add the credential of every integration that is on, such as `MULTI_TENANT_SERVICE_API_KEY`, `TRACER_M2M_CLIENT_SECRET` and the `STREAMING_*` ones.
+- **Memory.** Start from a 1Gi limit with `GOMEMLIMIT` at 90% of it, on the `api` pods and on an engine pod that serves one lane. An engine pod that serves more lanes needs more. More engine replicas do not make a lane faster: one process owns it.
+
+**Moving a tenant.** Every tenant starts on the Lua engine. Until the tenant is switched, an `api` release answers its transactions and balance reads with 503 (`0570`, `0542`), so do not turn the first release into `api` before the switch:
+
+1. Keep the first release on the default role and install the engine release.
+2. Run the ledger image's `/engine-switch switch` for the tenant, as a one-shot Job with the ledger's settings. The first release must stay up on the Lua engine, because its workers finish the tenant's pending work.
+3. Once `/engine-switch status` reports `drained`, set `LEDGER_ROLE: api` and `LEDGER_ENGINE: postgres` on the first release. The tenant's writes answer 503 from the start of the switch until these pods are ready. With `LEDGER_ENGINE_PER_TENANT` this step is not needed: the first release then serves each tenant on its own engine, and the engine release is still required.
+
+The full procedure, with the rollback, is "Switch between engines" in `docs/architecture/engine.md` of the Midaz release you run.
 
 | Key | Role | Description |
 |---|---|---|
 | `LEDGER_ROLE` | all | `api` for the release that serves HTTP, `engine` for the one that runs the lanes. Empty is `all`. |
 | `LEDGER_ENGINE` | all | `postgres` with `api` and `engine`; empty or `lua` with `all`. The ledger refuses to boot with any other pair. |
-| `LEDGER_ENGINE_PER_TENANT` | `all` | `"true"` lets one multi-tenant process serve each tenant on its own engine. Needs `LEDGER_ENGINE` empty or `lua`. |
+| `LEDGER_ENGINE_PER_TENANT` | `all` | `"true"` lets one multi-tenant process serve each tenant on its own engine. Needs `LEDGER_ENGINE` empty or `lua`. From ledger `4.8.0`; older ones ignore it. |
 | `LEDGER_ENGINE_LANES` | `api`, `engine` | The tenant id of the single lane, the same on both releases. Leave it empty with `MULTI_TENANT_ENABLED=true`. |
-| `LEDGER_ENGINE_BROKERS`, `LEDGER_ENGINE_TLS_ENABLED`, `LEDGER_ENGINE_SASL_MECHANISM`, `LEDGER_ENGINE_SASL_USERNAME` | every process on the PostgreSQL engine | Connection to the lane topics. |
-| `LEDGER_ENGINE_ASYNC_NOTICES_ENABLED` | `engine` | `"true"` publishes a batch's notices outside the lane. From ledger `4.9.0-beta.47`; ledger default `false`. |
-| `LEDGER_ENGINE_EARLY_RESPONSE_ENABLED` | `api`, or `all` with `LEDGER_ENGINE_PER_TENANT` | `"true"` lets an eligible create answer from the database when its notice is late. From ledger `4.9.0-beta.47`; ledger default `false`. |
+| `LEDGER_ENGINE_BROKERS`, `LEDGER_ENGINE_TLS_ENABLED`, `LEDGER_ENGINE_SASL_MECHANISM`, `LEDGER_ENGINE_SASL_USERNAME` | `api`, `engine`, and `all` with `LEDGER_ENGINE_PER_TENANT` | Connection to the lane topics, the same brokers on both releases. |
+| `LEDGER_ENGINE_ASYNC_NOTICES_ENABLED` | `engine` | `"true"` publishes a batch's notices outside the lane. From ledger `4.9.0-beta.47`, but not in `4.9.0-rc.1`; ledger default `false`. |
+| `LEDGER_ENGINE_EARLY_RESPONSE_ENABLED` | `api`, or `all` with `LEDGER_ENGINE_PER_TENANT` | `"true"` lets an eligible create answer from the database when its notice is late. From ledger `4.9.0-beta.47`, but not in `4.9.0-rc.1`; ledger default `false`. |
 | `LEDGER_ENGINE_METADATA_BULK_ENABLED` | `engine` | Experimental. `"true"` writes a batch's metadata with one bulk write per collection. Keep it off on Amazon DocumentDB, where it cut approved transfers by about 65%. From ledger `4.8.0`; ledger default `false`. |
-| `LEDGER_ENGINE_LANE_PREPARATION` | `engine` | Experimental. `p2` prepares the next batch's reads during the commit, `p2m` during the metadata write. Use the same value on every engine process. From ledger `4.8.0`; ledger default `off`. |
-| `LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT` | `api` | Experimental. `"true"` releases the metadata of an answered create without waiting for the synchronous replica; a failover can delay that metadata, never the money. From ledger `4.8.0`; ledger default `false`. |
+| `LEDGER_ENGINE_LANE_PREPARATION` | `engine` | Experimental. `p2` prepares the next batch's reads during the commit, `p2m` during the metadata write. To change the mode, `off` included, drain the lane and restart every engine process with the same value; the rollout of a changed key does not drain it. From ledger `4.8.0`; ledger default `off`. |
+| `LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT` | `api`, or `all` with `LEDGER_ENGINE_PER_TENANT` | Experimental. `"true"` releases the metadata of an answered create without waiting for the synchronous replica; a failover can delay that metadata, never the money. Ledger `4.8.0` ignores it, with a warning, unless `LEDGER_ENGINE_METADATA_AFTER_RESPONSE_ENABLED: "true"` is in `ledger.extraEnvVars` of both releases; from `4.9.0-beta.24` this key is enough. Ledger default `false`. |
 | `LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED` | `engine` | `"true"` confirms the Tracer reservations of an approved transaction with one call instead of one per reservation. Set it only after every Tracer pod, and then every engine pod, runs a release that has it, with the same value on every engine pod. Not in ledger `4.9.0-beta.49` or earlier; ledger default `false`. |
 
-The chart's ledger Secret has no slot for `LEDGER_ENGINE_SASL_PASSWORD` and `LEDGER_ENGINE_TLS_CA_CERT`: provide them in your own Secret, together with the other ledger keys (see Creating Ledger Secret Manually), through `ledger.useExistingSecret` and `ledger.existingSecretName`. Other engine settings go in `ledger.extraEnvVars`.
+Other engine settings go in `ledger.extraEnvVars`.
 
 ### CRM (Customer Relationship Management)
 

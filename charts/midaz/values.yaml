@@ -622,7 +622,8 @@ ledger:
     TRACER_M2M_WAIT_TIMEOUT_MS: ""
     # -- How long each pod reuses an Access Manager decision, a Go duration with a unit
     # (e.g. "60s"). Empty keeps the cache off: every request asks the Access Manager.
-    # When set, a revoked permission can take up to this long to stop working.
+    # When set, a revoked permission can take up to this long to stop working, and a
+    # new one up to this long to start.
     AUTH_CACHE_TTL: ""
     # -- Role and PostgreSQL engine of this release (README, "PostgreSQL Engine").
     # Rendered only when set; empty keeps the `all` role on the Lua engine. Pairs
@@ -634,8 +635,10 @@ ledger:
     # -- Tenant id of the single lane; leave empty with MULTI_TENANT_ENABLED=true.
     LEDGER_ENGINE_LANES: ""
     # -- Brokers of the lane topics and their TLS and SASL. The password and the CA
-    # (LEDGER_ENGINE_SASL_PASSWORD, LEDGER_ENGINE_TLS_CA_CERT) go in the Secret named
-    # by ledger.existingSecretName.
+    # (LEDGER_ENGINE_SASL_PASSWORD, LEDGER_ENGINE_TLS_CA_CERT) go in your own Secret:
+    # ledger.useExistingSecret=true and ledger.existingSecretName. Outside a local
+    # environment set DEPLOYMENT_MODE too: `local`, the chart's default, lets the ledger
+    # connect without TLS and SASL.
     LEDGER_ENGINE_BROKERS: ""
     LEDGER_ENGINE_TLS_ENABLED: ""
     LEDGER_ENGINE_SASL_MECHANISM: ""
@@ -651,9 +654,11 @@ ledger:
     LEDGER_ENGINE_METADATA_BULK_ENABLED: ""
     # -- Engine role, experimental: prepare the next batch's reads during the commit (p2)
     # or during the metadata write (p2m). Ledger default off; any other value stops the boot.
+    # Drain the lane and restart every engine process to change it.
     LEDGER_ENGINE_LANE_PREPARATION: ""
     # -- Api role, experimental: release the metadata of an answered create without waiting
-    # for the synchronous replica (ledger default false).
+    # for the synchronous replica (ledger default false). Ledger 4.8.0 also needs
+    # LEDGER_ENGINE_METADATA_AFTER_RESPONSE_ENABLED in ledger.extraEnvVars (README).
     LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT: ""
     # -- Engine role: confirm a transaction's Tracer reservations with one call (ledger
     # default false). Set it only after every Tracer and then every engine pod runs a

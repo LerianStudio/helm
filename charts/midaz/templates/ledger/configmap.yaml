@@ -529,7 +529,7 @@ data:
   {{- /* Role and PostgreSQL engine settings. Each renders only when set: an empty value
      would replace the ledger's default, or a login that comes from the Secret. */}}
   {{- $extra := .Values.ledger.extraEnvVars | default dict }}
-  {{- range $key := list "LEDGER_ROLE" "LEDGER_ENGINE" "LEDGER_ENGINE_PER_TENANT" "LEDGER_ENGINE_LANES" "LEDGER_ENGINE_BROKERS" "LEDGER_ENGINE_TLS_ENABLED" "LEDGER_ENGINE_SASL_MECHANISM" "LEDGER_ENGINE_SASL_USERNAME" "LEDGER_ENGINE_ASYNC_NOTICES_ENABLED" "LEDGER_ENGINE_EARLY_RESPONSE_ENABLED" }}
+  {{- range $key := list "LEDGER_ROLE" "LEDGER_ENGINE" "LEDGER_ENGINE_PER_TENANT" "LEDGER_ENGINE_LANES" "LEDGER_ENGINE_BROKERS" "LEDGER_ENGINE_TLS_ENABLED" "LEDGER_ENGINE_SASL_MECHANISM" "LEDGER_ENGINE_SASL_USERNAME" "LEDGER_ENGINE_ASYNC_NOTICES_ENABLED" "LEDGER_ENGINE_EARLY_RESPONSE_ENABLED" "LEDGER_ENGINE_METADATA_BULK_ENABLED" "LEDGER_ENGINE_LANE_PREPARATION" "LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT" }}
   {{- $value := index $cm $key }}
   {{- if and (not (kindIs "invalid" $value)) (ne (toString $value) "") (not (hasKey $extra $key)) }}
   {{ $key }}: {{ toString $value | quote }}

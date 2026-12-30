@@ -466,6 +466,9 @@ By default the ledger runs every role in one process on the Lua engine. To run t
 | `LEDGER_ENGINE_BROKERS`, `LEDGER_ENGINE_TLS_ENABLED`, `LEDGER_ENGINE_SASL_MECHANISM`, `LEDGER_ENGINE_SASL_USERNAME` | every process on the PostgreSQL engine | Connection to the lane topics. |
 | `LEDGER_ENGINE_ASYNC_NOTICES_ENABLED` | `engine` | `"true"` publishes a batch's notices outside the lane. From ledger `4.9.0-beta.47`; ledger default `false`. |
 | `LEDGER_ENGINE_EARLY_RESPONSE_ENABLED` | `api`, or `all` with `LEDGER_ENGINE_PER_TENANT` | `"true"` lets an eligible create answer from the database when its notice is late. From ledger `4.9.0-beta.47`; ledger default `false`. |
+| `LEDGER_ENGINE_METADATA_BULK_ENABLED` | `engine` | Experimental. `"true"` writes a batch's metadata with one bulk write per collection. Keep it off on Amazon DocumentDB, where it cut approved transfers by about 65%. From ledger `4.8.0`; ledger default `false`. |
+| `LEDGER_ENGINE_LANE_PREPARATION` | `engine` | Experimental. `p2` prepares the next batch's reads during the commit, `p2m` during the metadata write. Use the same value on every engine process. From ledger `4.8.0`; ledger default `off`. |
+| `LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT` | `api` | Experimental. `"true"` releases the metadata of an answered create without waiting for the synchronous replica; a failover can delay that metadata, never the money. From ledger `4.8.0`; ledger default `false`. |
 
 The chart's ledger Secret has no slot for `LEDGER_ENGINE_SASL_PASSWORD` and `LEDGER_ENGINE_TLS_CA_CERT`: provide them in your own Secret, together with the other ledger keys (see Creating Ledger Secret Manually), through `ledger.useExistingSecret` and `ledger.existingSecretName`. Other engine settings go in `ledger.extraEnvVars`.
 

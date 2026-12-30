@@ -58,6 +58,9 @@ tests:
       - notExists: {path: data.LEDGER_ENGINE_SASL_USERNAME}
       - notExists: {path: data.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED}
       - notExists: {path: data.LEDGER_ENGINE_EARLY_RESPONSE_ENABLED}
+      - notExists: {path: data.LEDGER_ENGINE_METADATA_BULK_ENABLED}
+      - notExists: {path: data.LEDGER_ENGINE_LANE_PREPARATION}
+      - notExists: {path: data.LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT}
   - it: accepts the role and engine keys in ledger.configmap
     set:
       ledger.configmap.LEDGER_ROLE: engine
@@ -70,6 +73,9 @@ tests:
       ledger.configmap.LEDGER_ENGINE_SASL_USERNAME: admin
       ledger.configmap.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED: true
       ledger.configmap.LEDGER_ENGINE_EARLY_RESPONSE_ENABLED: false
+      ledger.configmap.LEDGER_ENGINE_METADATA_BULK_ENABLED: "true"
+      ledger.configmap.LEDGER_ENGINE_LANE_PREPARATION: p2
+      ledger.configmap.LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT: "true"
     template: templates/ledger/configmap.yaml
     asserts:
       - equal: {path: data.LEDGER_ROLE, value: engine}
@@ -82,6 +88,9 @@ tests:
       - equal: {path: data.LEDGER_ENGINE_SASL_USERNAME, value: admin}
       - equal: {path: data.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED, value: "true"}
       - equal: {path: data.LEDGER_ENGINE_EARLY_RESPONSE_ENABLED, value: "false"}
+      - equal: {path: data.LEDGER_ENGINE_METADATA_BULK_ENABLED, value: "true"}
+      - equal: {path: data.LEDGER_ENGINE_LANE_PREPARATION, value: p2}
+      - equal: {path: data.LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT, value: "true"}
   - it: prefers ledger.extraEnvVars over a conflicting engine key and renders it once
     set:
       ledger.configmap.LEDGER_ROLE: api

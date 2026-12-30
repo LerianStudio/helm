@@ -645,6 +645,16 @@ ledger:
     # -- Api role, or `all` with LEDGER_ENGINE_PER_TENANT: answer an eligible create from
     # the database when its notice is late (ledger default false).
     LEDGER_ENGINE_EARLY_RESPONSE_ENABLED: ""
+    # -- Engine role, experimental: write a batch's metadata with one bulk write per
+    # collection (ledger default false). Keep it off on Amazon DocumentDB, where it cut
+    # approved transfers by about 65%.
+    LEDGER_ENGINE_METADATA_BULK_ENABLED: ""
+    # -- Engine role, experimental: prepare the next batch's reads during the commit (p2)
+    # or during the metadata write (p2m). Ledger default off; any other value stops the boot.
+    LEDGER_ENGINE_LANE_PREPARATION: ""
+    # -- Api role, experimental: release the metadata of an answered create without waiting
+    # for the synchronous replica (ledger default false).
+    LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT: ""
   # -- Existing secrets name
   useExistingSecret: false
   existingSecretName: ""

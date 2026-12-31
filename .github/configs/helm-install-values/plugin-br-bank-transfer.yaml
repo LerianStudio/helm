@@ -8,6 +8,10 @@ global:
   # down while plugin auth is on; the app accepts it off outside production.
   auth:
     enabled: false
+  # kind runs no broker, so the render values' example one is turned off. Give this install a
+  # test broker before the chart default reaches app 4.0.0-beta.3, which needs streaming.
+  streaming:
+    enabled: false
 
 # Since app 3.1.0 a non-empty encryption key must be 64 hex characters (AES-256),
 # and the render values' "sample" refuses boot. Test-only keys, never a real secret.

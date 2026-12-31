@@ -1,5 +1,14 @@
 # Plugin-br-bank-transfer Changelog
 
+## [3.5.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.5.0)
+
+⚠️ Breaking changes / action required:
+- This plugin now requires streaming, which is available from version `4.0.0-beta.3` of the app it runs on. Before upgrading, make sure your deployment is on `4.0.0-beta.3` or later. (#3838, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-bank-transfer-v3.4.9...plugin-br-bank-transfer-v3.5.0)
+
+---
+
 ## [3.4.9](https://github.com/LerianStudio/helm/releases/tag/plugin-br-bank-transfer-v3.4.9)
 
 🧰 Maintenance:

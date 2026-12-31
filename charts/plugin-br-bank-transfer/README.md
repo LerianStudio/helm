@@ -301,26 +301,51 @@ A key in `bankTransfer.extraEnvVars` is the legacy route. It still works, and th
 
 ## Streaming
 
-From application `4.0.0-beta.3` the app refuses to start without streaming, and the chart stops the render (`helm install`, `upgrade` or `template`) with a sentence naming the values to set. Older versions (every 3.x included), and tags that are not versions, are not stopped. A `STREAMING_*` key in `bankTransfer.configmap` or `bankTransfer.extraEnvVars` wins over `global.streaming`.
+From application `4.0.0-beta.3` the app refuses to start without streaming, and the chart stops the render (`helm install`, `upgrade` or `template`) with a sentence naming the values to set. Older versions (every 3.x included), and tags that are not versions, are not stopped. A `STREAMING_*` key in `bankTransfer.configmap` or `bankTransfer.extraEnvVars` wins over `global.streaming`, and a broker set in either still gets the TLS and SASL settings of `global.streaming`.
+
+Before either mode: if `audit-trail` sets `AUDIT_CONSUMER_SOURCES`, add `plugin-br-bank-transfer` to it. Its consumer sends records of a product not listed there to the dead-letter topic.
 
 Single-tenant, in order:
 
-1. Install the `audit-trail` chart with its consumer on. It creates the topic `lerian.streaming.audit.recorded`.
+1. Install the `audit-trail` chart with its consumer on. It creates the topic `lerian.streaming.audit.recorded`; confirm that the topic exists.
 2. On a broker with permissions, give the app's Kafka user WRITE and DESCRIBE on that topic, besides its grants on `lerian.streaming.plugin-br-bank-transfer` and its `.dlq`.
-3. Set `global.streaming.enabled: true` and `global.streaming.brokers`, plus TLS and SASL if the broker uses them.
+3. Set `global.streaming.enabled: true` and `global.streaming.brokers`. For TLS set `global.streaming.tlsEnabled: true`. For SASL set `global.streaming.saslMechanism` and `saslUsername`, and put the password in `bankTransfer.secrets.STREAMING_SASL_PASSWORD` (or under that key in your existing Secret).
 4. Upgrade.
 
 Multi-tenant, in order. Brokers and credentials come from the Tenant Manager, so set no broker:
 
 1. Link each client to `audit-trail` in the Tenant Manager.
-2. Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`. Without it a 3.x version does not start with streaming on and no broker set.
+2. Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`. 3.x versions from 3.7.0 need it to start with no broker set; `4.0.0-beta.3` and later ignore it. Versions before 3.7.0 do not start with streaming on and no broker set.
 3. Set `global.streaming.enabled: true`.
-4. Upgrade. Remove the extra variable once no 3.x version is a rollback target; `4.0.0-beta.3` and later ignore it.
+4. Upgrade. Remove the extra variable once no 3.x version is a rollback target.
 
-- **TLS:** `DEPLOYMENT_MODE=saas` needs `global.streaming.tlsEnabled: true` in both modes. A private CA goes in `bankTransfer.secrets.STREAMING_TLS_CA_CERT`, or under that key in your existing Secret.
+- **TLS:** `DEPLOYMENT_MODE=saas` needs `global.streaming.tlsEnabled: true` whenever streaming is on, 3.x included, in both modes. A private CA goes in `bankTransfer.secrets.STREAMING_TLS_CA_CERT`, or under that key in your existing Secret. The value is the base64 of the PEM file (`base64 -w0 ca.pem`); with TLS on, the app refuses a raw PEM.
 - **Missing topic or grant:** the app still starts. Records wait in its database and are retried for 7 days; after that they stay there, marked `INVALID`, and are not sent.
 - **Broker only in an existing Secret:** the chart cannot see it and stops the render, so set `global.streaming.brokers`. Set `tlsEnabled`, `saslMechanism` and `saslUsername` under `global.streaming` too: once a broker is in the values, the ConfigMap carries these keys and wins over the Secret. The password stays in the Secret.
-- **Rollback:** put the previous tag back and keep streaming on (in multi-tenant, with `STREAMING_TENANT_KAFKA: "true"`); the chart does not stop an older version. The older app marks waiting audit records as invalid: they stay in the database and are not delivered. Before rolling back, ask Lerian support for the statement that sends them again and when to run it.
+
+### Rollback to 3.x
+
+These steps cover streaming only. Do not change the image tag while rows wait in the outbox. A 3.x version tries a row 10 times. `4.0.0-beta.3` and later retry for 7 days, so a waiting event, webhook or audit record can already be past 10 tries, and the older version never takes it again.
+
+1. Stop new requests and set `bankTransfer.configmap.JD_POLLING_ENABLED: "false"`.
+2. Run this in the app's database (in multi-tenant, in every client database) until it returns no row. A `FAILED` row is retried every 5 minutes; if it stays, fix its cause first (topic, grant, broker or webhook secret).
+
+   ```sql
+   SELECT semantic_definition_key, status, count(*), max(attempts)
+     FROM outbox_events
+    WHERE event_type = 'lerian.streaming.publish'
+      AND status IN ('PENDING', 'FAILED', 'PROCESSING')
+    GROUP BY 1, 2;
+   ```
+
+3. Keep streaming on and keep `STREAMING_TLS_CA_CERT` set. In multi-tenant:
+   - Go back to 3.7.0 or later. Older versions have no multi-tenant mode without a broker.
+   - Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`.
+   - If your broker uses TLS, set `bankTransfer.extraEnvVars.STREAMING_TLS_ENABLED: "true"`. Outside saas the chart sends this switch without a broker only from `4.0.0-beta.3`; without it a 3.x version does not use your private CA.
+4. Note the time, then change the tag. The chart does not stop an older version.
+5. Run the query again. For rows left behind, and for `INVALID` rows, ask Lerian support for the statement that sends them again; give them the time you noted. Then turn JD polling back on and reopen requests.
+
+Do not turn streaming off instead. A 3.x version with streaming off leaves waiting rows unsent, and events raised meanwhile are not written to the outbox, so they cannot be sent later. With `WEBHOOK_ENABLED=true` it does not start.
 
 ---
 
@@ -340,8 +365,8 @@ Key environment variables configured via `bankTransfer.configmap`:
 | `IDP_HOST` | Access Manager identity URL, e.g. `http://plugin-access-manager-identity.<namespace>.svc.cluster.local:4001`. Same precedence, with `global.idp.host`; rendered only when set | — |
 | `JD_SANDBOX_MODE` | Enable JD sandbox mode (fake adapter) | `false` |
 | `STREAMING_ENABLED` | Publish events and audit records; `global.streaming.enabled` sets it env-wide. **Required** `true` from app `4.0.0-beta.3`, see [Streaming](#streaming) | `false` |
-| `STREAMING_BROKERS` | Broker list, normally `global.streaming.brokers`. **Required** single-tenant from app `4.0.0-beta.3`; multi-tenant sets none | — |
-| `STREAMING_TLS_ENABLED` | TLS to the broker, normally `global.streaming.tlsEnabled`. **Required** `true` with `DEPLOYMENT_MODE=saas` from app `4.0.0-beta.3` | `false` |
+| `STREAMING_BROKERS` | Broker list, normally `global.streaming.brokers`. **Required** single-tenant whenever streaming is on; multi-tenant sets none | — |
+| `STREAMING_TLS_ENABLED` | TLS to the broker, normally `global.streaming.tlsEnabled`. **Required** `true` with `DEPLOYMENT_MODE=saas` whenever streaming is on, 3.x included | `false` |
 | `MIDAZ_BASE_URL` | Midaz API base URL | **Required** |
 | `MIDAZ_FEE_MODE` | Fee engine: `auto` (native on Midaz >= 4.1, legacy below), `legacy` (plugin-fees on `/v1`) or `native` (Midaz embedded fees on `/v2`) | `auto` |
 | `MIDAZ_FEE_MODE_REFRESH` | How often `auto` re-reads the ledger version (positive Go duration) | `5m` |

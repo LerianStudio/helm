@@ -37,6 +37,13 @@ A tag that is not SemVer is not held to it.
 {{- end }}
 
 {{/*
+"true" for the spellings the app parses as true (strconv.ParseBool, trimmed). Input: the value.
+*/}}
+{{- define "bank-transfer.isTrue" -}}
+{{- if has (trim (toString .)) (list "1" "t" "T" "TRUE" "true" "True") -}}true{{- end -}}
+{{- end }}
+
+{{/*
 PDB spec and rollout strategy come from the health preset; an operator override fails the render.
 */}}
 {{- define "bank-transfer.presetOwned" -}}

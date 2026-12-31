@@ -46,7 +46,7 @@ global:
     #   allowInsecureOtel: "node-local collector on the pod's own node"
     # -- Enable telemetry export (ENABLE_TELEMETRY). Unset → chart default "false".
     enabled: false
-    # -- OTLP collector endpoint (OTEL_EXPORTER_OTLP_ENDPOINT). Unset → chart default "".
+    # -- OTLP collector endpoint (OTEL_EXPORTER_OTLP_ENDPOINT). Unset → chart default "". null → the shared library's "midaz-grafana:4317".
     otlpEndpoint: ""
     # -- Deployment environment tag (OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT). Unset → "production".
     deploymentEnvironment: "production"

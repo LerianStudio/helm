@@ -66,7 +66,7 @@ The chart did not set `ALLOW_INSECURE_OTEL`. Applications using `lib-observabili
 
 **After (v1.0.1):**
 
-The chart automatically sets `ALLOW_INSECURE_OTEL` when telemetry is enabled, using the resolved value from the precedence chain. The ConfigMap includes the key only when a modeled setting is present (component or global level); otherwise the Deployment sets it directly with the chart default.
+The chart automatically sets `ALLOW_INSECURE_OTEL` on the container when `brCcs.configmap.ENABLE_TELEMETRY` is `"true"` (the node-local case), using the resolved value from the precedence chain. The ConfigMap includes the key only when a modeled setting is present (component or global level).
 
 **ConfigMap rendering (v1.0.1):**
 
@@ -80,8 +80,8 @@ data:
 **Deployment environment (v1.0.1):**
 
 ```yaml
-# Always rendered when telemetry is enabled, unless brCcs.extraEnvVars 
-# already provides ALLOW_INSECURE_OTEL
+# Rendered when brCcs.configmap.ENABLE_TELEMETRY is "true", unless
+# brCcs.extraEnvVars already provides ALLOW_INSECURE_OTEL
 env:
   - name: OTEL_EXPORTER_OTLP_ENDPOINT
     value: "$(HOST_IP):4317"
@@ -137,9 +137,11 @@ global:
 **Recommended configuration (v1.0.1):**
 
 ```yaml
+brCcs:
+  configmap:
+    ENABLE_TELEMETRY: "true"  # the chart points the pod at $(HOST_IP):4317
 global:
   observability:
-    enabled: true
     deploymentEnvironment: "production"
     allowInsecureOtel: "approved by security team ticket SEC-12345 for node-local daemonset collector"
 ```
@@ -149,6 +151,7 @@ global:
 ```yaml
 brCcs:
   configmap:
+    ENABLE_TELEMETRY: "true"
     ALLOW_INSECURE_OTEL: "approved by security team ticket SEC-12345 for node-local daemonset collector"
 ```
 

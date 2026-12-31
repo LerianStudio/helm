@@ -215,7 +215,7 @@ Known limits of the rule expressions:
 - Turn the alerts on after the br-ccs metrics are already in Prometheus. Otherwise `CcsReportRequisitionOverdue`, `CcsStaDeliveryUnknown`, `CcsDetailDeadlineGaugeAbsent` and, with the batch scheduler on, `CcsBatchSchedulerStalled` fire until the first metrics arrive.
 - On Prometheus 2, `CcsStaIntakeHalted` can fire about one minute earlier than on Prometheus 3.
 
-The rules live in `files/alerts/ccs-rules.yaml`. That file is generated from the br-ccs release named in its first line and is not edited by hand in this chart: a test fails if you do.
+The rules live in `files/alerts/ccs-rules.yaml`. That file is generated from the br-ccs release named in its first line and is not edited by hand in this chart: a test fails if you do. The expressions are the product's, unchanged. The summaries and descriptions are adapted for this chart, so a plain copy of the product file is not a regeneration: ask the br-ccs maintainers for a new export.
 
 ## Validation
 

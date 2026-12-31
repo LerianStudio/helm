@@ -2,33 +2,128 @@ name: Severino Ticket Delete
 
 # When a pull request with a Severino review ticket (the severino-ticket-sent label, added by
 # chart-bump-automerge.yml, chart-bump-merge.yml or app-sync.yml) is closed without a merge,
-# Hob-bot replies `@Severino delete` in the ticket thread, so the card does not stay open with
+# Helmilton replies `@Severino delete` in the ticket thread, so the card does not stay open with
 # nothing left to review. The logic lives in the shared severino-ticket-delete.yml; see its
 # docs/severino-ticket-delete.md.
 #
-# pull_request_target, so this caller always comes from the default branch. Nothing from the
-# pull request is checked out or executed. No branches filter: a maintenance line's bump
-# targets its own branch, and the label keeps every other pull request out.
+# pull_request, not pull_request_target: since 2026-12-02 GitHub blocks pull_request_target by default
+# in public repositories, and every run here ended in startup_failure, so no card was deleted. The
+# delete job runs only for pull requests from this repository (the `if:` below), which get the secrets
+# on pull_request as well. No code from the pull request is checked out; the workflow file itself is
+# read from the pull request's merge commit, as on any pull_request run, so a branch that edits it
+# runs its own version with these secrets (no new exposure: anyone who can push a branch here can
+# already run a push workflow with them). The `if:` only screens out forks, it is not a boundary.
+#
+# Three gaps of the close event, all covered by the scheduled sweep below:
+# - a pull request closed while it conflicts with its base starts no run on pull_request, with no
+#   failure shown (pull_request_target did run);
+# - a pull request closed with GITHUB_TOKEN (chart-bump-merge's close-obsolete) starts no run;
+# - a maintenance branch runs its own copy of this file on pull_request, which has no pull_request
+#   trigger until its CI is synced with main.
+# The sweep runs from the default branch, lists the pull requests closed without a merge with the
+# label in the last SWEEP_HOURS hours and calls the shared workflow for each, whatever the base branch.
+# The shared workflow skips tickets already deleted or closed, so the sweep posts nothing for a card
+# the close event already deleted; a delete Severino refused is posted again by at most the next three
+# sweeps and then left to a person (workflow_dispatch reruns it).
+#
+# workflow_dispatch reruns it for one closed pull request whose close event was missed, for example
+# one closed while every run failed at startup, or one older than the sweep window (SWEEP_HOURS). It
+# is a dry run by default: it finds the tickets and prints what would be deleted, and posts nothing.
+# Set dry_run to false to post the delete.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
+  schedule:
+    # Runs after chart-bump-merge's sweep (cron '23 */2 * * *'), whose close-obsolete closes bumps with
+    # GITHUB_TOKEN, so those closes are listed the same hour.
+    - cron: '53 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Closed pull request whose Severino ticket is deleted'
+        type: number
+        required: true
+      dry_run:
+        description: 'Find the tickets and print what would be deleted, post nothing'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   delete:
+    # On workflow_dispatch the shared workflow itself checks that the pull request is closed,
+    # not merged and labeled.
     if: >-
-      !github.event.pull_request.merged
-      && contains(github.event.pull_request.labels.*.name, 'severino-ticket-sent')
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'pull_request'
+          && !github.event.pull_request.merged
+          && contains(github.event.pull_request.labels.*.name, 'severino-ticket-sent')
+          && github.event.pull_request.head.repo.full_name == github.repository)
     permissions:
       contents: read
       pull-requests: read
     uses: LerianStudio/shared-workflows-public/.github/workflows/severino-ticket-delete.yml@tier-1
     with:
-      pr_number: ${{ github.event.pull_request.number }}
-      slack_channel: ${{ vars.SLACK_CHANNEL_DEVOPS }}
+      # A dispatch number input reaches the reusable call as a string ("Unexpected value"), so fromJSON turns it into a number.
+      pr_number: ${{ inputs.pr_number && fromJSON(inputs.pr_number) || github.event.pull_request.number }}
+      # C06RBGTLE92 is #devops-team, the channel of SLACK_CHANNEL_DEVOPS where the tickets are posted. It goes by id
+      # because Helmilton has no channels:read to resolve a #name (the composite would fail with missing_scope); with
+      # an id it needs only channels:history and chat:write. Change it together with SLACK_CHANNEL_DEVOPS.
+      slack_channel: C06RBGTLE92
+      # A dispatch is a dry run unless dry_run is explicitly false, whether the input arrives as a boolean or a string
+      # (a string compared with `== true` would turn a requested dry run into a real post). On pull_request it stays false.
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) != 'false' }}
     secrets:
-      HOB_BOT_SLACK_TOKEN: ${{ secrets.HOB_BOT_SLACK_TOKEN }}
+      # The shared input takes any bot token other than Severino's; Helmilton posts here.
+      HOB_BOT_SLACK_TOKEN: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
+      SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}
+
+  # Scheduled sweep: pull requests closed without a merge in the last SWEEP_HOURS hours that carry the
+  # label. Covers closes that started no run (conflicting pull request, GITHUB_TOKEN close, a
+  # maintenance line still on the old caller).
+  list:
+    if: github.event_name == 'schedule'
+    runs-on: ${{ vars.PUBLIC_RUNNERS || vars.GENERAL_RUNNERS || vars.FALLBACK_RUNNERS }}
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.list.outputs.prs }}
+    env:
+      SWEEP_HOURS: '13'
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          since=$(date -u -d "${SWEEP_HOURS} hours ago" +%Y-%m-%dT%H:%M:%S+00:00)
+          prs=$(gh pr list --repo "$REPO" --state closed --label severino-ticket-sent \
+            --search "closed:>=${since}" --limit 100 --json number,mergedAt \
+            --jq '[.[] | select(.mergedAt == null) | .number]')
+          echo "prs=${prs}" >> "$GITHUB_OUTPUT"
+          echo "Closed without merge since ${since}: ${prs}"
+
+  sweep:
+    needs: list
+    if: needs.list.outputs.prs != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        pr: ${{ fromJSON(needs.list.outputs.prs) }}
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: LerianStudio/shared-workflows-public/.github/workflows/severino-ticket-delete.yml@tier-1
+    with:
+      pr_number: ${{ matrix.pr }}
+      # Channel id: see the comment in the delete job.
+      slack_channel: C06RBGTLE92
+      dry_run: false
+    secrets:
+      HOB_BOT_SLACK_TOKEN: ${{ secrets.SLACK_BOT_TOKEN_HELM }}
       SLACK_BOT_SEVERINO: ${{ secrets.SLACK_BOT_SEVERINO }}

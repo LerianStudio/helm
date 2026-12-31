@@ -449,7 +449,7 @@ postgresql:
 
 # -- Prometheus Operator alerts. Off by default: a cluster without the Operator
 # has no PrometheusRule resource. Renders the br-ccs.regulatory and
-# br-ccs.mes-gateway groups; needs telemetry on.
+# br-ccs.mes-gateway groups; needs telemetry on and a collector endpoint.
 monitoring:
   prometheusRule:
     # -- Render the PrometheusRule

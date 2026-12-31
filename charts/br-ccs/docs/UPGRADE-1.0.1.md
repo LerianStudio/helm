@@ -33,9 +33,9 @@ Chart version 1.0.1 is a **patch release** that adds configuration support for t
 
 ### 1. ALLOW_INSECURE_OTEL environment variable
 
-When `global.observability.enabled: true` (or the legacy `brCcs.configmap.ENABLE_TELEMETRY: "true"`), the chart configures the pod to export OTLP telemetry to `$(HOST_IP):4317` — a plaintext connection to the collector on the pod's own node. The `lib-observability` library (v1.1.0+) refuses plaintext OTLP exports in production unless the `ALLOW_INSECURE_OTEL` environment variable contains a reason string explaining why the insecure transport is acceptable.
+With `brCcs.configmap.ENABLE_TELEMETRY: "true"`, the chart configures the pod to export OTLP telemetry to `$(HOST_IP):4317` — a plaintext connection to the collector on the pod's own node. With only `global.observability.enabled: true`, the chart does not point the pod at that collector: set `global.observability.otlpEndpoint`, because an omitted endpoint stays empty. The `lib-observability` library (v1.1.0+) refuses plaintext OTLP exports in production unless the `ALLOW_INSECURE_OTEL` environment variable contains a reason string explaining why the insecure transport is acceptable.
 
-Chart 1.0.1 automatically sets this variable when telemetry is enabled, preventing application startup failures in production environments using the node-local collector pattern.
+In that node-local case chart 1.0.1 sets this variable automatically, preventing application startup failures in production environments.
 
 | Environment Variable | Purpose | Set By |
 |---------------------|---------|--------|
@@ -112,12 +112,15 @@ global:
 **Current configuration (v1.0.0):**
 
 ```yaml
+brCcs:
+  configmap:
+    ENABLE_TELEMETRY: "true"  # the chart points the pod at $(HOST_IP):4317
 global:
   observability:
-    enabled: true
-    otlpEndpoint: ""  # or omitted; chart uses $(HOST_IP):4317
     deploymentEnvironment: "production"
 ```
+
+`global.observability.enabled: true` alone does not select the node-local collector: with it, set `global.observability.otlpEndpoint`, because an omitted endpoint stays empty.
 
 **Known issue in v1.0.0:** Application fails to start in production with error about refusing insecure OTLP.
 

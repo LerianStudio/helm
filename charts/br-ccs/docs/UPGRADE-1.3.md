@@ -292,7 +292,7 @@ The existing Secret must contain the keys `MES_GATEWAY_CLIENT_SECRET` and `MES_W
 
 ### Scenario 3: Multi-client mode with Tenant Manager
 
-**Use case:** Multi-tenant deployment where each client has its own MES gateway credentials managed via Tenant Manager External Connections.
+**Use case:** Multi-tenant deployment where each client has its own MES gateway credentials managed via Tenant Manager External Connections. This scenario needs an application version that supports the MES gateway; the application image named in this guide (1.3.1) does not.
 
 **Current configuration (v1.2.0):**
 

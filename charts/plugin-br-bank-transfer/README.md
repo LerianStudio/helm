@@ -320,7 +320,7 @@ Multi-tenant, in order. Brokers and credentials come from the Tenant Manager, so
 4. Upgrade. Remove `STREAMING_TENANT_KAFKA` once no pod runs 3.x.
 
 - **TLS:** `DEPLOYMENT_MODE=saas` needs TLS whenever streaming is on, 3.x included: `global.streaming.tlsEnabled: true`, or in multi-tenant before `4.0.0-beta.3` the variable of step 3. A private CA goes in `bankTransfer.secrets.STREAMING_TLS_CA_CERT`, or under that key in your existing Secret. The value is the base64 of the PEM file (`base64 -w0 ca.pem`); with TLS on, the app refuses a raw PEM.
-- **Missing topic or grant:** the app still starts. Records wait in its database and are retried for 7 days; after that they stay there, marked `INVALID`, and are not sent.
+- **Missing topic or grant:** the app still starts. Records wait in its database. From `4.0.0-beta.3` they are retried for 7 days; a 3.x version gives up after at most 10 tries. After that they stay there, marked `INVALID`, and are not sent.
 - **Broker only in an existing Secret:** the chart cannot see it and stops the render, so set `global.streaming.brokers`. Set `tlsEnabled`, `saslMechanism` and `saslUsername` under `global.streaming` too: once a broker is in the values, the ConfigMap carries these keys and wins over the Secret. The password stays in the Secret.
 - **Rollback to 3.x:** going back from 4.x is not a tag change. The 3.x migration image may not know the newer database schema (from `4.0.0-beta.21` on, no 3.x does), and events still unpublished in the outbox need care. Talk to Lerian support before doing it.
 

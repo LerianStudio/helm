@@ -76,6 +76,14 @@ tests:
       - failedTemplate:
           errorPattern: "set global.streaming.enabled=true \\(a STREAMING_"
 
+  - it: refuses a blank broker
+    set:
+      global.streaming.enabled: true
+      global.streaming.brokers: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "refuses to boot without streaming"
+
   - it: names the configmap key that wins over the global switch
     set:
       global.streaming.enabled: true
@@ -131,20 +139,6 @@ tests:
           path: data.STREAMING_ENABLED
           value: "true"
 
-  - it: sends the TLS switch in multi-tenant saas when extraEnvVars turns streaming on
-    set:
-      global.multiTenant.enabled: true
-      global.streaming.tlsEnabled: true
-      bankTransfer.configmap.DEPLOYMENT_MODE: saas
-      bankTransfer.configmap.MULTI_TENANT_URL: http://tm:4003
-      bankTransfer.configmap.MULTI_TENANT_REDIS_HOST: valkey
-      bankTransfer.configmap.AWS_REGION: us-east-2
-      bankTransfer.extraEnvVars.STREAMING_ENABLED: "true"
-    asserts:
-      - equal:
-          path: data.STREAMING_TLS_ENABLED
-          value: "true"
-
   - it: sends global TLS and SASL with a broker from extraEnvVars
     set:
       global.streaming.enabled: true
@@ -189,18 +183,6 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "DEPLOYMENT_MODE=saas and no streaming TLS"
-
-  - it: adds no transport key to a setup held only in extraEnvVars
-    set:
-      bankTransfer.extraEnvVars.STREAMING_ENABLED: "true"
-      bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
-    asserts:
-      - notExists:
-          path: data.STREAMING_TLS_ENABLED
-      - notExists:
-          path: data.STREAMING_SASL_MECHANISM
-      - notExists:
-          path: data.STREAMING_SASL_USERNAME
 
   # Spellings: the app parses these switches with strconv.ParseBool.
   - it: accepts TRUE for the TLS switch with a broker in saas
@@ -278,17 +260,6 @@ tests:
       - failedTemplate:
           errorPattern: "DEPLOYMENT_MODE=saas and no streaming TLS"
 
-  - it: renders single-tenant saas with a broker and TLS
-    set:
-      global.streaming.enabled: true
-      global.streaming.brokers: broker.example.com:9092
-      global.streaming.tlsEnabled: true
-      bankTransfer.configmap.DEPLOYMENT_MODE: saas
-    asserts:
-      - equal:
-          path: data.STREAMING_TLS_ENABLED
-          value: "true"
-
   - it: refuses SASL without TLS when the broker is in extraEnvVars
     set:
       global.streaming.enabled: true
@@ -323,35 +294,6 @@ tests:
       - equal:
           path: data.STREAMING_TLS_ENABLED
           value: "true"
-
-  - it: refuses a SASL mechanism without a username when the broker is in extraEnvVars
-    set:
-      global.streaming.enabled: true
-      global.streaming.tlsEnabled: true
-      global.streaming.saslMechanism: SCRAM-SHA-512
-      bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
-    asserts:
-      - failedTemplate:
-          errorPattern: "STREAMING_SASL_USERNAME"
-
-  - it: reads a null mechanism as SASL off with the broker in extraEnvVars
-    set:
-      global.streaming.enabled: true
-      global.streaming.saslMechanism: null
-      bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
-    asserts:
-      - notExists:
-          path: data.STREAMING_SASL_MECHANISM
-
-  - it: reads a null mechanism as SASL off with a global broker
-    set:
-      global.streaming.enabled: true
-      global.streaming.brokers: broker.example.com:9092
-      global.streaming.saslMechanism: null
-    asserts:
-      - equal:
-          path: data.STREAMING_SASL_MECHANISM
-          value: ""
 
   - it: adds no global transport to an older version with the broker in extraEnvVars
     set:

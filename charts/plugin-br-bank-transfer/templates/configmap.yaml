@@ -303,7 +303,7 @@ data:
   {{- if and $multiTenantEnabled $streamingEnabled (not $streamingEnv) $tlsOn }}{{- $streamingEnv = printf "STREAMING_TLS_ENABLED: %s" ($tls | quote) }}{{- end }}
   {{- $tag := include "bank-transfer.defaultTag" . }}
   {{- $wins := "(a STREAMING_* key in bankTransfer.configmap or bankTransfer.extraEnvVars wins over global.streaming)" }}
-  {{- $broker := include "lerian-common.globalValue" (dict "context" $ "configmap" $in "block" "streaming" "field" "brokers" "nativeKey" "STREAMING_BROKERS" "default" "") }}
+  {{- $broker := (fromYaml $streamingEnv).STREAMING_BROKERS | default "" | toString }}
   {{- $noBroker := and (not $multiTenantEnabled) (not (trim (replace "," "" $broker))) }}
   {{- if or (not $streamingEnabled) $noBroker }}
   {{- fail (printf "plugin-br-bank-transfer %s refuses to boot without streaming: set global.streaming.enabled=true%s %s, after the steps in the \"Streaming\" section of the chart README." $tag (ternary "" " and global.streaming.brokers" $multiTenantEnabled) $wins) }}
@@ -311,13 +311,10 @@ data:
   {{- if and (eq (lower (trim (toString ($in.DEPLOYMENT_MODE | default "")))) "saas") (not $tlsOn) }}
   {{- fail (printf "plugin-br-bank-transfer %s refuses to boot with DEPLOYMENT_MODE=saas and no streaming TLS: set global.streaming.tlsEnabled=true %s." $tag $wins) }}
   {{- end }}
-  {{- /* A key from extraEnvVars renders once, below. With the broker there, an empty or false
-     default is left out: it would override the same key in an existing Secret. */}}
+  {{- /* A key from extraEnvVars renders once, below. */}}
   {{- $kept := list }}
   {{- range $line := splitList "\n" $streamingEnv }}
-  {{- $pair := splitList ": " $line }}
-  {{- $blank := and (hasKey $streamingExtra "STREAMING_BROKERS") (has (last $pair) (list "\"\"" "\"false\"")) }}
-  {{- if not (or (hasKey $streamingExtra (first $pair)) $blank) }}{{- $kept = append $kept $line }}{{- end }}
+  {{- if not (hasKey $streamingExtra (first (splitList ": " $line))) }}{{- $kept = append $kept $line }}{{- end }}
   {{- end }}
   {{- $streamingEnv = join "\n" $kept }}
   {{- end }}

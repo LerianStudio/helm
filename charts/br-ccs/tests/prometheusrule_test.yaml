@@ -225,6 +225,24 @@ tests:
       - isKind:
           of: PrometheusRule
 
+  - it: renders with the node-local collector although the extraEnvVars endpoint is empty
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.configmap.ENABLE_TELEMETRY: "true"
+      brCcs.extraEnvVars.OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    asserts:
+      - isKind:
+          of: PrometheusRule
+
+  - it: renders with the extra switch and the configmap endpoint
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.extraEnvVars.ENABLE_TELEMETRY: "true"
+      brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT: https://otel.example.com:4317
+    asserts:
+      - isKind:
+          of: PrometheusRule
+
   - it: fails when an empty brCcs.configmap.ENABLE_TELEMETRY overrides the global switch
     set:
       monitoring.prometheusRule.enabled: true

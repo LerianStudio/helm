@@ -57,7 +57,7 @@ global:
   # STREAMING_SASL_PASSWORD/STREAMING_TLS_CA_CERT are secrets, set via
   # bankTransfer.secrets, never here.
   # Required from application 4.0.0-beta.3. Multi-tenant needs no broker, and
-  # tlsEnabled still renders there, from that version on or in saas. See README "Streaming".
+  # tlsEnabled still renders there, from that version on. See README "Streaming".
   # Example:
   #   streaming:
   #     enabled: true

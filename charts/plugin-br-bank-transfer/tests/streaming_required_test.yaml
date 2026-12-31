@@ -31,9 +31,10 @@ tests:
           path: data.STREAMING_ENABLED
           value: "false"
 
-  - it: sends no streaming TLS switch to an older multi-tenant version outside saas
+  - it: sends no streaming TLS switch to an older multi-tenant version, saas included
     set:
       bankTransfer.image.tag: 3.11.1
+      bankTransfer.configmap.DEPLOYMENT_MODE: saas
       global.multiTenant.enabled: true
       global.streaming.enabled: true
       global.streaming.tlsEnabled: true
@@ -177,23 +178,17 @@ tests:
           path: data.STREAMING_TLS_ENABLED
           value: "true"
 
-  - it: reads saas mode from extraEnvVars for an older multi-tenant version
+  - it: reads saas mode from extraEnvVars
     set:
-      bankTransfer.image.tag: 3.12.1
       global.multiTenant.enabled: true
       global.streaming.enabled: true
-      global.streaming.tlsEnabled: true
       bankTransfer.configmap.MULTI_TENANT_URL: http://tm:4003
       bankTransfer.configmap.MULTI_TENANT_REDIS_HOST: valkey
       bankTransfer.configmap.AWS_REGION: us-east-2
       bankTransfer.extraEnvVars.DEPLOYMENT_MODE: saas
     asserts:
-      - equal:
-          path: data.STREAMING_TLS_ENABLED
-          value: "true"
-      - equal:
-          path: data.DEPLOYMENT_MODE
-          value: saas
+      - failedTemplate:
+          errorPattern: "DEPLOYMENT_MODE=saas and no streaming TLS"
 
   - it: adds no transport key to a setup held only in extraEnvVars
     set:
@@ -242,33 +237,7 @@ tests:
           path: data.STREAMING_BROKERS
           value: broker.example.com:9092
 
-  - it: asks no broker of multi-tenant spelled 1
-    set:
-      global.multiTenant.enabled: "1"
-      global.streaming.enabled: "True"
-    asserts:
-      - equal:
-          path: data.STREAMING_ENABLED
-          value: "True"
-
-  # TLS without a broker: saas on an older version, and the required version outside saas.
-  - it: sends the TLS switch to an older multi-tenant version in saas
-    set:
-      bankTransfer.image.tag: 3.12.1
-      global.multiTenant.enabled: true
-      global.streaming.enabled: true
-      global.streaming.tlsEnabled: true
-      bankTransfer.configmap.DEPLOYMENT_MODE: saas
-      bankTransfer.configmap.MULTI_TENANT_URL: http://tm:4003
-      bankTransfer.configmap.MULTI_TENANT_REDIS_HOST: valkey
-      bankTransfer.configmap.AWS_REGION: us-east-2
-    asserts:
-      - equal:
-          path: data.STREAMING_TLS_ENABLED
-          value: "true"
-      - notExists:
-          path: data.STREAMING_BROKERS
-
+  # TLS without a broker, multi-tenant.
   - it: sends the TLS switch outside saas from the required version
     set:
       global.multiTenant.enabled: true
@@ -284,7 +253,7 @@ tests:
       - notExists:
           path: data.STREAMING_BROKERS
 
-  # The rollback step in the README: the older version keeps TLS through extraEnvVars.
+  # The README enable step: an older version gets the TLS switch through extraEnvVars.
   - it: keeps the TLS switch of an older multi-tenant version set in extraEnvVars
     set:
       bankTransfer.image.tag: 3.12.1
@@ -328,7 +297,7 @@ tests:
       bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
     asserts:
       - failedTemplate:
-          errorPattern: "SASL mechanism and no streaming TLS"
+          errorPattern: "SASL requires TLS"
 
   - it: renders SASL without TLS when plaintext is allowed
     set:
@@ -341,3 +310,55 @@ tests:
       - equal:
           path: data.STREAMING_SASL_ALLOW_PLAINTEXT
           value: "true"
+
+  # One set of values: the shared helper validates what the pod gets.
+  - it: accepts global SASL when extraEnvVars turns TLS on
+    set:
+      global.streaming.enabled: true
+      global.streaming.brokers: broker.example.com:9092
+      global.streaming.saslMechanism: SCRAM-SHA-512
+      global.streaming.saslUsername: app
+      bankTransfer.extraEnvVars.STREAMING_TLS_ENABLED: "true"
+    asserts:
+      - equal:
+          path: data.STREAMING_TLS_ENABLED
+          value: "true"
+
+  - it: refuses a SASL mechanism without a username when the broker is in extraEnvVars
+    set:
+      global.streaming.enabled: true
+      global.streaming.tlsEnabled: true
+      global.streaming.saslMechanism: SCRAM-SHA-512
+      bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
+    asserts:
+      - failedTemplate:
+          errorPattern: "STREAMING_SASL_USERNAME"
+
+  - it: reads a null mechanism as SASL off with the broker in extraEnvVars
+    set:
+      global.streaming.enabled: true
+      global.streaming.saslMechanism: null
+      bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
+    asserts:
+      - notExists:
+          path: data.STREAMING_SASL_MECHANISM
+
+  - it: reads a null mechanism as SASL off with a global broker
+    set:
+      global.streaming.enabled: true
+      global.streaming.brokers: broker.example.com:9092
+      global.streaming.saslMechanism: null
+    asserts:
+      - equal:
+          path: data.STREAMING_SASL_MECHANISM
+          value: ""
+
+  - it: adds no global transport to an older version with the broker in extraEnvVars
+    set:
+      bankTransfer.image.tag: 3.12.1
+      global.streaming.enabled: true
+      global.streaming.tlsEnabled: true
+      bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
+    asserts:
+      - notExists:
+          path: data.STREAMING_TLS_ENABLED

@@ -42,10 +42,7 @@ data:
   {{- $envName := $newEnvName | default $oldEnvName | default (trim (toString (dig "env" "name" "" .Values.global | default ""))) | default "production" }}
   ENVIRONMENT_NAME: {{ $envName | quote }}
   ENV_NAME: {{ $envName | quote }}
-  {{- /* A DEPLOYMENT_MODE or STREAMING_ENABLED in extraEnvVars renders once, with the extra variables below. */}}
-  {{- if not (hasKey (.Values.bankTransfer.extraEnvVars | default dict) "DEPLOYMENT_MODE") }}
   DEPLOYMENT_MODE: {{ .Values.bankTransfer.configmap.DEPLOYMENT_MODE | default "byoc" | quote }}
-  {{- end }}
 
   # =====================================================================
   # HTTP SERVER
@@ -278,70 +275,53 @@ data:
   # broker/TLS/SASL constants come from the same global.streaming.* block
   # (or a legacy flat STREAMING_BROKERS override) once enabled.
   # =====================================================================
-  {{- $streamingEnabledRaw := include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "streaming" "field" "enabled" "nativeKey" "STREAMING_ENABLED" "default" "false") }}
+  {{- $streamingRequired := include "bank-transfer.streamingRequired" . }}
   {{- $streamingExtra := .Values.bankTransfer.extraEnvVars | default dict }}
-  {{- /* The switch as the pod reads it: extraEnvVars wins. An extra "false" keeps the broker keys the app then ignores. */}}
-  {{- $streamingEnabled := or (eq (include "bank-transfer.isTrue" $streamingEnabledRaw) "true") (eq (include "bank-transfer.isTrue" (get $streamingExtra "STREAMING_ENABLED")) "true") }}
-  {{- if not (hasKey $streamingExtra "STREAMING_ENABLED") }}
+  {{- /* One set of values as the pod reads them: from the version that requires streaming, a
+     STREAMING_* or DEPLOYMENT_MODE key in extraEnvVars wins. Older versions render as they always did. */}}
+  {{- $in := deepCopy ($cm | default dict) }}
+  {{- if $streamingRequired }}
+  {{- range $key, $value := $streamingExtra }}
+  {{- if or (hasPrefix "STREAMING_" $key) (eq $key "DEPLOYMENT_MODE") }}{{- $_ := set $in $key $value }}{{- end }}
+  {{- end }}
+  {{- end }}
+  {{- $streamingEnabledRaw := include "lerian-common.globalValue" (dict "context" $ "configmap" $in "block" "streaming" "field" "enabled" "nativeKey" "STREAMING_ENABLED" "default" "false") }}
+  {{- $streamingEnabled := eq (toString $streamingEnabledRaw) "true" }}
+  {{- if $streamingRequired }}{{- $streamingEnabled = eq (include "bank-transfer.isTrue" $streamingEnabledRaw) "true" }}{{- end }}
+  {{- if not (and $streamingRequired (hasKey $streamingExtra "STREAMING_ENABLED")) }}
   STREAMING_ENABLED: {{ $streamingEnabledRaw | quote }}
   {{- end }}
   STREAMING_CLOUDEVENTS_SOURCE: {{ $cm.STREAMING_CLOUDEVENTS_SOURCE | default "plugin-br-bank-transfer" | quote }}
   {{- if $cm.STREAMING_CLIENT_ID }}
   STREAMING_CLIENT_ID: {{ $cm.STREAMING_CLIENT_ID | quote }}
   {{- end }}
-  {{- $streamingRequired := include "bank-transfer.streamingRequired" . }}
-  {{- $deploymentMode := $cm.DEPLOYMENT_MODE | default "" }}
-  {{- if hasKey $streamingExtra "DEPLOYMENT_MODE" }}{{- $deploymentMode = get $streamingExtra "DEPLOYMENT_MODE" }}{{- end }}
-  {{- $saas := eq (lower (trim (toString $deploymentMode))) "saas" }}
-  {{- $mtEffective := $mtRaw }}
-  {{- if hasKey $streamingExtra "MULTI_TENANT_ENABLED" }}{{- $mtEffective = get $streamingExtra "MULTI_TENANT_ENABLED" }}{{- end }}
-  {{- $mtApp := eq (include "bank-transfer.isTrue" $mtEffective) "true" }}
-  {{- $streamingEnv := include "lerian-common.streaming.env" (dict "context" $ "enabled" $streamingEnabled "configmap" $cm) }}
-  {{- /* The helper sees no broker in multi-tenant or with the broker in extraEnvVars, and renders nothing.
-     Send what is set: all transport settings for a broker in extraEnvVars, else the TLS switch where
-     the app refuses to boot without it. */}}
-  {{- $brokerInExtra := hasKey $streamingExtra "STREAMING_BROKERS" }}
-  {{- if and $streamingEnabled (not $streamingEnv) (or $brokerInExtra (and $mtApp (or $streamingRequired $saas))) }}
-  {{- $fields := dict "STREAMING_TLS_ENABLED" "tlsEnabled" }}
-  {{- if $brokerInExtra }}
-  {{- $_ := set $fields "STREAMING_SASL_MECHANISM" "saslMechanism" }}
-  {{- $_ := set $fields "STREAMING_SASL_USERNAME" "saslUsername" }}
-  {{- $_ := set $fields "STREAMING_SASL_ALLOW_PLAINTEXT" "saslAllowPlaintext" }}
-  {{- end }}
-  {{- $lines := list }}
-  {{- range $key, $field := $fields }}
-  {{- $value := include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "streaming" "field" $field "nativeKey" $key "default" "") }}
-  {{- $isSwitch := has $field (list "tlsEnabled" "saslAllowPlaintext") }}
-  {{- if or (and $isSwitch (include "bank-transfer.isTrue" $value)) (and (not $isSwitch) (trim $value)) }}
-  {{- $lines = append $lines (printf "%s: %s" $key ($value | quote)) }}
-  {{- end }}
-  {{- end }}
-  {{- $streamingEnv = join "\n" $lines }}
-  {{- end }}
-  {{- /* A key set in extraEnvVars renders once, with the extra variables below. */}}
-  {{- $kept := list }}
-  {{- range $line := splitList "\n" $streamingEnv }}
-  {{- if not (hasKey $streamingExtra (first (splitList ":" $line))) }}{{- $kept = append $kept $line }}{{- end }}
-  {{- end }}
-  {{- $streamingEnv = join "\n" $kept }}
-  {{- $streamingEnv | nindent 2 }}
+  {{- $streamingEnv := include "lerian-common.streaming.env" (dict "context" $ "enabled" $streamingEnabled "configmap" $in) }}
   {{- if $streamingRequired }}
-  {{- /* The pod's view. Extra variables are copied with set: merge drops false and "". */}}
-  {{- $eff := merge (dict "STREAMING_ENABLED" $streamingEnabledRaw) ($streamingEnv | fromYaml) }}
-  {{- range $key, $value := $streamingExtra }}{{- $_ := set $eff $key (toString ($value | default "")) }}{{- end }}
+  {{- $tls := include "lerian-common.globalValue" (dict "context" $ "configmap" $in "block" "streaming" "field" "tlsEnabled" "nativeKey" "STREAMING_TLS_ENABLED" "default" "") }}
+  {{- $tlsOn := include "bank-transfer.isTrue" $tls }}
+  {{- /* Multi-tenant sets no broker, so the helper renders nothing: send the TLS switch. */}}
+  {{- if and $multiTenantEnabled $streamingEnabled (not $streamingEnv) $tlsOn }}{{- $streamingEnv = printf "STREAMING_TLS_ENABLED: %s" ($tls | quote) }}{{- end }}
   {{- $tag := include "bank-transfer.defaultTag" . }}
   {{- $wins := "(a STREAMING_* key in bankTransfer.configmap or bankTransfer.extraEnvVars wins over global.streaming)" }}
-  {{- $noBroker := and (not $mtApp) (not (trim (replace "," "" (toString ($eff.STREAMING_BROKERS | default ""))))) }}
-  {{- if or (not (include "bank-transfer.isTrue" $eff.STREAMING_ENABLED)) $noBroker }}
-  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot without streaming: set global.streaming.enabled=true%s %s, after the steps in the \"Streaming\" section of the chart README." $tag (ternary "" " and global.streaming.brokers" $mtApp) $wins) }}
+  {{- $broker := include "lerian-common.globalValue" (dict "context" $ "configmap" $in "block" "streaming" "field" "brokers" "nativeKey" "STREAMING_BROKERS" "default" "") }}
+  {{- $noBroker := and (not $multiTenantEnabled) (not (trim (replace "," "" $broker))) }}
+  {{- if or (not $streamingEnabled) $noBroker }}
+  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot without streaming: set global.streaming.enabled=true%s %s, after the steps in the \"Streaming\" section of the chart README." $tag (ternary "" " and global.streaming.brokers" $multiTenantEnabled) $wins) }}
   {{- end }}
-  {{- if and $saas (not (include "bank-transfer.isTrue" $eff.STREAMING_TLS_ENABLED)) }}
+  {{- if and (eq (lower (trim (toString ($in.DEPLOYMENT_MODE | default "")))) "saas") (not $tlsOn) }}
   {{- fail (printf "plugin-br-bank-transfer %s refuses to boot with DEPLOYMENT_MODE=saas and no streaming TLS: set global.streaming.tlsEnabled=true %s." $tag $wins) }}
   {{- end }}
-  {{- if and (not $mtApp) (trim (toString ($eff.STREAMING_SASL_MECHANISM | default ""))) (not (include "bank-transfer.isTrue" $eff.STREAMING_TLS_ENABLED)) (not (include "bank-transfer.isTrue" $eff.STREAMING_SASL_ALLOW_PLAINTEXT)) }}
-  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot with a streaming SASL mechanism and no streaming TLS: set global.streaming.tlsEnabled=true %s." $tag $wins) }}
+  {{- /* A key from extraEnvVars renders once, below. With the broker there, an empty or false
+     default is left out: it would override the same key in an existing Secret. */}}
+  {{- $kept := list }}
+  {{- range $line := splitList "\n" $streamingEnv }}
+  {{- $pair := splitList ": " $line }}
+  {{- $blank := and (hasKey $streamingExtra "STREAMING_BROKERS") (has (last $pair) (list "\"\"" "\"false\"")) }}
+  {{- if not (or (hasKey $streamingExtra (first $pair)) $blank) }}{{- $kept = append $kept $line }}{{- end }}
   {{- end }}
+  {{- $streamingEnv = join "\n" $kept }}
   {{- end }}
+  {{- $streamingEnv | nindent 2 }}
   {{- if $cm.STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS }}
   STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS: {{ $cm.STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS | quote }}
   {{- end }}

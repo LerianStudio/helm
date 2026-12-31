@@ -275,14 +275,50 @@ data:
   # broker/TLS/SASL constants come from the same global.streaming.* block
   # (or a legacy flat STREAMING_BROKERS override) once enabled.
   # =====================================================================
-  {{- $streamingEnabledRaw := include "lerian-common.globalValue" (dict "context" $ "configmap" $cm "block" "streaming" "field" "enabled" "nativeKey" "STREAMING_ENABLED" "default" "false") }}
+  {{- $streamingRequired := include "bank-transfer.streamingRequired" . }}
+  {{- $streamingExtra := .Values.bankTransfer.extraEnvVars | default dict }}
+  {{- /* One set of values as the pod reads them: from the version that requires streaming, a
+     STREAMING_* or DEPLOYMENT_MODE key in extraEnvVars wins. Older versions render as they always did. */}}
+  {{- $in := deepCopy ($cm | default dict) }}
+  {{- if $streamingRequired }}
+  {{- range $key, $value := $streamingExtra }}
+  {{- if or (hasPrefix "STREAMING_" $key) (eq $key "DEPLOYMENT_MODE") }}{{- $_ := set $in $key $value }}{{- end }}
+  {{- end }}
+  {{- end }}
+  {{- $streamingEnabledRaw := include "lerian-common.globalValue" (dict "context" $ "configmap" $in "block" "streaming" "field" "enabled" "nativeKey" "STREAMING_ENABLED" "default" "false") }}
   {{- $streamingEnabled := eq (toString $streamingEnabledRaw) "true" }}
+  {{- if $streamingRequired }}{{- $streamingEnabled = eq (include "bank-transfer.isTrue" $streamingEnabledRaw) "true" }}{{- end }}
+  {{- if not (and $streamingRequired (hasKey $streamingExtra "STREAMING_ENABLED")) }}
   STREAMING_ENABLED: {{ $streamingEnabledRaw | quote }}
+  {{- end }}
   STREAMING_CLOUDEVENTS_SOURCE: {{ $cm.STREAMING_CLOUDEVENTS_SOURCE | default "plugin-br-bank-transfer" | quote }}
   {{- if $cm.STREAMING_CLIENT_ID }}
   STREAMING_CLIENT_ID: {{ $cm.STREAMING_CLIENT_ID | quote }}
   {{- end }}
-  {{- include "lerian-common.streaming.env" (dict "context" $ "enabled" $streamingEnabled "configmap" $cm) | nindent 2 }}
+  {{- $streamingEnv := include "lerian-common.streaming.env" (dict "context" $ "enabled" $streamingEnabled "configmap" $in) }}
+  {{- if $streamingRequired }}
+  {{- $tls := include "lerian-common.globalValue" (dict "context" $ "configmap" $in "block" "streaming" "field" "tlsEnabled" "nativeKey" "STREAMING_TLS_ENABLED" "default" "") }}
+  {{- $tlsOn := include "bank-transfer.isTrue" $tls }}
+  {{- /* Multi-tenant sets no broker, so the helper renders nothing: send the TLS switch. */}}
+  {{- if and $multiTenantEnabled $streamingEnabled (not $streamingEnv) $tlsOn }}{{- $streamingEnv = printf "STREAMING_TLS_ENABLED: %s" ($tls | quote) }}{{- end }}
+  {{- $tag := include "bank-transfer.defaultTag" . }}
+  {{- $wins := "(a STREAMING_* key in bankTransfer.configmap or bankTransfer.extraEnvVars wins over global.streaming)" }}
+  {{- $broker := (fromYaml $streamingEnv).STREAMING_BROKERS | default "" | toString }}
+  {{- $noBroker := and (not $multiTenantEnabled) (not (trim (replace "," "" $broker))) }}
+  {{- if or (not $streamingEnabled) $noBroker }}
+  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot without streaming: set global.streaming.enabled=true%s %s, after the steps in the \"Streaming\" section of the chart README." $tag (ternary "" " and global.streaming.brokers (multi-tenant: global.multiTenant.enabled=true instead of a broker)" $multiTenantEnabled) $wins) }}
+  {{- end }}
+  {{- if and (eq (lower (trim (toString ($in.DEPLOYMENT_MODE | default "")))) "saas") (not $tlsOn) }}
+  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot with DEPLOYMENT_MODE=saas and no streaming TLS: set global.streaming.tlsEnabled=true %s." $tag $wins) }}
+  {{- end }}
+  {{- /* A key from extraEnvVars renders once, below. */}}
+  {{- $kept := list }}
+  {{- range $line := splitList "\n" $streamingEnv }}
+  {{- if not (hasKey $streamingExtra (first (splitList ": " $line))) }}{{- $kept = append $kept $line }}{{- end }}
+  {{- end }}
+  {{- $streamingEnv = join "\n" $kept }}
+  {{- end }}
+  {{- $streamingEnv | nindent 2 }}
   {{- if $cm.STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS }}
   STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS: {{ $cm.STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS | quote }}
   {{- end }}

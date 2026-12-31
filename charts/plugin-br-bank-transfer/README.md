@@ -4,6 +4,7 @@
 
 - Chart type: `single-service`
 - Required secrets: `bankTransfer.secrets.JD_INCOMING_RAW_XML_ENCRYPTION_KEY` and `RECIPIENT_DETAILS_ENCRYPTION_KEY`; `LICENSE_KEY` (or a signed licence file via `bankTransfer.licenseFile.existingSecret`), which the chart does not check but newer app images refuse to boot without; JD and webhook fields are required when their non-sandbox features are enabled. The PostgreSQL, Valkey, and MongoDB passwords are **not** operator-provided with the bundled subcharts: each is auto-generated into its `<release>-{postgresql,valkey,mongodb}` Secret and read via `secretKeyRef`. The app is MongoDB-URI-only, so `MONGO_URI` is assembled on the deployment as `mongodb://<mongodb.auth.usernames[0]>:$(MONGO_PASSWORD)@<release>-mongodb…` where `MONGO_PASSWORD` is sourced from the subchart Secret (`mongodb-passwords`); with `bankTransfer.useExistingSecret=true` the chart assembles nothing and that Secret must carry a fully resolved `MONGO_URI` (no `$(MONGO_PASSWORD)` reference). For external PostgreSQL or Valkey, set `<subchart>.external=true` plus `<subchart>.auth.existingSecret`; with migrations on (the default), an external PostgreSQL also needs `bankTransfer.secrets.POSTGRES_PASSWORD` (or an existing Secret with that key) for the migrations Job. An external MongoDB takes `mongodb.external=true` plus, in single-tenant mode, `bankTransfer.secrets.MONGO_URI` (the render fails without it): either with the credential inline, or referencing `$(MONGO_PASSWORD)`, which `mongodb.auth.existingSecret` (key `mongodb-passwords`) or `bankTransfer.secrets.MONGO_PASSWORD` supplies. See `docs/helm-chart-standard.md` "Single-Source Infra Secrets".
+- Streaming: required from application `4.0.0-beta.3`, see [Streaming](#streaming).
 - Dependency notes: Uses local PostgreSQL, Valkey and MongoDB dependency charts unless external services are configured.
 - Production overrides: Provide bank-transfer credentials through chart secrets or `bankTransfer.useExistingSecret`; override Midaz/CRM/Fees/JD endpoints, image tags, ingress, resources, and persistence.
 - Source/license: Source is in `github.com/LerianStudio/helm`; license is Elastic License 2.0.
@@ -45,6 +46,7 @@ $ helm upgrade plugin-br-bank-transfer oci://ghcr.io/lerianstudio/plugin-br-bank
   [v1-to-v2 deployment how-to](docs/UPGRADE-2.0.md); that major upgrade forbids
   rolling old and new binaries together.
 - Upgrading from v2 to v3 is covered by [UPGRADE-3.0.md](docs/UPGRADE-3.0.md).
+- Before moving to application `4.0.0-beta.3` or later, follow [Streaming](#streaming).
 
 ---
 
@@ -297,6 +299,41 @@ With telemetry on (`global.observability.enabled`) and no explicit endpoint, the
 
 A key in `bankTransfer.extraEnvVars` is the legacy route. It still works, and the chart then adds no entry of its own. With `useExistingSecret: true` the chart cannot see the Secret, so the container entry overrides any `ALLOW_INSECURE_OTEL` held there; set `bankTransfer.configmap.ALLOW_INSECURE_OTEL` instead. This needs `lerian-common-helm` 2.7.0 or later, which the chart depends on.
 
+## Streaming
+
+From application `4.0.0-beta.3` the app refuses to start without streaming, and the chart stops the render (`helm install`, `upgrade` or `template`) with a sentence naming the values to set. Older versions (every 3.x included), and tags that are not versions, are not stopped. A `STREAMING_*` key in `bankTransfer.configmap` or `bankTransfer.extraEnvVars` wins over `global.streaming`. From `4.0.0-beta.3` the chart reads the two alike, so a broker, switch or SASL setting in `extraEnvVars` gets the same checks as one in `configmap`. Older versions render as before: `extraEnvVars` are only added to the pod.
+
+Before either mode: if `audit-trail` sets `AUDIT_CONSUMER_SOURCES`, add `plugin-br-bank-transfer` to it. Its consumer sends records of a product not listed there to the dead-letter topic.
+
+**From 3.x to 4.x, in both modes, never as a rolling upgrade.** Transfers, received TEDs included, stop from the moment the 3.x pods do until the new pods are ready, so plan it outside the JD reading window:
+
+- Before stopping anything, read the "Operator notes" of the version you are moving to, in `migrations/README.md` of the application repository (without access to it, ask Lerian support for them). They say what to do while the app is stopped and what to do once the new pods run. For `4.0.0-beta.22`, "Upgrading with usage limits from 4.0.0-beta.9 or earlier" and "Upgrading to 4.0.0: the automatic returns have new keys" are among them.
+- Stop every 3.x pod: upgrade with the chart version you have installed and your current values, image tags included, plus `bankTransfer.autoscaling.enabled: false` and `bankTransfer.replicaCount: 0`, and wait until no pod of the app is left. If Helm 4 reports a conflict on the replica count (the autoscaler owns it), add `--force-conflicts`. Do not use `kubectl scale`: with autoscaling on (the default) the chart sets no replica count, so a later upgrade would not bring the pods back.
+- While no pod is left, block client requests and retries on every path to the Service: callers inside the cluster, such as the Console, as well as the ingress or gateway. The Service sends traffic to the new pods as soon as they are ready, so the block must outlast the upgrade: use a control outside this release, or put the ingress restriction in the values of the upgrade. Deleting the live Ingress is not enough, because the upgrade creates it again. Keep a separate route for the operator's checks, and confirm that the block holds when the new pods become ready.
+- Do what those notes ask for while the app is stopped. In multi-tenant, apply the new migrations through the Tenant Manager and confirm that every tenant is at the newest migration of that version. Apply the PostgreSQL entry of the module, by the name the migration status shows for it, with that migration as `targetVersion`, only for tenants below it: without it the apply stops at the last one the running version declared, and a lower target asks for a rollback. In single-tenant with `bankTransfer.migrations.enabled` (the default), the chart applies them during the next upgrade: if you pinned `bankTransfer.migrations.image`, move the pin to the target version or remove it (without a pin it follows the app tag), or the old runner applies nothing and the new pods do not become ready. With it off, apply them yourself before the next step.
+- Upgrade to this chart and the new tag with your previous `autoscaling` and `replicaCount` values, then do what the notes ask for after it. Unblock client requests only when the checks they ask for before new transfers are done and, in single-tenant, the topics of step 2 below exist.
+
+Single-tenant, in order:
+
+1. Install the `audit-trail` chart with its consumer on. It creates the topic `lerian.streaming.audit.recorded`; confirm that the topic exists.
+2. On a broker with permissions, give the app's Kafka user WRITE and DESCRIBE on that topic, on `lerian.streaming.plugin-br-bank-transfer` and on `lerian.streaming.plugin-br-bank-transfer.dlq`. The app creates the last two at startup if it may: give it CREATE on them, or create them yourself before step 4. If the app creates them, they exist only after the new pods start, and the app becomes ready even when that fails: confirm that both exist before you unblock client requests.
+3. Set `global.streaming.enabled: true` and `global.streaming.brokers`. For TLS set `global.streaming.tlsEnabled: true`. For SASL set `global.streaming.saslMechanism` and `saslUsername`, and put the password in `bankTransfer.secrets.STREAMING_SASL_PASSWORD` (or under that key in your existing Secret).
+4. Upgrade (from 3.x to 4.x, as above).
+
+Multi-tenant, in order. Brokers and credentials come from the Tenant Manager, so set no broker:
+
+1. Link each client to `audit-trail` in the Tenant Manager. Confirm that `audit-trail` runs in multi-tenant with its consumer on and that each client's audit database is migrated. Then read each client's module status: Kafka must show `provisioned: true` for `plugin-br-bank-transfer` (module `plugin-br-bank-transfer-api`) and for `audit-trail` (module `audit-trail`). The link alone does not prove it: a client provisioned while streaming was off may have only the database. Without the first, the app starts and sends nothing for that client; without the second, nothing reaches that client's audit trail. If either is missing, ask Lerian support before you go on.
+2. Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`. 3.x versions from 3.7.0 need it to start with no broker set; `4.0.0-beta.3` and later ignore it. Versions before 3.7.0 do not start with streaming on and no broker set.
+3. Set `global.streaming.enabled: true`. If the brokers use TLS (a private CA included), also set `bankTransfer.extraEnvVars.STREAMING_TLS_ENABLED: "true"`: it reaches every version, while `global.streaming.tlsEnabled` reaches a multi-tenant pod only from `4.0.0-beta.3`.
+4. Upgrade (from 3.x to 4.x, as above). Keep `STREAMING_TENANT_KAFKA` until no 3.x version is a rollback target: without it a 3.x pod with no broker set does not start.
+
+- **TLS:** `DEPLOYMENT_MODE=saas` needs TLS whenever streaming is on, 3.x included: `global.streaming.tlsEnabled: true`, or in multi-tenant before `4.0.0-beta.3` the variable of step 3. A private CA goes in `bankTransfer.secrets.STREAMING_TLS_CA_CERT`, or under that key in your existing Secret. The value is the base64 of the PEM file (`base64 -w0 ca.pem`); with TLS on, the app refuses a raw PEM. In a Secret manifest, put that output under `stringData`: Kubernetes decodes `data` once, and the pod would get the raw PEM.
+- **Missing topic or grant:** the app still starts. Records wait in its database. A 3.x version gives up after at most 10 tries; from `4.0.0-beta.3`, with no 3.x pod left running, they are retried for 7 days. After that they stay there, marked `INVALID`, and are not sent.
+- **Broker only in an existing Secret:** the chart cannot see it and stops the render, so set `global.streaming.brokers`. Set `tlsEnabled`, `saslMechanism` and `saslUsername` under `global.streaming` too: once a broker is in the values, the ConfigMap carries these keys and wins over the Secret. The password stays in the Secret. From `4.0.0-beta.3` this also holds for a broker set only in `bankTransfer.extraEnvVars`.
+- **Rollback to 3.x:** going back from 4.x is not a tag change. The 3.x migration image may not know the newer database schema (from `4.0.0-beta.21` on, no 3.x does), and events still unpublished in the outbox need care. Talk to Lerian support before doing it.
+
+---
+
 ## ConfigMap Environment Variables
 
 Key environment variables configured via `bankTransfer.configmap`:
@@ -312,6 +349,9 @@ Key environment variables configured via `bankTransfer.configmap`:
 | `IDP_DECLARATION_ENABLED` | Publish the app's permission manifest to the Access Manager at boot (lib-auth `declaration.WireFromEnv`). Needs `IDP_HOST` and the `IDP_M2M_*` pair in `bankTransfer.secrets` (with `bankTransfer.useExistingSecret=true`, in that existing Secret). Resolved as `bankTransfer.configmap` > `bankTransfer.extraEnvVars` (legacy) > `global.idp.declarationEnabled`. `global.idp` is shared by every chart in the release that reads it (umbrella installs), so each of them needs its own `IDP_M2M_*` pair | `false` |
 | `IDP_HOST` | Access Manager identity URL, e.g. `http://plugin-access-manager-identity.<namespace>.svc.cluster.local:4001`. Same precedence, with `global.idp.host`; rendered only when set | — |
 | `JD_SANDBOX_MODE` | Enable JD sandbox mode (fake adapter) | `false` |
+| `STREAMING_ENABLED` | Publish events and audit records; `global.streaming.enabled` sets it env-wide. **Required** `true` from app `4.0.0-beta.3`, see [Streaming](#streaming) | `false` |
+| `STREAMING_BROKERS` | Broker list, normally `global.streaming.brokers`. **Required** single-tenant whenever streaming is on; multi-tenant sets none, see [Streaming](#streaming) for 3.x | — |
+| `STREAMING_TLS_ENABLED` | TLS to the broker, normally `global.streaming.tlsEnabled`. **Required** `true` with `DEPLOYMENT_MODE=saas` whenever streaming is on, 3.x included | `false` |
 | `MIDAZ_BASE_URL` | Midaz API base URL | **Required** |
 | `MIDAZ_FEE_MODE` | Fee engine: `auto` (native on Midaz >= 4.1, legacy below), `legacy` (plugin-fees on `/v1`) or `native` (Midaz embedded fees on `/v2`) | `auto` |
 | `MIDAZ_FEE_MODE_REFRESH` | How often `auto` re-reads the ledger version (positive Go duration) | `5m` |

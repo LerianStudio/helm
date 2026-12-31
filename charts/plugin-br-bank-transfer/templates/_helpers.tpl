@@ -28,6 +28,22 @@ Create bank-transfer app version
 {{- end -}}
 
 {{/*
+"true" from the first version that refuses to boot without streaming.
+A tag that is not SemVer is not held to it.
+*/}}
+{{- define "bank-transfer.streamingRequired" -}}
+{{- $tag := toString (include "bank-transfer.defaultTag" .) -}}
+{{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (ge ((semver $tag).Compare (semver "4.0.0-beta.3")) 0) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+"true" for the spellings the app parses as true (strconv.ParseBool, trimmed). Input: the value.
+*/}}
+{{- define "bank-transfer.isTrue" -}}
+{{- if has (trim (toString .)) (list "1" "t" "T" "TRUE" "true" "True") -}}true{{- end -}}
+{{- end }}
+
+{{/*
 PDB spec and rollout strategy come from the health preset; an operator override fails the render.
 */}}
 {{- define "bank-transfer.presetOwned" -}}

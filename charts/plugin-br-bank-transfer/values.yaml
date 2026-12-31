@@ -50,12 +50,14 @@ global:
   # as multiTenant/observability above (configmap.STREAMING_ENABLED
   # overrides). brokers, tlsEnabled, saslMechanism, saslUsername and
   # saslAllowPlaintext are consumed by lerian-common.streaming.env directly —
-  # they only render once enabled=true AND brokers is set, and any matching
+  # they render once enabled=true and brokers is set (tlsEnabled: see below), and any matching
   # native bankTransfer.configmap.STREAMING_* key still wins over these.
   # The shared helper also renders compression, requiredAcks, batchLingerMs
   # and importantEmitTimeoutMs, but this app ignores them (fixed in code).
   # STREAMING_SASL_PASSWORD/STREAMING_TLS_CA_CERT are secrets, set via
   # bankTransfer.secrets, never here.
+  # Required from application 4.0.0-beta.3. Multi-tenant needs no broker, and
+  # tlsEnabled still renders there, from that version on. See README "Streaming".
   # Example:
   #   streaming:
   #     enabled: true

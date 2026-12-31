@@ -40,6 +40,11 @@ global:
   # at $(HOST_IP):4317.
   observability:
     enabled: false
+  # -- Env-wide streaming. Read the README "Streaming" section before turning it on.
+  streaming:
+    enabled: false     # <- REQUIRED true from application 4.0.0-beta.3
+    brokers: ""        # <- REQUIRED single-tenant with streaming on; leave empty in multi-tenant
+    tlsEnabled: false  # <- REQUIRED true with DEPLOYMENT_MODE=saas and streaming on (multi-tenant 3.x: see README "Streaming")
   # -- Env-wide auth (plugin-access-manager). REQUIRED under production: an
   # https:// endpoint (the app refuses http:// there); the chart's http://
   # default works only outside production.

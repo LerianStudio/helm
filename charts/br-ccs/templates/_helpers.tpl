@@ -171,6 +171,16 @@ br-ccs.multiTenantEnabled — "true" when the pod runs in multi-tenant mode
 {{- end -}}
 
 {{/*
+br-ccs.otel.nodeLocal — "true" when the pod sends to the collector on its own
+node: brCcs.configmap.ENABLE_TELEMETRY is exactly true. The container env entry
+then wins over the ConfigMap. templates/deployment.yaml and
+templates/prometheusrule.yaml both ask here, so they cannot disagree.
+*/}}
+{{- define "br-ccs.otel.nodeLocal" -}}
+{{- eq (toString (.Values.brCcs.configmap | default dict).ENABLE_TELEMETRY) "true" -}}
+{{- end -}}
+
+{{/*
 br-ccs.otel.allowInsecureSet — "true" when the modeled setting is present
 (brCcs.configmap.ALLOW_INSECURE_OTEL or global.observability.allowInsecureOtel,
 non-null; a refusal counts as set), "" otherwise. The ConfigMap renders the key

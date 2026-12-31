@@ -116,7 +116,7 @@ spec:
                 name: {{ $secretName }}
                 key: REDIS_PASSWORD
           {{- end }}
-          {{- if eq (toString .Values.brCcs.configmap.ENABLE_TELEMETRY) "true" }}
+          {{- if eq (include "br-ccs.otel.nodeLocal" .) "true" }}
           - name: "HOST_IP"
             valueFrom:
               fieldRef:

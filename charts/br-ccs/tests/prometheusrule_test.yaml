@@ -107,10 +107,111 @@ tests:
       - failedTemplate:
           errorPattern: needs telemetry on .* collector endpoint
 
-  - it: renders with telemetry turned on for the whole environment
+  - it: renders with telemetry turned on for the whole environment and a global endpoint
     set:
       monitoring.prometheusRule.enabled: true
       global.observability.enabled: true
+      global.observability.otlpEndpoint: https://otel.example.com:4317
+    asserts:
+      - isKind:
+          of: PrometheusRule
+
+  - it: fails with the global switch on and no endpoint
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: needs a collector endpoint
+
+  - it: fails with telemetry on only through extraEnvVars and no endpoint
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.extraEnvVars.ENABLE_TELEMETRY: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: needs a collector endpoint
+
+  - it: fails when the configmap switch is false, the extra one true, and no endpoint is set
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.configmap.ENABLE_TELEMETRY: "false"
+      brCcs.extraEnvVars.ENABLE_TELEMETRY: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: needs a collector endpoint
+
+  - it: renders with the extra switch and the global endpoint
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.extraEnvVars.ENABLE_TELEMETRY: "true"
+      global.observability.otlpEndpoint: https://otel.example.com:4317
+    asserts:
+      - isKind:
+          of: PrometheusRule
+
+  - it: renders with the extra switch and the extra endpoint
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.extraEnvVars.ENABLE_TELEMETRY: "true"
+      brCcs.extraEnvVars.OTEL_EXPORTER_OTLP_ENDPOINT: https://otel.example.com:4317
+    asserts:
+      - isKind:
+          of: PrometheusRule
+
+  - it: renders with the global switch and the configmap endpoint
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+      brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT: https://otel.example.com:4317
+    asserts:
+      - isKind:
+          of: PrometheusRule
+
+  - it: fails when an empty configmap endpoint hides the global one
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+      global.observability.otlpEndpoint: https://otel.example.com:4317
+      brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: needs a collector endpoint
+
+  - it: fails when a null configmap endpoint hides the global one
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+      global.observability.otlpEndpoint: https://otel.example.com:4317
+      brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT: null
+    asserts:
+      - failedTemplate:
+          errorPattern: needs a collector endpoint
+
+  - it: fails when an empty extra endpoint hides the global one
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+      global.observability.otlpEndpoint: https://otel.example.com:4317
+      brCcs.extraEnvVars.OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: needs a collector endpoint
+
+  - it: fails with a blank endpoint
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+      global.observability.otlpEndpoint: "  "
+    asserts:
+      - failedTemplate:
+          errorPattern: needs a collector endpoint
+
+  - it: renders with the node-local collector although the configmap endpoint is empty
+    set:
+      monitoring.prometheusRule.enabled: true
+      brCcs.configmap.ENABLE_TELEMETRY: "true"
+      brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT: ""
     asserts:
       - isKind:
           of: PrometheusRule

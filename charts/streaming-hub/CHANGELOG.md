@@ -1,5 +1,14 @@
 # Streaming-hub Changelog
 
+## [2.4.1](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.4.1)
+
+🧰 Maintenance:
+- Updated the Helm chart components to `streaming-hub@3.14.1` through an automated update, and documented the `TRUSTED_PROXIES` and `AUTH_CACHE_TTL` settings. (#3814, @lerian-studio-midaz-push-bot; #3623, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/streaming-hub-v2.4.0...streaming-hub-v2.4.1)
+
+---
+
 ## [2.4.0](https://github.com/LerianStudio/helm/releases/tag/streaming-hub-v2.4.0)
 
 ⚠️ Breaking changes / action required:

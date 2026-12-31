@@ -1,5 +1,14 @@
 # Plugin-br-pix-indirect-btg Changelog
 
+## [6.0.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-indirect-btg-v6.0.0)
+
+🧰 Maintenance:
+- The Helm chart now references the `2.1.1` release of `plugin-br-pix-indirect-btg`, and Helm upgrade guides were added for `v5.6.0` and `v5.7.0`. (#3688, #3347, #3329, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-br-pix-indirect-btg-v5.7.0...plugin-br-pix-indirect-btg-v6.0.0)
+
+---
+
 ## [5.7.0](https://github.com/LerianStudio/helm/releases/tag/plugin-br-pix-indirect-btg-v5.7.0)
 
 ✨ Features:

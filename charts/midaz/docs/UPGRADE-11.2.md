@@ -129,12 +129,20 @@ The templates render three new keys, always with the value `"false"`:
 | `midaz-ledger` | `TRANSACTION_CREATED_BY_ENABLED` | `"false"` |
 | `midaz-tracer` | `STREAMING_TENANT_KAFKA` | `"false"` |
 
-> **Important:** Chart 11.2.0 does not let you change these keys. The templates read `ledger.configmap.STREAMING_TENANT_KAFKA`, `ledger.configmap.TRANSACTION_CREATED_BY_ENABLED` and `tracer.configmap.STREAMING_TENANT_KAFKA`, but `values.schema.json` does not allow them. `helm template` then fails with `invalid propertyName 'STREAMING_TENANT_KAFKA'`. Keep the default until a chart release adds the keys to the schema.
+> **Important:** Chart 11.2.0 does not let you change these keys. The templates read `ledger.configmap.STREAMING_TENANT_KAFKA`, `ledger.configmap.TRANSACTION_CREATED_BY_ENABLED` and `tracer.configmap.STREAMING_TENANT_KAFKA`, but `values.schema.json` does not allow them. `helm template` then fails with `invalid propertyName 'STREAMING_TENANT_KAFKA'`. Chart releases after 11.12.0 accept the three keys.
+
+> **Note:** A chart after 11.12.0 also moves the ledger, the tracer and their migration Jobs to newer images, unless you pin the tags. Check the image tags of the target chart and read every upgrade guide in between, in particular [11.11.1](UPGRADE-11.11.1.md) for the PostgreSQL lock setting and [11.12](UPGRADE-11.12.md) for the auth host.
 
 What the flags do in Midaz 4.5.0, for reference:
 
 - `STREAMING_TENANT_KAFKA` has effect only with `MULTI_TENANT_ENABLED=true`. Each tenant then publishes to its own topic, with the brokers and credentials that the Tenant Manager serves, and the service does not read `STREAMING_BROKERS`.
-- `TRANSACTION_CREATED_BY_ENABLED` records the authenticated caller on each transaction. It has effect only with `PLUGIN_AUTH_ENABLED=true`. Pods older than 4.5.0 refuse a completion plan that carries `createdBy`, so do not turn it on while 4.4.x pods still run.
+- `TRANSACTION_CREATED_BY_ENABLED` records the authenticated caller on each transaction. It has effect only with `PLUGIN_AUTH_ENABLED=true`. Pods older than 4.5.0 refuse a completion plan that carries `createdBy`, so do not turn it on while 4.4.x pods still run. See [Going back below ledger 4.5.0](#going-back-below-ledger-450).
+
+#### Going back below ledger 4.5.0
+
+To stop recording the caller, turn `TRANSACTION_CREATED_BY_ENABLED` off and stay on 4.5.0 or later. That is always safe.
+
+> **Warning:** Do not roll the ledger image back to 4.4.x once 4.5.0 has served traffic. This holds even if the flag was never on. 4.5.0 stores data that 4.4.x cannot read or reads differently, for example `createdBy`, `subType`, account plan fees and archived history. An older pod can then charge a wrong fee, or leave a transaction without its row after the money moved. This guide has no procedure that makes the rollback safe. If you cannot stay on 4.5.0 or later, contact Lerian support before you change the image.
 
 ### 5. OTEL_TRUST_INBOUND_TRACE_CONTEXT now takes effect
 
@@ -148,7 +156,7 @@ With `"true"`, the service trusts the inbound trace context: the caller chooses 
 - **Upgrade order:** the migrations and the reconcile Job run before the new pods. A failed or timed-out hook stops the upgrade after the migrations.
 - **Rollout:** `maxSurge` is now `25%` with `maxUnavailable: 0`. The ledger previously surged `100%`, so its rollout takes more steps.
 - **Schedule:** the new `midaz-ledger-partition` CronJob runs every day at 06:00 against the transaction database.
-- **Rollback:** Helm rollback does not revert the database migrations. Restore from backup if you must return to 4.4.3.
+- **Rollback:** Helm rollback does not revert the database migrations. A restore of the backup taken before the upgrade loses every transaction recorded after it, and the balances in Valkey do not go back with it. Do not use it to return to 4.4.3 after 4.5.0 has served traffic: see [Going back below ledger 4.5.0](#going-back-below-ledger-450).
 
 ## Preview changes before upgrading
 

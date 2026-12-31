@@ -1,0 +1,60 @@
+suite: migration hooks order with sync-wave and clean up Secrets
+templates:
+  - templates/migrations/job.yaml
+  - templates/migrations/secrets.yaml
+  - templates/migrations/license-secret.yaml
+release:
+  name: matcher
+  namespace: matcher
+set:
+  matcher.configmap.DEPLOYMENT_MODE: saas
+  matcher.secrets.RABBITMQ_PASSWORD: x
+  matcher.secrets.POSTGRES_PASSWORD: x
+  matcher.secrets.LICENSE_KEY: placeholder-license-key
+  migrations.enabled: true
+  postgresql.enabled: false
+tests:
+  - it: password Secret uses sync-wave -2 and is deleted when the operation ends
+    template: templates/migrations/secrets.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-2"
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/hook-weight"]
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation,HookSucceeded,HookFailed
+
+  - it: licence Secret uses sync-wave -2 and is deleted when the operation ends
+    template: templates/migrations/license-secret.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-2"
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/hook-weight"]
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation,HookSucceeded,HookFailed
+
+  - it: migration Job uses sync-wave -1, after the Secrets
+    template: templates/migrations/job.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-1"
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/hook-weight"]
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation,HookSucceeded

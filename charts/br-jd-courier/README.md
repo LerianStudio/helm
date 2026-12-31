@@ -9,7 +9,7 @@ Lerian rail engines.
 - Chart type: `multi-component`
 - Required secrets: one existing Secret, named by `secrets.existingSecret` (default: the release fullname), carrying `LICENSE_KEY`, `POSTGRES_PASSWORD`, `DATABASE_URL` for the migration Job and, single-tenant, `IDP_M2M_CLIENT_SECRET` and `JD_PASSWORD`. The chart renders no Secret and no secret value, and refuses the render when any of them is given as a plain value.
 - Dependency notes: no subcharts. PostgreSQL, the Access Manager and the licence gateway are external services.
-- Production overrides: `jd-courier.image.tag`, `secrets.existingSecret`; under `config`: `ENVIRONMENT_NAME=production` ([Environment](#environment)), `ORGANIZATION_IDS`, `POSTGRES_*` (`POSTGRES_SSLMODE=verify-full`), `PLUGIN_AUTH_HOST`, `AWS_REGION` ([AWS identity](#aws-identity)); single-tenant, `IDP_HOST`, `IDP_M2M_CLIENT_ID` ([Access Manager](#access-manager)) and `JD_BASE_URL`, `JD_LEGACY_CODE`, `JD_USER_CODE` for the SPB roles; `roles.spbSender` TLS ([SOAP TLS](#soap-tls-spb-sender)); JD's partner and address ([Pix ingress (JD)](#pix-ingress-jd)); `serviceAccount` ([AWS identity](#aws-identity)). Multi-tenant installs must set `migrations.enabled=false`.
+- Production overrides: `jd-courier.image.tag`, `secrets.existingSecret`; under `config`: `ENVIRONMENT_NAME=production` ([Environment](#environment)), `ORGANIZATION_IDS` (1.2.x images only), `POSTGRES_*` (`POSTGRES_SSLMODE=verify-full`), `PLUGIN_AUTH_HOST`, `AWS_REGION` ([AWS identity](#aws-identity)); single-tenant, `IDP_HOST`, `IDP_M2M_CLIENT_ID` ([Access Manager](#access-manager)) and `JD_BASE_URL`, `JD_LEGACY_CODE`, `JD_USER_CODE` for the SPB roles; `roles.spbSender` TLS ([SOAP TLS](#soap-tls-spb-sender)); JD's partner and address ([Pix ingress (JD)](#pix-ingress-jd)); `serviceAccount` ([AWS identity](#aws-identity)). Multi-tenant installs must set `migrations.enabled=false`.
 - Source/license: the Courier is closed source; this chart is published from [LerianStudio/helm](https://github.com/LerianStudio/helm).
 
 ## Install
@@ -24,7 +24,7 @@ helm upgrade --install <release> oci://ghcr.io/lerianstudio/br-jd-courier-helm \
 ```
 
 Pin `--version`. From a checkout, use `charts/br-jd-courier` instead of the OCI
-reference. The `docs/UPGRADE-*.md` guides show a Docker Hub reference
+reference. The guides up to 2.1.2 show a Docker Hub reference
 (`registry-1.docker.io/lerianstudio/...`); an anonymous pull of it is refused
 with `401`, so use the GHCR reference above unless you hold Docker Hub access.
 
@@ -47,6 +47,20 @@ Deployment sets `COURIER_ROLES` to its own role; the chart refuses an override.
 | `spb-sender` | `<release>-br-jd-courier-spb-sender` | SOAP port (`ports.soap`, 8081) | N | `RollingUpdate` |
 | `pix-ingress` | `<release>-br-jd-courier-pix-ingress` | HTTP port (`ports.http`, 8080) | N | `RollingUpdate` |
 | `admin` | `<release>-br-jd-courier-admin` | HTTP port, plus `ports.pixTransit` (8082) with the [Pix transit](#pix-transit-admin) | N (≥1) | `RollingUpdate` |
+
+## Ports and probes
+
+| Endpoint | Images up to 1.2.x | Images 1.3.0 and later |
+|---|---|---|
+| `/health` | `ports.http` | 8099 (liveness); `ports.http` answers `200` once the licence is accepted, and checks nothing |
+| `/readyz` | `ports.http` | 8099 only |
+| `/metrics` | none | 8099 |
+| `/version` | `ports.http` | `ports.http` and 8099 |
+| `/readyz/tenant/:id` | `ports.http`, authenticated, multi-tenant with auth on | 8099, multi-tenant only |
+
+The chart picks the probe port from the image tag. A tag that is not a version
+counts as current. Port 8099 has no authentication and stays inside the cluster.
+The chart refuses it under `ports` from 1.3.0 on.
 
 ## Environment
 
@@ -82,7 +96,7 @@ Manager at boot, and nothing else does. The chart turns that on
 (`config.IDP_DECLARATION_ENABLED: "true"`), so a missing key below refuses the boot
 and names it. Until the Access Manager accepts the grants, a first install refuses
 every operator (`403`) and every engine and JD (`401`) while every pod reads Ready:
-`/readyz` answers `200` with `permission_declaration` `degraded`. A green rollout
+`/readyz` (port 8099 from 1.3.0) answers `200` with `permission_declaration` `degraded`. A green rollout
 proves nothing here; wait for that entry to read `up`. Keep the flag on: off,
 nothing is declared, yet the entry can read `up` on JD's partner opt-in alone.
 
@@ -121,8 +135,8 @@ the client admin deletes them right before the upgrade.
 The pix-ingress Service is ClusterIP on `ports.http`, and the chart renders no
 Ingress for it. JD calls an HTTPS address the client exposes (its own Ingress or
 load balancer). Route only JD's paths, `/v1/webhooks/` and `/v1/pix-automatico/`:
-the same port answers the probes and `/version`. Health-check `/health` on
-`ports.http`. Behind a proxy, set `config.TRUSTED_PROXIES` to its CIDRs: lib-auth
+the same port answers `/health` and `/version`, and on images up to 1.2.x
+`/readyz`. Health-check `/health` on `ports.http`. Behind a proxy, set `config.TRUSTED_PROXIES` to its CIDRs: lib-auth
 takes the caller's address from that list alone, and a tenant with an IP allowlist
 refuses a caller without one. An entry that is not an IP or CIDR refuses the boot.
 
@@ -144,7 +158,7 @@ annotation); the chart sets `SOAP_TLS_TERMINATED_UPSTREAM=true` without checking
 On AWS, use the ALB with `target-type: ip` (the Service is ClusterIP). The
 Ingress routes only the SOAP port, and the SOAP listener is not a health
 endpoint: point the ALB health check at `/health` on `ports.http` (8080 unless
-overridden), the liveness probe's endpoint:
+overridden). On 1.3.0 it only proves that the listener is up:
 
 ```yaml
 roles:
@@ -205,7 +219,7 @@ client as it does the SPB roles'.
 
 The admin calls the Pix engines (async validation delivery) and JD's SPI
 gateway. The chart renders no NetworkPolicy; a cluster that restricts egress
-must allow both.
+must allow both, and `license.lerian.io:443` for every role ([Licence](#licence)).
 
 ## AWS identity
 
@@ -227,12 +241,17 @@ the migration Job does not.
 Pods keep `automountServiceAccountToken: false`: the Courier never calls the
 Kubernetes API, and IRSA and Pod Identity project their own token regardless.
 
-The Courier reads the Secrets Manager region from `AWS_REGION` alone, defaults it
-to `us-east-1`, and pins its AWS client to it, ahead of `AWS_DEFAULT_REGION` and
-instance metadata. With the wrong region every engine credential lookup fails (Pix
-deliveries and the cross-core relay) and, multi-tenant, every JD bundle. On EKS,
-IRSA and Pod Identity inject the cluster's region into the container's `env`, which
-wins over `config`: keep the engine credentials in the cluster's region. Elsewhere, set `config.AWS_REGION`.
+The Courier takes the Secrets Manager region from the first of these that is set:
+
+| Images up to 1.2.x | Images 1.3.0 and later |
+|---|---|
+| `AWS_REGION`, then `us-east-1` | `AWS_REGION`, `AWS_DEFAULT_REGION`, the shared AWS config profile, then `us-east-1` |
+
+Neither reads instance metadata for it. With the wrong region every engine
+credential lookup fails (Pix deliveries and the cross-core relay) and,
+multi-tenant, every JD bundle. On EKS, IRSA and Pod Identity inject the
+cluster's region into the container's `env`, which wins over `config`: keep the
+engine credentials in the cluster's region. Elsewhere, set `config.AWS_REGION`.
 
 ## The single-writer guard
 
@@ -297,22 +316,40 @@ all roles.
 
 ## Licence
 
-A revoked licence does not restart the pod: the process stays up, answers its
-probes and refuses business traffic with `503 JDC-0902`. Liveness (`/health`)
-never fails over the licence, so look at the logs, `/readyz` and the
-`jdc_license_state` gauge (0 valid, 1 grace, 2 revoked, 3 gateway
-grace: expired, inside the gateway's grace window), not at the
-restart count. **Revoked heals by itself**: while revoked the process
-re-validates after 1 minute, doubling to every 15 minutes, and serves again at
-the first valid answer or gateway-reported grace, with no restart. Do not restart a pod while the licence
-is still invalid: it validates at boot, refuses to start and crash-loops until
-the licence is fixed.
+Every role calls `license.lerian.io` on TCP 443. Allow it without TLS inspection.
+
+### Images 1.3.0 and later
+
+- Every pod start needs an answer. While the server is silent (no reply, `5xx`
+  or `429`), the pod is alive but not Ready, serves nothing and retries. A deleted
+  licence also gets a `5xx`.
+- A refused key stops the process seconds after each start, and the pod ends in
+  `CrashLoopBackOff`. It recovers on a restart after the licence is fixed.
+- A revoked licence: the process finishes what is in flight and exits.
+- A running pod keeps serving without the server for up to 30 days, or until 14
+  days after the licence expires, whichever comes first.
+- An expired licence in its 14-day grace does not start a pod. Do not restart a
+  serving pod until the licence is renewed.
+- A running pod reads a new `LICENSE_KEY` from the Secret only after `kubectl rollout restart`.
+- `jdc_license_state`: 0 valid, 1 waiting for the licence, 2 revoked. Alert on
+  the restart count too.
+
+### Images up to 1.2.x
+
+A pod starts and serves for up to 6 hours while the server is silent. A revoked
+licence does not restart the pod: the process stays up, answers its probes,
+refuses business traffic with `503 JDC-0902` and serves again on its own at the
+first valid answer. `jdc_license_state`: 0 valid, 1 grace, 2 revoked, 3 gateway
+grace. Do not restart a pod while the licence is invalid: it refuses to start.
 
 ## Migrations
 
 A `pre-install` / `pre-upgrade` hook Job runs `migrate up` from the same image
 against **one** database. It schedules with the roles' `nodeSelector`,
 `tolerations` and `affinity`.
+
+**To Courier 1.3.0:** follow [the upgrade guide](docs/UPGRADE-2.3.md). It covers
+the checks before the upgrade, a failed migration and the return to 1.2.1.
 
 **From Courier 1.1.x:** the Job migrates before the rollout, and the 1.2.0
 migrations drop schema the running 1.1.x pods still read (the engine credential
@@ -346,7 +383,8 @@ the guard can read it.
 
 ## Telemetry
 
-Metrics and traces leave over OTLP only; nothing is scraped. Every role sends
+Metrics and traces leave over OTLP; from 1.3.0, port 8099 also serves `/metrics`
+with two health gauges only. Every role sends
 to `telemetry.otlpEndpoint`, by default `$(NODE_IP):4317`, the collector on the
 pod's own node. `OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT` follows
 `config.ENVIRONMENT_NAME` unless `config` sets it. The chart sets the endpoint in the pod env, where Kubernetes expands

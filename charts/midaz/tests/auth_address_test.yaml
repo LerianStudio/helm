@@ -1,0 +1,159 @@
+suite: authentication needs an Access Manager address
+templates:
+  - templates/ledger/configmap.yaml
+  - templates/crm/configmap.yaml
+  - templates/tracer/configmap.yaml
+release:
+  name: midaz
+  namespace: midaz
+set:
+  ledger.secrets.LICENSE_KEY: sample
+  global.auth.enabled: "true"
+tests:
+  - it: ledger fails when an empty PLUGIN_AUTH_HOST hides global.auth.host
+    set:
+      global.auth.host: http://auth.example.test:4000
+      ledger.configmap.PLUGIN_AUTH_HOST: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "ledger: authentication is on \\(PLUGIN_AUTH_ENABLED=true\\) but PLUGIN_AUTH_HOST is empty.*Remove the empty ledger\\.configmap\\.PLUGIN_AUTH_HOST override"
+        template: templates/ledger/configmap.yaml
+  - it: ledger fails on a null configmap address
+    set:
+      global.auth.host: http://auth.example.test:4000
+      ledger.configmap.PLUGIN_AUTH_HOST: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST is empty"
+        template: templates/ledger/configmap.yaml
+  - it: ledger fails on a blank address on any tag and environment
+    set:
+      ledger.image.tag: 3.7.0
+      ledger.configmap.ENV_NAME: development
+      ledger.configmap.PLUGIN_AUTH_ENABLED: "true\n"
+      ledger.configmap.PLUGIN_AUTH_HOST: "  "
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST is empty"
+        template: templates/ledger/configmap.yaml
+  - it: ledger identifies the winning empty extraEnvVars address over configmap and global
+    set:
+      global.auth.host: http://auth.example.test:4000
+      ledger.configmap.PLUGIN_AUTH_HOST: ""
+      ledger.extraEnvVars.PLUGIN_AUTH_HOST: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST is empty.*Remove the empty ledger\\.extraEnvVars\\.PLUGIN_AUTH_HOST override"
+        template: templates/ledger/configmap.yaml
+  - it: ledger renders global.auth.host once the empty key is removed
+    set:
+      global.auth.host: http://auth.example.test:4000
+    asserts:
+      - equal: {path: data.PLUGIN_AUTH_HOST, value: "http://auth.example.test:4000"}
+        template: templates/ledger/configmap.yaml
+  - it: ledger renders an empty address with authentication off
+    set:
+      global.auth.enabled: "false"
+      ledger.configmap.ENV_NAME: development
+      ledger.configmap.PLUGIN_AUTH_HOST: ""
+    asserts:
+      - equal: {path: data.PLUGIN_AUTH_HOST, value: ""}
+        template: templates/ledger/configmap.yaml
+  - it: ledger fails when extraEnvVars turns authentication on with no address
+    set:
+      global.auth.enabled: "false"
+      ledger.configmap.ENV_NAME: development
+      ledger.extraEnvVars.PLUGIN_AUTH_ENABLED: "TRUE"
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST is empty"
+        template: templates/ledger/configmap.yaml
+  - it: ledger fails on a null extraEnvVars address
+    set:
+      global.auth.host: http://auth.example.test:4000
+      ledger.extraEnvVars.PLUGIN_AUTH_HOST: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST is empty"
+        template: templates/ledger/configmap.yaml
+  - it: crm fails on an explicit empty PLUGIN_AUTH_ADDRESS
+    set:
+      ledger.enabled: false
+      crm.enabled: true
+      crm.configmap.PLUGIN_AUTH_ADDRESS: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "crm: authentication is on.*PLUGIN_AUTH_ADDRESS is empty.*Remove the empty crm\\.configmap\\.PLUGIN_AUTH_ADDRESS override"
+        template: templates/crm/configmap.yaml
+  - it: crm renders the default address once the empty key is removed
+    set:
+      ledger.enabled: false
+      crm.enabled: true
+    asserts:
+      - equal: {path: data.PLUGIN_AUTH_ADDRESS, value: "http://plugin-access-manager-auth:4000"}
+        template: templates/crm/configmap.yaml
+  - it: crm fails when an empty extraEnvVars address overrides the default
+    set:
+      ledger.enabled: false
+      crm.enabled: true
+      crm.extraEnvVars.PLUGIN_AUTH_ADDRESS: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "crm: authentication is on.*PLUGIN_AUTH_ADDRESS is empty.*Remove the empty crm\\.extraEnvVars\\.PLUGIN_AUTH_ADDRESS override"
+        template: templates/crm/configmap.yaml
+  - it: tracer fails on an explicit empty PLUGIN_AUTH_ADDRESS
+    set:
+      ledger.enabled: false
+      tracer.enabled: true
+      tracer.configmap.PLUGIN_AUTH_ADDRESS: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "tracer: authentication is on.*PLUGIN_AUTH_ADDRESS is empty.*Remove the empty tracer\\.configmap\\.PLUGIN_AUTH_ADDRESS override"
+        template: templates/tracer/configmap.yaml
+  - it: tracer renders the default address once the empty key is removed
+    set:
+      ledger.enabled: false
+      tracer.enabled: true
+    asserts:
+      - equal: {path: data.PLUGIN_AUTH_ADDRESS, value: "http://plugin-access-manager-auth:4000"}
+        template: templates/tracer/configmap.yaml
+  - it: tracer fails when an empty extraEnvVars address overrides the default
+    set:
+      ledger.enabled: false
+      tracer.enabled: true
+      tracer.extraEnvVars.PLUGIN_AUTH_ADDRESS: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "tracer: authentication is on.*PLUGIN_AUTH_ADDRESS is empty.*Remove the empty tracer\\.extraEnvVars\\.PLUGIN_AUTH_ADDRESS override"
+        template: templates/tracer/configmap.yaml
+  - it: ledger fails on an empty address with service discovery on, 3.x included
+    set:
+      ledger.image.tag: 3.8.12
+      global.serviceDiscovery.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST is empty.*Set global\\.auth\\.host to the Access Manager address"
+        template: templates/ledger/configmap.yaml
+  - it: ledger identifies the missing global address without a native override
+    asserts:
+      - failedTemplate:
+          errorPattern: "PLUGIN_AUTH_HOST is empty.*Set global\\.auth\\.host to the Access Manager address"
+        template: templates/ledger/configmap.yaml
+  - it: crm renders an empty address with authentication off
+    set:
+      ledger.enabled: false
+      global.auth.enabled: "false"
+      crm.enabled: true
+      crm.configmap.PLUGIN_AUTH_ADDRESS: ""
+    asserts:
+      - equal: {path: data.PLUGIN_AUTH_ADDRESS, value: ""}
+        template: templates/crm/configmap.yaml
+  - it: tracer renders an empty address with authentication off
+    set:
+      ledger.enabled: false
+      global.auth.enabled: "false"
+      tracer.enabled: true
+      tracer.configmap.PLUGIN_AUTH_ADDRESS: ""
+    asserts:
+      - equal: {path: data.PLUGIN_AUTH_ADDRESS, value: ""}
+        template: templates/tracer/configmap.yaml

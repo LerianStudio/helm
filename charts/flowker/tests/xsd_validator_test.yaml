@@ -1,0 +1,53 @@
+suite: flowker XSD validator sidecar writable /tmp
+templates:
+  - templates/deployment.yaml
+  - templates/worker/deployment.yaml
+  # loaded so the deployments can include and hash the rendered ConfigMaps and Secret
+  - templates/configmap.yaml
+  - templates/worker/configmap.yaml
+  - templates/secrets.yaml
+release:
+  name: flowker
+  namespace: flowker
+set:
+  flowker.secrets.LICENSE_KEY: x
+tests:
+  - it: mounts an in-memory /tmp on the validator of the api and the worker
+    templates: &deployments
+      - templates/deployment.yaml
+      - templates/worker/deployment.yaml
+    asserts:
+      - equal: { path: "spec.template.spec.containers[1].name", value: xsd-validator }
+      - equal: { path: "spec.template.spec.containers[1].volumeMounts", value: [{ name: xsd-validator-tmp, mountPath: /tmp }] }
+      - equal:
+          path: spec.template.spec.volumes
+          value: [{ name: xsd-validator-tmp, emptyDir: { medium: Memory, sizeLimit: 64Mi } }]
+
+  - it: renders no sidecar and no volume while the validator is off
+    templates: *deployments
+    set:
+      flowker.xsdValidator.enabled: false
+    asserts:
+      - lengthEqual: { path: spec.template.spec.containers, count: 1 }
+      - notExists: { path: spec.template.spec.volumes }
+
+  - it: keeps the volume beside the licence file volume
+    templates: *deployments
+    set:
+      flowker.licenseFile.existingSecret: flowker-license
+    asserts:
+      - lengthEqual: { path: spec.template.spec.volumes, count: 2 }
+      - equal: { path: "spec.template.spec.volumes[0].name", value: license-file }
+      - equal: { path: "spec.template.spec.volumes[1].name", value: xsd-validator-tmp }
+
+  - it: keeps the volume beside the Roles Anywhere volume
+    templates: *deployments
+    set: &rolesAnywhere
+      aws.rolesAnywhere.enabled: true
+      aws.rolesAnywhere.trustAnchorArn: arn:aws:rolesanywhere:us-east-2:000000000000:trust-anchor/x
+      aws.rolesAnywhere.profileArn: arn:aws:rolesanywhere:us-east-2:000000000000:profile/x
+      aws.rolesAnywhere.roleArn: arn:aws:iam::000000000000:role/x
+    asserts:
+      - lengthEqual: { path: spec.template.spec.volumes, count: 2 }
+      - equal: { path: "spec.template.spec.volumes[0].name", value: iam-certs }
+      - equal: { path: "spec.template.spec.volumes[1].name", value: xsd-validator-tmp }

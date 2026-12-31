@@ -1,0 +1,24 @@
+suite: trusted proxies
+templates:
+  - templates/api/configmap.yaml
+release:
+  name: pix-jd
+  namespace: pix-jd
+set:
+  api.configmap.REDIS_HOST: "valkey:6379"
+  api.configmap.POSTGRES_HOST: postgresql
+  api.configmap.ENVIRONMENT_NAME: development
+  api.secrets.LICENSE_KEY: x
+  api.secrets.POSTGRES_PASSWORD: x
+tests:
+  - it: renders api.configmap.TRUSTED_PROXIES in the api ConfigMap
+    set:
+      api.configmap.TRUSTED_PROXIES: "10.20.30.0/24,10.42.0.0/16"
+    asserts:
+      - equal:
+          path: data.TRUSTED_PROXIES
+          value: "10.20.30.0/24,10.42.0.0/16"
+  - it: emits no TRUSTED_PROXIES key when it is unset
+    asserts:
+      - notExists:
+          path: data.TRUSTED_PROXIES

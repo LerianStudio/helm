@@ -10,8 +10,8 @@ sources:
 maintainers:
   - name: "Lerian Studio"
     email: "support@lerian.studio"
-version: 3.4.3
-appVersion: "3.11.1"
+version: 3.4.9
+appVersion: "3.12.1"
 keywords:
   - bank-transfer
   - ted

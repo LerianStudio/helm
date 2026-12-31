@@ -1103,15 +1103,10 @@ licenseFile.existingSecret is mounted as a directory (never subPath) at /etc/ler
 {{- end }}
 {{- end -}}
 
-{{- /* "true" when any of the four access lock switches is on. */ -}}
-{{- define "plugin-caradhras.accessSwitchOn" -}}
-{{- with .Values.caradhras.access }}{{ if or .lock .keyOnly .allowlist .railguard }}true{{ end }}{{ end }}
-{{- end -}}
-
 {{- /* The access fields need Caradhras >= 2.9.0-beta.7 (isolated seed and env-only isolated switch); 2.8.x and earlier ignore them silently. */ -}}
 {{- define "plugin-caradhras.validateAccessImage" -}}
 {{- $a := .Values.caradhras.access | default dict }}
-{{- if or $a.lock $a.keyOnly $a.allowlist $a.railguard $a.mode $a.bootstrapKeys $a.isolatedMigration $a.mds }}
+{{- if or $a.allowlist $a.railguard $a.mode $a.bootstrapKeys $a.isolatedMigration $a.mds }}
 {{- $srv := regexReplaceAll "@.*$" (include "caradhras.imageTag" .) "" }}
 {{- $mig := regexReplaceAll "@.*$" (include "caradhras.migrationsImageTag" .) "" }}
 {{- $plain := `^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$` }}

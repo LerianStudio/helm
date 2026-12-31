@@ -8,7 +8,7 @@ chart and renders the collection pipeline from semantic parameters.
 - Chart type: `dependency-wrapper`
 - Required secrets: `alloy-lerian`, created by the client before install from the tokens we hand over. Key `telemetry-token` is required in the `client` profile. Key `fleet-token` is required in both profiles: `ALLOY_FLEET_TOKEN` is `optional: false` by default, also with Fleet Management off. The chart reads the Secret and never creates it. One Secret, one command: it is the only manual step.
 - Dependency notes: four dependency entries, all pinned exactly. `alloy` 1.15.0 appears **twice** under the `node` and `singleton` aliases, each condition-gated on its own `enabled` value, because the upstream chart delivers one set of workloads and the design needs two topologies. `kube-state-metrics` 8.2.0 is condition-gated on `kube-state-metrics.enabled` so clusters that already run it can reuse the existing instance. `prometheus-node-exporter` 4.56.1, under the `node-exporter` alias, is condition-gated on `node-exporter.enabled` and is off by default.
-- Production overrides: `profile` and `origin.id` are required and have no default — the render fails without them. `destination.endpoint` defaults to `https://telemetry.lerian.io`; override it only for an internal destination. Override `destination.retry.maxElapsedTime` and `destination.queue.size` from measured volume per environment. With Fleet Management on (the default), the node role runs the configuration published to Fleet, and these values reach it only with `fleetManagement.enabled: false`.
+- Production overrides: `profile` and `origin.id` are required and have no default — the render fails without them. `destination.endpoint` defaults to `https://telemetry.lerian.io`; override it only for an internal destination. Override `destination.retry.maxElapsedTime` and `destination.queue.sizeBytes` from measured volume per environment. With Fleet Management on (the default), the node role runs the configuration published to Fleet, and these values reach it only with `fleetManagement.enabled: false`.
 - Source/license: chart source in [github.com/LerianStudio/helm](https://github.com/LerianStudio/helm) (Elastic License 2.0). It wraps [grafana/alloy](https://github.com/grafana/alloy) (Apache-2.0), [kube-state-metrics](https://github.com/kubernetes/kube-state-metrics) (Apache-2.0) and [prometheus-node-exporter](https://github.com/prometheus/node_exporter) (Apache-2.0).
 
 ## What this chart does differently
@@ -18,14 +18,12 @@ intent; the chart derives the wiring.
 
 That is deliberate. In this agent, components form a graph through `output`
 references rather than an ordered list, so swapping two stages produces **no
-error** — it produces telemetry without enrichment, silently. Three ordering
-constraints are contractual and each was verified by deliberately breaking it:
+error** — it produces telemetry without enrichment, silently. One ordering
+constraint is contractual and was verified by deliberately breaking it:
 
 | Constraint | What inverting it produces |
 |---|---|
 | Admission first | Load is allocated before being shed |
-| Enrichment before batching | Batching discards the connection context the association path reads, so telemetry arrives with no pod attribution |
-| Batching last | Enrichment operates on individual records |
 
 ## Profiles
 

@@ -1,0 +1,50 @@
+suite: bootstrap postgres job (existence checks)
+templates:
+  - templates/bootstrap-postgres.yaml
+release:
+  name: pbp
+  namespace: payments
+set:
+  postgresql.enabled: false
+  global.externalPostgresDefinitions.enabled: true
+  global.externalPostgresDefinitions.postgresAdminLogin.username: postgres
+  global.externalPostgresDefinitions.postgresAdminLogin.password: admin-pass
+  global.externalPostgresDefinitions.paymentsCredentials.password: app-pass
+  app.configmap.POSTGRES_HOST: db.example.test
+  app.configmap.BTG_API_BASE_URL: https://btg.example.test
+  app.configmap.BTG_AUTH_URL: https://btg.example.test/token
+  app.configmap.MIDAZ_LEDGER_URL: https://midaz:3000
+  app.configmap.ORGANIZATION_IDS: global
+  app.secrets.PROVIDER_CLIENT_ID: x
+  app.secrets.PROVIDER_CLIENT_SECRET: x
+  app.secrets.PLUGIN_AUTH_CLIENT_ID: x
+  app.secrets.PLUGIN_AUTH_CLIENT_SECRET: x
+  app.secrets.LICENSE_KEY: x
+  app.secrets.CONSULT_AUDIT_HMAC_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.BTG_WEBHOOK_HMAC_SECRET: "0123456789abcdef0123456789abcdef"
+  app.secrets.INTERNAL_API_KEY: "0123456789abcdef0123456789abcdef"
+  app.secrets.CREDENTIAL_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+  valkey.auth.password: ci-only-valkey-password
+tests:
+  - it: feeds the database existence check to psql on stdin so :'db' is interpolated
+    asserts:
+      - isKind:
+          of: Job
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "printf '%s\\\\n' \"SELECT 1 FROM pg_database WHERE datname=:'db'\" \\| PGPASSWORD"
+  - it: feeds the role existence check to psql on stdin so :'role' is interpolated
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "printf '%s\\\\n' \"SELECT 1 FROM pg_roles WHERE rolname=:'role'\" \\| PGPASSWORD"
+  - it: never passes a :'var' query to psql -c (psql does not interpolate -c)
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "-c \"[^\"]*:'"
+  - it: captures the lookup output instead of piping into grep, so connection errors abort the job
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\\| grep -q 1"

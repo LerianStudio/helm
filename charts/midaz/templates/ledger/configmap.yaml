@@ -69,6 +69,7 @@ data:
   # =============================================================================
   {{- $authEnv := include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_HOST") }}
   {{- $authEnv | nindent 2 }}
+  {{- include "midaz.validateAuthAddress" (dict "name" "ledger" "hostKey" "PLUGIN_AUTH_HOST" "env" ($authEnv | fromYaml) "configmap" $cm "extra" .Values.ledger.extraEnvVars) }}
   {{- /* Render-time mirror of the 4.x ledger boot gate (validateBootAuthGates): ENV_NAME=production
      without PLUGIN_AUTH_ENABLED=true exits at boot, so fail here instead of shipping a CrashLoopBackOff. */}}
   {{- if and (include "midaz.tagIsV4" (.Values.ledger.image.tag | default .Chart.AppVersion)) (eq (lower (trim $envName)) "production") (not (include "midaz.isTrue" (($authEnv | fromYaml).PLUGIN_AUTH_ENABLED | default "false"))) }}
@@ -491,8 +492,9 @@ data:
   # Billing events use the Schema Registry independently of the Kafka broker endpoint.
   # Empty is intentional: billing emission stays disabled until an operator configures it.
   STREAMING_SCHEMA_REGISTRY_URL: {{ $cm.STREAMING_SCHEMA_REGISTRY_URL | default "" | quote }}
-  {{- include "lerian-common.streaming.env" (dict
+  {{- include "midaz.streamingEnv" (dict
         "context" $
+        "extraEnvVars" .Values.ledger.extraEnvVars
         "enabled" $streamingEnabled
         "configmap" $cm
         "clientId" (include "midaz-ledger.fullname" .)
@@ -503,13 +505,30 @@ data:
   # =============================================================================
   CASDOOR_JWK_ADDRESS: {{ $cm.CASDOOR_JWK_ADDRESS | default "" | quote }}
   TRANSACTION_BATCH_MAX_SIZE: {{ .Values.ledger.configmap.TRANSACTION_BATCH_MAX_SIZE | default "10" | quote }}
+  {{- /* A key set in ledger.extraEnvVars renders below instead, so the ConfigMap
+     never carries it twice. */}}
+  {{- if not (hasKey (.Values.ledger.extraEnvVars | default dict) "STREAMING_TENANT_KAFKA") }}
   STREAMING_TENANT_KAFKA: {{ .Values.ledger.configmap.STREAMING_TENANT_KAFKA | default "false" | quote }}
+  {{- end }}
+  {{- if not (hasKey (.Values.ledger.extraEnvVars | default dict) "TRANSACTION_CREATED_BY_ENABLED") }}
   TRANSACTION_CREATED_BY_ENABLED: {{ .Values.ledger.configmap.TRANSACTION_CREATED_BY_ENABLED | default "false" | quote }}
+  {{- end }}
+  {{- if not (hasKey (.Values.ledger.extraEnvVars | default dict) "TRANSACTION_FEE_ITEMS_ENABLED") }}
   TRANSACTION_FEE_ITEMS_ENABLED: {{ .Values.ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED | default "false" | quote }}
+  {{- end }}
+  {{- if not (hasKey (.Values.ledger.extraEnvVars | default dict) "AUTH_M2M_INVERSION_ENABLED") }}
   AUTH_M2M_INVERSION_ENABLED: {{ .Values.ledger.configmap.AUTH_M2M_INVERSION_ENABLED | default "false" | quote }}
+  {{- end }}
+  {{- if not (hasKey (.Values.ledger.extraEnvVars | default dict) "AUTH_M2M_PRODUCT_FORWARD_ENABLED") }}
   AUTH_M2M_PRODUCT_FORWARD_ENABLED: {{ .Values.ledger.configmap.AUTH_M2M_PRODUCT_FORWARD_ENABLED | default "false" | quote }}
+  {{- end }}
   # Extra Env Vars
   {{- with .Values.ledger.extraEnvVars }}
-  {{- toYaml . | nindent 2 }}
+  {{- /* A bool becomes a string. A number stays as is and Kubernetes refuses it:
+     toString would turn a large one into 1.048576e+07. */}}
+  {{- range $key, $value := . }}
+  {{- if kindIs "bool" $value }}{{ $value = toString $value }}{{ end }}
+  {{- toYaml (dict $key $value) | nindent 2 }}
+  {{- end }}
   {{- end }}
 {{- end }}

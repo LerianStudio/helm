@@ -187,35 +187,32 @@ data:
   {{- include "plugin-br-pix-indirect-btg.mtlsConfig" . | nindent 2 }}
   {{- end }}
 
-  # Anti-Fraud Decision Hook (cashin / refund-cashin)
-  # Master flag off by default; when false none of the other ANTIFRAUD_HOOK_* vars are read or
-  # validated by the app. HMAC secret and auth header value live in the Secret.
-  ANTIFRAUD_HOOK_ENABLED: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_ENABLED | default "false" | quote }}
-  ANTIFRAUD_HOOK_URL: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_URL | default "" | quote }}
-  ANTIFRAUD_HOOK_TIMEOUT_MS: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_TIMEOUT_MS | default "500" | quote }}
-  ANTIFRAUD_HOOK_FALLBACK_DECISION: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_FALLBACK_DECISION | default "" | quote }}
-  ANTIFRAUD_HOOK_FALLBACK_MAX_APPROVE_AMOUNT: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_FALLBACK_MAX_APPROVE_AMOUNT | default "" | quote }}
-  ANTIFRAUD_HOOK_AUTH_HEADER_NAME: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_AUTH_HEADER_NAME | default "" | quote }}
-  ANTIFRAUD_HOOK_ALLOW_PRIVATE_NETWORK: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_ALLOW_PRIVATE_NETWORK | default "false" | quote }}
-  ANTIFRAUD_HOOK_CB_ENABLED: {{ include "plugin-br-pix-indirect-btg.flagDefaultTrue" .Values.pix.configmap.ANTIFRAUD_HOOK_CB_ENABLED | quote }}
-  ANTIFRAUD_HOOK_CB_MAX_REQUESTS: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_CB_MAX_REQUESTS | default "3" | quote }}
-  ANTIFRAUD_HOOK_CB_INTERVAL: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_CB_INTERVAL | default "60s" | quote }}
-  ANTIFRAUD_HOOK_CB_TIMEOUT: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_CB_TIMEOUT | default "30s" | quote }}
-  ANTIFRAUD_HOOK_CB_FAILURE_THRESHOLD: {{ .Values.pix.configmap.ANTIFRAUD_HOOK_CB_FAILURE_THRESHOLD | default "5" | quote }}
-  ANTIFRAUD_HOOK_PREWARM_ENABLED: {{ include "plugin-br-pix-indirect-btg.flagDefaultTrue" .Values.pix.configmap.ANTIFRAUD_HOOK_PREWARM_ENABLED | quote }}
-
+  # Antifraud (app 2.x): the hook is gone; routes and credentials are runtime config (systemplane
+  # keys + secret-manager bundle). Only the deploy-level keys below are read from the environment.
   {{- /* Antifraud credential store: aws or vault; rendered only when set (a key in extraEnvVars wins). */}}
   {{- with .Values.pix.configmap.ANTIFRAUD_SECRETS_BACKEND }}
   {{- if not (hasKey ($.Values.pix.extraEnvVars | default dict) "ANTIFRAUD_SECRETS_BACKEND") }}
   ANTIFRAUD_SECRETS_BACKEND: {{ . | quote }}
   {{- end }}
   {{- end }}
-  {{- /* Approved antifraud destinations, deploy-owned; empty approves none (a key in extraEnvVars wins). */}}
+  {{- /* Exact hosts (no port, no path) exempt from the https/private-address check; empty by default (a key in extraEnvVars wins). */}}
+  {{- with .Values.pix.configmap.ANTIFRAUD_ALLOWED_PRIVATE_HOSTS }}
+  {{- if not (hasKey ($.Values.pix.extraEnvVars | default dict) "ANTIFRAUD_ALLOWED_PRIVATE_HOSTS") }}
+  ANTIFRAUD_ALLOWED_PRIVATE_HOSTS: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- /* Approved antifraud destinations, deploy-owned; read by app 2.2.0 (beta.14+), 2.1.x ignores them; empty approves none (a key in extraEnvVars wins). */}}
   {{- range $k := list "ANTIFRAUD_PARTNER_HOSTS" "ANTIFRAUD_PARTNER_TOKEN_URLS" }}
   {{- with index $.Values.pix.configmap $k }}
   {{- if not (hasKey ($.Values.pix.extraEnvVars | default dict) $k) }}
   {{ $k }}: {{ . | quote }}
   {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- /* Deploy-level antifraud flags, both default off (a key in extraEnvVars wins). */}}
+  {{- range $k := list "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED" "ANTIFRAUD_IN_CAUTELAR_ENABLED" }}
+  {{- if not (hasKey ($.Values.pix.extraEnvVars | default dict) $k) }}
+  {{ $k }}: {{ index $.Values.pix.configmap $k | default "false" | quote }}
   {{- end }}
   {{- end }}
 

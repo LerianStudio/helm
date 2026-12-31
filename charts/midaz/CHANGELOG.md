@@ -1,5 +1,23 @@
 # Midaz Changelog
 
+## [11.12.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.12.1)
+
+🛠️ Fixes:
+- Midaz now accepts the feature flags that its configmaps read, so deployments that set them work as expected. (#3828, @ClaraTersi)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.12.0...midaz-v11.12.1)
+
+---
+
+## [11.12.0](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.12.0)
+
+⚠️ Breaking changes / action required:
+- When authentication is enabled, midaz now requires an address to be configured for it. Before upgrading, check every deployment that has authentication enabled and set this address, because a configuration without it is no longer accepted. The change does not name the setting, so check the configuration reference for its name. (#3805, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.11.1...midaz-v11.12.0)
+
+---
+
 ## [11.11.1](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.11.1)
 
 🛠️ Fixes:

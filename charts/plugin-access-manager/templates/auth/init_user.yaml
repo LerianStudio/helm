@@ -3,7 +3,8 @@
 {{- if and .Values.auth.initUser.useExistingSecret (not .Values.auth.initUser.adminPasswordSecretName) }}
 {{- fail "ERROR: When auth.initUser.useExistingSecret is true, auth.initUser.adminPasswordSecretName must be specified" }}
 {{- end }}
-{{- if include "plugin-caradhras.accessSwitchOn" . }}
+{{- $access := .Values.caradhras.access | default dict }}
+{{- if or $access.allowlist $access.railguard }}
 {{- fail "auth.initUser.enabled must be false once an access switch is on" }}
 {{- end }}
 {{- /* identity >= 3.17.0 calls Caradhras ensure-first-admin (204 or it stays unready; 404 before 2.1.0).

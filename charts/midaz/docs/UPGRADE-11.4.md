@@ -40,7 +40,7 @@ The migration Jobs take their tag from `ledger.migrations.image.tag` (or `tracer
 - **Migrations:** Check the Midaz 4.6.0 release notes for any new migrations. The migration Jobs will apply them during the upgrade hook phase.
 - **Reconcile Job:** the Job name carries the image tag, so it runs again on this upgrade. The build time grows with the `transaction` table, so keep `--timeout 35m` as in [Command to upgrade](#command-to-upgrade).
 - **Schedule:** the `midaz-ledger-partition` CronJob uses the `4.6.0` image from its next run.
-- **Rollback:** If 4.6.0 adds migrations, a Helm rollback to 11.3.0 may require a database restore. Verify the migration set before planning rollback procedures.
+- **Rollback:** Do not use a Helm rollback to 11.3.0 after 4.6.0 has served traffic: see [Going back below ledger 4.6.0](#going-back-below-ledger-460).
 
 ### Action required
 
@@ -81,13 +81,13 @@ A Job that this command lists failed or still runs. Read its logs before you ret
 
 ### 1. TRANSACTION_FEE_ITEMS_ENABLED
 
-Chart 11.4.0 adds `TRANSACTION_FEE_ITEMS_ENABLED` to the ledger ConfigMap, with a rendered default of `"false"`. This environment variable controls whether the ledger accepts and processes fee items in transaction requests.
+Chart 11.4.0 adds `TRANSACTION_FEE_ITEMS_ENABLED` to the ledger ConfigMap, with a rendered default of `"false"`. This environment variable controls whether the ledger records the list of fees it evaluated for each `/v2` direct create and hold. It does not turn fee charging on or off.
 
 #### What changed
 
 **Before (v11.3.0):**
 
-The ledger ConfigMap did not include `TRANSACTION_FEE_ITEMS_ENABLED`. The application behavior for fee items depended on the image's internal defaults.
+The ledger ConfigMap did not include `TRANSACTION_FEE_ITEMS_ENABLED`. Ledger 4.5.1 has no such setting and cannot record fee lists.
 
 **After (v11.4.0):**
 
@@ -96,25 +96,25 @@ data:
   TRANSACTION_FEE_ITEMS_ENABLED: "false"
 ```
 
-The ledger ConfigMap now explicitly sets this flag. The default `"false"` preserves the existing behavior: the ledger does not process fee items.
+The ledger ConfigMap now explicitly sets this flag. The default `"false"` preserves the existing behavior: the ledger charges the configured fees and records no fee list.
 
 #### Configuration reference
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `TRANSACTION_FEE_ITEMS_ENABLED` | `"false"` | When `"true"`, the ledger accepts and processes fee items in transaction requests. When `"false"`, fee items are ignored or rejected depending on the application version. |
+| `TRANSACTION_FEE_ITEMS_ENABLED` | `"false"` | When `"true"`, the ledger records one item per fee it evaluated, and the `/v2` create and read by ID return them in `fees`. When `"false"`, new transactions are charged the same fees and answer `fees.recorded: false`. Lists already recorded stay readable. An invalid value stops the boot. |
 
 #### Operational impact
 
 - **Default behavior:** With the default `"false"`, the ledger continues to operate as it did in 11.3.0. No client-facing behavior changes.
 - **Pod restart:** Adding this ConfigMap key changes the `midaz-ledger` pod template checksum, triggering a rollout when you upgrade to 11.4.0.
-- **Enabling fee items:** Setting this flag to `"true"` enables fee-item processing in the 4.6.0 ledger. This may change transaction validation, storage, and response structure. Review the Midaz 4.6.0 application release notes and test fee-item requests in a non-production environment before enabling this in production.
+- **Turning the flag on:** the ledger writes a fee list to the fees MongoDB for each new `/v2` direct create or hold that evaluated at least one fee. A create that evaluated none, or whose fees were skipped, records nothing and still answers `fees.recorded: false`. A transaction with more than 10,000 fee items is refused with `0515`, and the items count toward the size limits of an atomic batch or a cross-ledger request (`0516`).
 
 #### Action required
 
 No action is required to preserve existing behavior. The default `"false"` maintains compatibility with 11.3.0.
 
-If you want to enable fee-item processing, add this override to your values:
+To record the fee lists, wait until every ledger pod of every role runs 4.6.0 or later. Then add this override to your values:
 
 ```yaml
 ledger:
@@ -122,7 +122,17 @@ ledger:
     TRANSACTION_FEE_ITEMS_ENABLED: "true"
 ```
 
-> **Warning:** Enabling `TRANSACTION_FEE_ITEMS_ENABLED` changes how the ledger processes transactions with fee items. Test thoroughly in a staging environment and verify that your clients send well-formed fee-item payloads before enabling this in production.
+> **Important:** Charts 11.4.0 to 11.12.0 do not accept this key in `ledger.configmap`: the render fails with `invalid propertyName 'TRANSACTION_FEE_ITEMS_ENABLED'`. Use a later chart release, which is a separate upgrade: see the note below. If you set the key in `ledger.extraEnvVars` instead, these charts render it twice in the same ConfigMap. Helm takes the last value, which is yours, but Kustomize refuses the duplicate, so a post-renderer or a Helmfile release with patches fails. Later charts render the key once and `ledger.extraEnvVars` takes precedence over `ledger.configmap`.
+
+> **Note:** A chart after 11.12.0 also moves the ledger, the tracer and their migration Jobs to newer images, unless you pin the tags. Check the image tags of the target chart and read every upgrade guide in between, in particular [11.11.1](UPGRADE-11.11.1.md) for the PostgreSQL lock setting and [11.12](UPGRADE-11.12.md) for the auth host.
+
+> **Warning:** Pods older than 4.6.0 refuse a transaction record that carries a fee list, on the Lua engine after the money moved. Do not turn the flag on while such pods still run.
+
+#### Going back below ledger 4.6.0
+
+To stop recording fee lists, turn the flag off and stay on 4.6.0 or later. That is always safe, and the lists already recorded stay readable.
+
+> **Warning:** Do not roll the ledger image back to 4.5.x once 4.6.0 has served traffic. This holds even if the flag was never on. 4.6.0 stores data that 4.5.x cannot read or reads differently, for example fee lists, `received` fees and `rounding` in account plans, and archived history. An older pod can then charge a wrong fee, or leave a transaction without its row after the money moved. This guide has no procedure that makes the rollback safe. If you cannot stay on 4.6.0 or later, contact Lerian support before you change the image.
 
 ## Configuration reference
 
@@ -130,7 +140,7 @@ The following table lists all new configuration keys introduced in this release:
 
 | Value path | Default | Description |
 |------------|---------|-------------|
-| `ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED` | `"false"` | Controls whether the ledger accepts and processes fee items in transaction requests. |
+| `ledger.configmap.TRANSACTION_FEE_ITEMS_ENABLED` | `"false"` | Records the list of fees evaluated for each `/v2` direct create and hold. Settable in chart releases after 11.12.0. |
 
 To override the default, include the key in your values file:
 

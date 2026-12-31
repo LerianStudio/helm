@@ -1,0 +1,28 @@
+{{- $c := index .Values "plugin-br-ted-lerian" }}
+{{- if and $c.enabled ((.Values.monitoring).prometheusRule).enabled }}
+{{- /* Same group as the application's own alert rules; keep expression, labels and severity equal. */}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "plugin-br-ted-lerian.fullname" . }}-alerts
+  namespace: {{ include "global.namespace" . }}
+  labels:
+    {{- include "plugin-br-ted-lerian.labels" (dict "context" . "component" $c.name "name" $c.name) | nindent 4 }}
+    {{- with .Values.monitoring.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: ted-refused-postings
+      interval: 1m
+      rules:
+        - alert: TedRefusedPostingParked
+          expr: max by (tenant, kind, class, code) (ted_refused_postings_parked) > 0
+          for: 0m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Refused {{ `{{ $labels.kind }}` }} ({{ `{{ $labels.class }}` }}) waiting for institution {{ `{{ $labels.tenant }}` }}"
+            description: "Institution {{ `{{ $labels.tenant }}` }} has a {{ `{{ $labels.kind }}` }} that Midaz refused or never answered, class {{ `{{ $labels.class }}` }}, code {{ `{{ $labels.code }}` }} (ted_refused_postings_parked). routing-missing: bind the route in the routing document, the worker sends it again; by flow name, 0579: the route does not exist, create it in the Charter; 0580: the route exists and lacks a role, add the role that ledgerRefusal.role names to it in the Charter; NO_BINDING, read ledgerVersion in the coverage, then look for a pod of an older image. antifraud-unavailable: the Tracer did not answer, the worker sends it again; nothing needs doing unless it stays. An antifraud review the partner has not allowed must be repeated with CREDIT before its deadline, and a posting with an unanswered attempt past the window is escalated. antifraud-refused: the Tracer denied it and the worker never sends it again: RETURN the credit, or for a refund decide with the compliance owner, then RETRY_LEDGER_EFFECT. account-refused: fix the account in Midaz, then CREDIT or RETRY_LEDGER_EFFECT, or RETURN the credit. never-sent: nothing left for Midaz; a refund is sent again alone, a credit needs CREDIT or RETURN; only RECORD_INSTITUTION when the money is the institution's own. unanswered: a fee refund Midaz has not answered for five minutes; the worker repeats it, check Midaz if it stays. fee-skip-refused: allow the fee skip on the ledger, then the worker repeats the refund. The runbook lists what each class asks for."
+            runbook: "credit: GET /v1/reconciliation/queue?kind=MANUAL_REVIEW; refund: GET /v1/reconciliation/reviews"
+{{- end }}

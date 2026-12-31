@@ -136,7 +136,7 @@ identity:
     # -- Image pull policy
     pullPolicy: Always
     # -- Image tag used for deployment
-    tag: "3.24.4"
+    tag: "3.27.1"
   # -- Secrets for pulling images from a private registry
   imagePullSecrets: []
   # -- Overrides the default generated name by Helm
@@ -322,7 +322,7 @@ auth:
     # -- Image pull policy
     pullPolicy: Always
     # -- Image tag used for deployment
-    tag: "3.24.4"
+    tag: "3.27.1"
   # -- Secrets for pulling images from a private registry
   imagePullSecrets: []
   # -- Overrides the default generated name by Helm
@@ -679,10 +679,9 @@ caradhras:
     # -- (rendered as name/value pairs, values quoted). Chart-owned names (POSTGRES_HOST/PORT/DB/
     # -- USER/PASSWORD/SSLMODE, MIGRATIONS_SKIP_RBAC_CHAIN) are refused. Not for secrets: values land in the pod spec.
     extraEnvVars: {}
-  # -- Access lock. Every field off or empty renders nothing; the installation config only turns switches on.
+  # -- Access lock. Every field off or empty renders nothing. The first seal turns the lock on, never this file:
+  # -- a leftover lock or keyOnly set to true is refused.
   access:
-    lock: false
-    keyOnly: false
     allowlist: false
     railguard: false
     # -- "" | homologation | production; Caradhras refuses an unknown mode or a switch on without one.

@@ -178,6 +178,125 @@ Create app version.
 {{- end }}
 
 {{/*
+Lenient truthiness, used ONLY for the retired ANTIFRAUD_HOOK_ENABLED guard (the app reads that one with
+GetenvBoolOrDefault, a ParseBool-style read): trimmed, case-insensitive true/1/t (string or bool). Renders
+"true" or nothing. Input: the value. The hold and cautelar flags use strictFlag instead.
+*/}}
+{{- define "plugin-br-pix-indirect-btg.truthy" -}}
+{{- if has (lower (trim (toString .))) (list "true" "1" "t") -}}true{{- end -}}
+{{- end }}
+
+{{/*
+A flag the app reads through lib-commons SetConfigFromEnvVars: only a trimmed, case-sensitive "true" or
+"false" is accepted, blank is the default (false), anything else refuses boot. Renders "true", "false" or
+"invalid" (nil or blank is "false"; a bool counts as its string). Input: the value.
+*/}}
+{{- define "plugin-br-pix-indirect-btg.strictFlag" -}}
+{{- if kindIs "invalid" . -}}false
+{{- else -}}
+{{- $v := trim (toString .) -}}
+{{- if eq $v "" -}}false{{- else if eq $v "true" -}}true{{- else if eq $v "false" -}}false{{- else -}}invalid{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+A Go duration (15m, 90s, 1h30m, 500ms, 1.5h) or a bare number of seconds (the schedule worker accepts
+both) as float seconds; "invalid" for anything else (negative, unknown unit, empty). Input: the value.
+*/}}
+{{- define "plugin-br-pix-indirect-btg.durationSeconds" -}}
+{{- $s := trim (toString .) -}}
+{{- $num := "([0-9]+\\.?[0-9]*|\\.[0-9]+)" -}}
+{{- $s = trimPrefix "+" $s -}}
+{{- $unit := "(ns|us|µs|μs|ms|s|m|h)" -}}
+{{- if regexMatch (printf "^%s$" $num) $s -}}
+{{- float64 $s -}}
+{{- else if regexMatch (printf "^(%s%s)+$" $num $unit) $s -}}
+{{- $mult := dict "ns" 0.000000001 "us" 0.000001 "µs" 0.000001 "μs" 0.000001 "ms" 0.001 "s" 1.0 "m" 60.0 "h" 3600.0 -}}
+{{- $tot := 0.0 -}}
+{{- range $p := regexFindAll (printf "%s%s" $num $unit) $s -1 -}}
+{{- $n := regexFind "^[0-9.]+" $p -}}
+{{- $tot = addf $tot (mulf (float64 $n) (index $mult (trimPrefix $n $p))) -}}
+{{- end -}}
+{{- $tot -}}
+{{- else -}}
+invalid
+{{- end -}}
+{{- end }}
+
+{{/*
+Antifraud deploy-level guards, run once from validateRequired (a failed render, not a boot loop):
+
+1. App 2.x removed the ANTIFRAUD_HOOK_* family: ANTIFRAUD_HOOK_ENABLED=true refuses boot, and dropping
+   the var would run antifraud off. A truthy ENABLED (true/True/1/t, string or bool) in pix.configmap or
+   pix.extraEnvVars fails the render. The other retired HOOK_* keys, and ENABLED false, are ignored
+   (not rendered): a values file that still carries the old defaults keeps working.
+2. ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED and ANTIFRAUD_IN_CAUTELAR_ENABLED must be exactly "true" or "false"
+   (trimmed, case-sensitive, blank = false): the app reads them with lib-commons SetConfigFromEnvVars, which
+   refuses boot on anything else, so any other value fails the render. When either is "true" (pix.extraEnvVars
+   wins over pix.configmap, as in the ConfigMap), the schedule worker must run: the SCHEDULE_WORKER_ENABLED
+   the schedule ConfigMap renders (extraEnvVars wins; blank or unset configmap value defaults to "true") must
+   be exactly "true" (the app accepts only that), and the schedule Deployment must not run zero pods
+   (replicaCount 0, or autoscaling minReplicas 0). Its tick calls expire-due, the only thing that releases a
+   held Pix or a cautelar block.
+3. The tick interval is bounded per flag (Lerian docs, Pix BTG antifraud page and environment variables
+   page): ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED "true" needs SCHEDULE_WORKER_INTERVAL <= 30s (a Pix in analysis
+   that reaches decideBy waits for the next tick), ANTIFRAUD_IN_CAUTELAR_ENABLED "true" needs <= 1m (a block
+   that is due waits for the next tick). Both on: the stricter, 30s, applies. The app's own default is 15s;
+   this chart's default is 15m and satisfies neither bound.
+*/}}
+{{- define "plugin-br-pix-indirect-btg.antifraudGuards" -}}
+{{- $pix := .Values.pix -}}
+{{- range $src, $m := dict "pix.configmap" ($pix.configmap | default dict) "pix.extraEnvVars" ($pix.extraEnvVars | default dict) -}}
+{{- if hasKey $m "ANTIFRAUD_HOOK_ENABLED" -}}
+{{- if include "plugin-br-pix-indirect-btg.truthy" (index $m "ANTIFRAUD_HOOK_ENABLED") -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: %s.ANTIFRAUD_HOOK_ENABLED is retired. App 2.x removed the ANTIFRAUD_HOOK_* family and refuses to boot with it true. Remove every ANTIFRAUD_HOOK_* key, then configure antifraud at runtime (systemplane keys and the secret-manager bundle); deploy-level keys are ANTIFRAUD_SECRETS_BACKEND, ANTIFRAUD_ALLOWED_PRIVATE_HOSTS, ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED and ANTIFRAUD_IN_CAUTELAR_ENABLED, plus ANTIFRAUD_PARTNER_HOSTS and ANTIFRAUD_PARTNER_TOKEN_URLS for app 2.2.0+" $src) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $cm := $pix.configmap | default dict -}}
+{{- $x := $pix.extraEnvVars | default dict -}}
+{{- $flagState := dict -}}
+{{- range $k := list "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED" "ANTIFRAUD_IN_CAUTELAR_ENABLED" -}}
+{{- $raw := ternary (index $x $k) (index $cm $k) (hasKey $x $k) -}}
+{{- $st := include "plugin-br-pix-indirect-btg.strictFlag" $raw -}}
+{{- if eq $st "invalid" -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: %s %q is not a valid flag. The app (lib-commons SetConfigFromEnvVars) accepts only \"true\" or \"false\" (case-sensitive; blank means false) and refuses to boot on anything else (True, 1, t, yes). Set it to \"true\" or \"false\"" $k (toString $raw)) -}}
+{{- end -}}
+{{- $_ := set $flagState $k $st -}}
+{{- end -}}
+{{- $hold := ternary "true" "" (eq (index $flagState "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED") "true") -}}
+{{- $caut := ternary "true" "" (eq (index $flagState "ANTIFRAUD_IN_CAUTELAR_ENABLED") "true") -}}
+{{- if or $hold $caut -}}
+{{- $scm := .Values.schedule.configmap | default dict -}}
+{{- $sx := .Values.schedule.extraEnvVars | default dict -}}
+{{- $flags := join " and " (compact (list (ternary "ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED" "" (eq $hold "true")) (ternary "ANTIFRAUD_IN_CAUTELAR_ENABLED" "" (eq $caut "true")))) -}}
+{{- $enRaw := ternary (index $sx "SCHEDULE_WORKER_ENABLED") (include "plugin-br-pix-indirect-btg.flagDefaultTrue" (index $scm "SCHEDULE_WORKER_ENABLED")) (hasKey $sx "SCHEDULE_WORKER_ENABLED") -}}
+{{- if ne (trim (toString $enRaw)) "true" -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: %s true needs the schedule worker on, but SCHEDULE_WORKER_ENABLED renders as %q and the app accepts only exactly \"true\" (anything else leaves the worker off or refuses boot). Its tick calls expire-due, the only release of a held Pix or a cautelar block. Set schedule.configmap.SCHEDULE_WORKER_ENABLED to \"true\"" $flags (toString $enRaw)) -}}
+{{- end -}}
+{{- $sh := include "schedule.health" . | fromYaml -}}
+{{- $zero := false -}}
+{{- if hasKey $sh "replicas" -}}{{- if eq (int $sh.replicas) 0 -}}{{- $zero = true -}}{{- end -}}{{- end -}}
+{{- if $sh.autoscaling -}}{{- if eq (int $sh.autoscaling.minReplicas) 0 -}}{{- $zero = true -}}{{- end -}}{{- end -}}
+{{- if $zero -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: %s true needs a running schedule worker, but the schedule Deployment would run zero pods (schedule.replicaCount 0, or schedule.autoscaling.minReplicas 0). Its tick calls expire-due, the only release of a held Pix or a cautelar block. Set schedule.replicaCount to 1 or more" $flags) -}}
+{{- end -}}
+{{- $ivRaw := ternary (index $sx "SCHEDULE_WORKER_INTERVAL") (index $scm "SCHEDULE_WORKER_INTERVAL") (hasKey $sx "SCHEDULE_WORKER_INTERVAL") -}}
+{{- $iv := trim (toString (default "15m" $ivRaw)) | default "15m" -}}
+{{- $secs := include "plugin-br-pix-indirect-btg.durationSeconds" $iv -}}
+{{- if eq $secs "invalid" -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: SCHEDULE_WORKER_INTERVAL %q is not a duration (15s, 30s, 1m, 1h30m or a bare number of seconds), so the interval needed by %s cannot be checked" (toString $ivRaw) $flags) -}}
+{{- end -}}
+{{- if and $hold (gt (float64 $secs) 30.0) -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: ANTIFRAUD_OUT_REVIEW_HOLD_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 30s or less, got %q (the chart default is 15m). The schedule worker tick is the only release of a held Pix: a Pix in analysis that reaches its decision deadline (decideBy) waits for the next tick, and /resolve is refused from decideBy on. Set schedule.configmap.SCHEDULE_WORKER_INTERVAL to 30s or less (the app default is 15s)" $iv) -}}
+{{- end -}}
+{{- if and $caut (gt (float64 $secs) 60.0) -}}
+{{- fail (printf "plugin-br-pix-indirect-btg: ANTIFRAUD_IN_CAUTELAR_ENABLED true needs SCHEDULE_WORKER_INTERVAL of 1m or less, got %q (the chart default is 15m). The schedule worker tick is the only release of a cautelar block: a block that is due waits for the next tick. Set schedule.configmap.SCHEDULE_WORKER_INTERVAL to 1m or less (the app default is 15s)" $iv) -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 A flag that defaults to "true". Sprig `default` treats an explicit boolean false
 as empty, so a bool is rendered as-is. Input: the value.
 */}}
@@ -610,6 +729,7 @@ These validations run before deployment to ensure critical fields are set.
 Validate required configuration fields
 */}}
 {{- define "plugin-br-pix-indirect-btg.validateRequired" -}}
+{{- include "plugin-br-pix-indirect-btg.antifraudGuards" . -}}
 
 {{/* ========== REQUIRED FIELDS (Block deployment) ========== */}}
 

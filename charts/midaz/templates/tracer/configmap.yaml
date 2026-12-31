@@ -46,7 +46,9 @@ data:
   AUTH_BREAKER_ENABLED: {{ $cm.AUTH_BREAKER_ENABLED | default "false" | quote }}
   # PEM used to verify the Access Manager JWT signature ("" uses the JWKS).
   AUTH_JWT_VERIFY_CERT: {{ $cm.AUTH_JWT_VERIFY_CERT | default "" | quote }}
-  {{- include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_ADDRESS" "hostDefault" "http://plugin-access-manager-auth:4000") | nindent 2 }}
+  {{- $authEnv := include "lerian-common.auth.env" (dict "context" $ "configmap" $cm "hostKey" "PLUGIN_AUTH_ADDRESS" "hostDefault" "http://plugin-access-manager-auth:4000") }}
+  {{- $authEnv | nindent 2 }}
+  {{- include "midaz.validateAuthAddress" (dict "name" "tracer" "hostKey" "PLUGIN_AUTH_ADDRESS" "env" ($authEnv | fromYaml) "configmap" $cm "extra" .Values.tracer.extraEnvVars) }}
 
   # RI PERMISSION DECLARATION (IdP identity service :4001 — distinct from auth :4000)
   # IDP_DECLARATION_ENABLED publishes the permission/role manifest at boot (default
@@ -215,14 +217,19 @@ data:
   # Billing events use the Schema Registry independently of the Kafka broker endpoint.
   # Empty is intentional: billing emission stays disabled until an operator configures it.
   STREAMING_SCHEMA_REGISTRY_URL: {{ $cm.STREAMING_SCHEMA_REGISTRY_URL | default "" | quote }}
-  {{- include "lerian-common.streaming.env" (dict
+  {{- include "midaz.streamingEnv" (dict
         "context" $
+        "extraEnvVars" .Values.tracer.extraEnvVars
         "enabled" $streamingEnabled
         "configmap" $cm
         "clientId" (include "midaz-tracer.fullname" .)
         "cloudeventsSource" "tracer") | nindent 2 }}
 
+  {{- /* A key set in tracer.extraEnvVars renders below instead, so the ConfigMap
+     never carries it twice. */}}
+  {{- if not (hasKey (.Values.tracer.extraEnvVars | default dict) "STREAMING_TENANT_KAFKA") }}
   STREAMING_TENANT_KAFKA: {{ .Values.tracer.configmap.STREAMING_TENANT_KAFKA | default "false" | quote }}
+  {{- end }}
   # Extra Env Vars
   {{- with .Values.tracer.extraEnvVars }}
   {{- range $key, $value := . }}

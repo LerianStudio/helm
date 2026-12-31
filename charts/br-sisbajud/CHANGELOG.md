@@ -1,5 +1,23 @@
 # Br-sisbajud Changelog
 
+## [1.8.3](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.8.3)
+
+🧰 Maintenance:
+- Documentation for br-sisbajud now states that the chart and images require a pull secret. (#3821, @bedatty)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.8.2...br-sisbajud-v1.8.3)
+
+---
+
+## [1.8.2](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.8.2)
+
+🔄 Behavior changes:
+- br-sisbajud no longer sets its own page size for return files, so the app default now applies. (#3752, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/br-sisbajud-v1.8.1...br-sisbajud-v1.8.2)
+
+---
+
 ## [1.8.1](https://github.com/LerianStudio/helm/releases/tag/br-sisbajud-v1.8.1)
 
 🧰 Maintenance:

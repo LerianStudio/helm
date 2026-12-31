@@ -130,4 +130,4 @@ Este documento cobre apenas o kube-state-metrics. Outras allowlists do chart:
 |---|---|---|
 | cAdvisor (consumo por contêiner) | `collection.containerUsageAllowlist` | comentários no `values.yaml` — 16 de 78 famílias, medido −94,6% |
 | node-exporter (infra de nó) | nenhum — lista fixa em `templates/_config.tpl` | `collection.nodeInfrastructure: false` por padrão — 612 famílias / 46.575 séries se ligado sem filtro |
-| Auto-observação do agente | `collection.selfMetricsAllowlist` | 21 métricas |
+| Auto-observação do agente | `collection.selfMetricsAllowlist` | 24 métricas |

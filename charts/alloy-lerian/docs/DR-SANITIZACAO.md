@@ -125,10 +125,7 @@ Depende de onde a coleta para:
 | agente rodando, Fleet fora | **nada** — segue com a última configuração |
 | pod reinicia sem Fleet | tudo daquele nó, até o DR |
 | configuração sem receptor | a ingestão é recusada; o SDK da aplicação retém conforme sua política |
-| fila cheia | ⚠️ **descarte silencioso** — a aplicação recebe `200` |
-
-⚠️ O último é o mais perigoso e é deliberado: `blockOnOverflow: false`, porque
-contrapressão travaria a aplicação do cliente. Ver `docs/DIMENSIONAMENTO-FILA.md`.
+| fila cheia | envio recusado na hora; o SDK da aplicação tenta de novo por uns 10 s. O que o próprio agente coleta (métricas raspadas, eventos do cluster) se perde |
 
 ## Voltando para o Fleet, depois
 

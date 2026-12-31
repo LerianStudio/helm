@@ -97,23 +97,25 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if not $w.streamOk -}}
 {{- include $f (dict "msg" (printf "%s is true%s and needs STREAMING_ENABLED=true (written) and STREAMING_BROKERS: the permanent block reads the balance-change stream (the app refuses the boot otherwise)." $w.path $w.note) "set" $w.streamSet) -}}
 {{- end -}}
-{{- /* The permanent path is served only single-tenant with inbound auth on
-   (extensions_executor_permanent.go servable): the app refuses the boot otherwise. */ -}}
+{{- /* The permanent path is served only with inbound auth on, and the DIRECT switch
+   only single-tenant (extensions_executor_permanent.go servable): the app refuses
+   the boot otherwise. */ -}}
 {{- if ne (include "plugin-br-sisbajud.isTrue" $permAuth) "true" -}}
 {{- include $f (dict "msg" (printf "%s is true%s and requires inbound auth on (PLUGIN_AUTH_ENABLED=true): the permanent block is served only with auth on (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.auth.enabled=true, or %s=false" $w.path)) -}}
 {{- end -}}
-{{- if $mtOn -}}
-{{- include $f (dict "msg" (printf "%s is true%s and requires a single-tenant install (MULTI_TENANT_ENABLED=false): the permanent block is not served multi-tenant (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.multiTenant.enabled=false, or %s=false" $w.path)) -}}
+{{- if and $mtOn (eq $w.path "sisbajud.direct.permanentBlockEnabled") -}}
+{{- include $f (dict "msg" (printf "%s is true%s and requires a single-tenant install (MULTI_TENANT_ENABLED=false): the DIRECT permanent block is not served multi-tenant (the app refuses the boot otherwise)." $w.path $w.note) "set" (printf "global.multiTenant.enabled=false, or %s=false" $w.path)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- $tls := hasKey $cm "STREAMING_TLS_ENABLED" | ternary (index $cm "STREAMING_TLS_ENABLED") ($gs.tlsEnabled | default false) | toString -}}
+{{- $tlsOn := has $tls (list "1" "t" "T" "TRUE" "true" "True") -}}
 {{- if eq $se "true" -}}
 {{- if not $sb -}}
 {{- include $f (dict "msg" "STREAMING_BROKERS is required with STREAMING_ENABLED=true (lib-streaming refuses the boot without a broker)." "set" "global.streaming.brokers (or sisbajud.configmap.STREAMING_BROKERS)") -}}
 {{- end -}}
-{{- $tls := hasKey $cm "STREAMING_TLS_ENABLED" | ternary (index $cm "STREAMING_TLS_ENABLED") ($gs.tlsEnabled | default false) | toString -}}
-{{- if and (not (include "plugin-br-sisbajud.nonProduction" .)) (not (has $tls (list "1" "t" "T" "TRUE" "true" "True"))) -}}
-{{- include $f (dict "msg" "STREAMING_TLS_ENABLED=true is required with STREAMING_ENABLED=true in a production-like environment (the app refuses the boot)." "set" "global.streaming.tlsEnabled=true (+ sisbajud.secrets.STREAMING_TLS_CA_CERT for a private CA)") -}}
+{{- if and (not (include "plugin-br-sisbajud.nonProduction" .)) (not $tlsOn) -}}
+{{- include $f (dict "msg" "STREAMING_TLS_ENABLED=true is required with STREAMING_ENABLED=true in a production-like environment (the app refuses the boot)." "set" "global.streaming.tlsEnabled=true (+ sisbajud.secrets.STREAMING_TLS_CA_CERT: the app consumers need it even for a public CA)") -}}
 {{- end -}}
 {{- $mech := hasKey $cm "STREAMING_SASL_MECHANISM" | ternary (index $cm "STREAMING_SASL_MECHANISM") ($gs.saslMechanism | default "") | toString | trim -}}
 {{- if and $mech (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "STREAMING_SASL_PASSWORD"))) -}}
@@ -133,6 +135,9 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- if and (eq $emit "true") (ne $se "true") -}}
 {{- include $f (dict "msg" "EXECUTOR_PERMANENT_RESULT_EMITTER_ENABLED=true needs STREAMING_ENABLED=true and STREAMING_BROKERS (the permanent path it publishes from runs only on the balance-change stream; the app refuses the boot otherwise)." "set" "global.streaming.enabled=true and global.streaming.brokers, or sisbajud.direct.permanentResultEmitterEnabled=\"\" (follows the stream) / \"false\"") -}}
 {{- end -}}
+{{- if and $mtOn (eq $emit "true") $tlsOn (not (include "plugin-br-sisbajud.provided" (dict "context" $ "key" "STREAMING_TLS_CA_CERT"))) -}}
+{{- include $f (dict "msg" "STREAMING_TLS_CA_CERT is required with STREAMING_TLS_ENABLED=true and the permanent result emitter on, even for a public CA: without it the pod stays Ready and captures no credit." "set" "sisbajud.secrets.STREAMING_TLS_CA_CERT (or sisbajud.useExistingSecret)") -}}
+{{- end -}}
 {{- /* errPermanentWithoutEmitter: either switch on with the result emitter off. */ -}}
 {{- if and (or (eq $pb "true") (eq $mpb "true")) (eq $emit "false") -}}
 {{- include $f (dict "msg" "a permanent block switch (DIRECT_PERMANENT_BLOCK_ENABLED or MENSAGERIA_PERMANENT_BLOCK_ENABLED) is true and EXECUTOR_PERMANENT_RESULT_EMITTER_ENABLED is false: the permanent block publishes its results through the emitter (the app refuses the boot otherwise)." "set" "sisbajud.direct.permanentResultEmitterEnabled=\"\" (follows the stream) or \"true\", or the permanent block switch(es) to false") -}}
@@ -142,8 +147,24 @@ travel over plain http: ENVIRONMENT_NAME local|development|test only
 {{- include $f (dict "msg" "MENSAGERIA_BASE_URL is required, or EXECUTOR_ENABLED=true for a DIRECT-only executor: one of them is what runs the process as the executor (without both the binary boots the retired monolith and refuses STA_INBOUND_BUCKET)." "set" "sisbajud.mensageria.baseUrl=https://<mensageria-host> (or sisbajud.executor.enabled=true)") -}}
 {{- end -}}
 
+{{- /* Optional: app images that predate the external transfer ignore it. */ -}}
+{{- $ted := include $val (dict "cm" $cm "k" "TED_BASE_URL" "p" ($s.ted | default dict) "f" "baseUrl" "d" "") | trim -}}
+{{- if and $ted (not (or (include "plugin-br-sisbajud.isAvpPlaceholder" $ted) (regexMatch "^(?i)https://[^/?#]+" $ted))) -}}
+{{- include $f (dict "msg" (printf "TED_BASE_URL must be an https URL with a host, got %q." $ted) "set" "sisbajud.ted.baseUrl") -}}
+{{- end -}}
+
 {{- include "plugin-br-sisbajud.validateMidazConnection" . -}}
 {{- include "plugin-br-sisbajud.validateShutdownBudget" . -}}
+
+{{- /* 1.6.0 (stable) and 2.0.0-beta.32 (pre-release) first serve the permanent emitter (on with the
+   stream) multi-tenant; rc.1 predates it but sorts above it. validateMidazConnection already
+   refused a non-canonical tag. */ -}}
+{{- if and $mtOn (eq $emit "true") -}}
+{{- $pbTag := .Values.sisbajud.image.tag | default .Chart.AppVersion | toString -}}
+{{- if not (semverCompare ">=1.6.0 || >=2.0.0-beta.32, != 2.0.0-rc.1" (trimPrefix "v" $pbTag)) -}}
+{{- include $f (dict "msg" (printf "image tag %q refuses the boot with the permanent result emitter on (it follows the stream; the Mensageria permanent block needs it) and MULTI_TENANT_ENABLED=true." $pbTag) "set" "sisbajud.image.tag >= 1.6.0 (stable) or 2.0.0-beta.32 (pre-release, not 2.0.0-rc.1), or sisbajud.mensageria.permanentBlockEnabled=false and global.streaming.enabled=false (only with no ACTIVE permanent and nothing owed to the court: app runbook, Turning it off)") -}}
+{{- end -}}
+{{- end -}}
 
 {{- if eq $mode "mensageria" -}}
 {{- /* --- Sisbajud Mensageria (executor mode) -------------------------------- */ -}}
@@ -406,12 +427,13 @@ trusted.
 {{- include $f (dict "msg" "MIDAZ_BASE_URL is required: the executor takes the Midaz connection from the environment." "set" "sisbajud.midaz.baseUrl=https://<host>") -}}
 {{- end -}}
 {{- if $mtOn -}}
-{{- /* Images before 2.0.0-beta.27 refuse MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true. */ -}}
+{{- /* Images before 1.6.0 (stable) and 2.0.0-beta.27 (pre-release) refuse MIDAZ_BASE_URL with
+   MULTI_TENANT_ENABLED=true. ">=1.6.0" alone matches no pre-release. */ -}}
 {{- $mtTag := $.Values.sisbajud.image.tag | default $.Chart.AppVersion | toString -}}
-{{- $mtMin := "2.0.0-beta.27" -}}
+{{- $mtMin := "1.6.0 (stable) or 2.0.0-beta.27 (pre-release)" -}}
 {{- if not (regexMatch "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\\.(0|[1-9][0-9]*))?$" $mtTag) -}}
 {{- include $f (dict "msg" (printf "image tag %q is not in the canonical form vX.Y.Z[-(alpha|beta|rc).N], so the chart cannot verify it is >= %s (older images refuse MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true)." $mtTag $mtMin) "set" (printf "a canonical sisbajud.image.tag >= %s" $mtMin)) -}}
-{{- else if semverCompare (printf "<%s" $mtMin) (trimPrefix "v" $mtTag) -}}
+{{- else if not (semverCompare ">=1.6.0 || >=2.0.0-beta.27" (trimPrefix "v" $mtTag)) -}}
 {{- include $f (dict "msg" (printf "image tag %q refuses MIDAZ_BASE_URL with MULTI_TENANT_ENABLED=true, and multi-tenant requires it." $mtTag) "set" (printf "sisbajud.image.tag >= %s" $mtMin)) -}}
 {{- end -}}
 {{- $tm := "must not be set in multi-tenant: each client's Midaz credential comes from the Tenant Manager." -}}

@@ -336,8 +336,19 @@ Input (dict): context (root .).
     timeoutSeconds: {{ $rp.timeoutSeconds | default 5 }}
     successThreshold: {{ $rp.successThreshold | default 1 }}
     failureThreshold: {{ $rp.failureThreshold | default 3 }}
+  # The schema compile needs a writable /tmp; the rootfs stays read-only.
+  volumeMounts:
+    - name: xsd-validator-tmp
+      mountPath: /tmp
   resources:
     {{- toYaml $x.resources | nindent 4 }}
+{{- end }}
+
+{{- define "flowker.xsdValidatorVolume" -}}
+- name: xsd-validator-tmp
+  emptyDir:
+    medium: Memory
+    sizeLimit: 64Mi
 {{- end }}
 
 {{/*

@@ -1,5 +1,50 @@
 # Plugin-access-manager Changelog
 
+## [11.6.0](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.6.0)
+
+🔄 Behavior changes:
+- The access lock has been removed from the plugin's values, so it is no longer part of the configuration shipped with `plugin-access-manager`. If your own configuration still refers to it, review that configuration before upgrading to `v11.6.0`. (#3816, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.5.7...plugin-access-manager-v11.6.0)
+
+---
+
+## [11.5.7](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.7)
+
+🧰 Maintenance:
+- Updated the Helm chart's bundled authentication and identity components to `3.27.1` through an automated update. (#3800, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.5.6...plugin-access-manager-v11.5.7)
+
+---
+
+## [11.5.6](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.6)
+
+🧰 Maintenance:
+- Refreshed the Helm chart's bundled dependencies, updating `plugin-auth` to `3.27.0` and `plugin-identity` to `3.27.0`. (#3777, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.5.5...plugin-access-manager-v11.5.6)
+
+---
+
+## [11.5.5](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.5)
+
+🧰 Maintenance:
+- Refreshed the Helm chart's bundled dependencies, updating `plugin-auth` and `plugin-identity` to `v3.26.0`. (#3767, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.5.4...plugin-access-manager-v11.5.5)
+
+---
+
+## [11.5.4](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.4)
+
+🧰 Maintenance:
+- Updated the bundled Helm chart components to `3.25.0` through an automated update, and added documentation with the upgrade steps for the `3.24.4` release. (#3755, @lerian-studio-midaz-push-bot; #3719, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/plugin-access-manager-v11.5.3...plugin-access-manager-v11.5.4)
+
+---
+
 ## [11.5.3](https://github.com/LerianStudio/helm/releases/tag/plugin-access-manager-v11.5.3)
 
 🧰 Maintenance:

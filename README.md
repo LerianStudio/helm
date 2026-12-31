@@ -23,7 +23,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Ledger Version | CRM Version |
 | :---: | :---: | :---: |
-| `11.11.1` | 4.8.0 | 3.8.4 |
+| `11.12.1` | 4.8.0 | 3.8.4 |
 -----------------
 
 ### Plugin Access Manager Helm Chart
@@ -36,7 +36,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Auth Version | Identity Version | Caradhras Version |
 | :---: | :---: | :---: | :---: |
-| `11.5.3` | 3.24.4 | 3.24.4 | 2.8.3 |
+| `11.6.0` | 3.27.1 | 3.27.1 | 2.8.3 |
 -----------------
 
 ### Plugin Fees Helm Chart
@@ -63,7 +63,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Manager Version | Worker Version |
 | :---: | :---: | :---: |
-| `5.5.1` | 4.15.1 | 4.15.1 |
+| `5.5.3` | 4.17.1 | 4.17.1 |
 -----------------
 
 ### Plugin BR Bank Transfer 
@@ -76,7 +76,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | bankTransfer Version |
 | :---: | :---: |
-| `3.4.3` | 3.11.1 |
+| `3.4.9` | 3.12.1 |
 -----------------
 
 
@@ -94,7 +94,7 @@ component that changed, so their tags may legitimately differ.
 
 | Chart Version | API Version | Worker Version |
 | :---: | :---: | :---: |
-| `0.9.7` | 1.9.1 | 1.9.1 |
+| `0.9.8` | 1.10.0 | 1.10.0 |
 -----------------
 
 ### BR JD Courier
@@ -109,7 +109,7 @@ The release bumps `jd-courier.image.tag`, which is the column below.
 
 | Chart Version | Br-Jd-Courier Version |
 | :---: | :---: |
-| `2.2.3` | 1.2.1 |
+| `2.3.2` | 1.3.1 |
 -----------------
 
 ### Plugin BR Pix Lerian
@@ -120,7 +120,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.5.1` | 1.9.0 |
+| `2.7.0` | 1.9.0 |
 -----------------
 
 ### Plugin BR Pix Indirect BTG
@@ -133,7 +133,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Pix Version | Inbound Version | Outbound Version | Reconciliation Version | Schedule Version |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| `5.7.0` | 1.15.0 | 1.15.0 | 1.15.0 | 1.15.0 | 1.15.0 |
+| `6.0.0` | 2.1.1 | 2.1.1 | 2.1.1 | 2.1.1 | 2.1.1 |
 
 -----------------
 
@@ -145,7 +145,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `3.4.0` | 1.8.0 |
+| `3.4.1` | 1.8.0 |
 -----------------
 
 ### Fetcher
@@ -184,7 +184,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Alloy Version |
 | :---: | :---: |
-| `2.0.10` | 1.18.1 |
+| `2.1.0` | 1.18.1 |
 -----------------
 
 ### Otel Collector Lerian
@@ -213,7 +213,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Console Version |
 | :---: | :---: |
-| `4.5.30` | 3.27.0 |
+| `4.5.38` | 3.34.1 |
 -----------------
 
 ### Plugin BC Correios
@@ -247,7 +247,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.8.1` | 1.5.1 | 1.5.1 |
+| `1.8.3` | 1.5.1 | 1.5.1 |
 | `1.1.0` | `1.0.0-beta.109` | `1.0.0-beta.109` |
 -----------------
 
@@ -261,7 +261,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | Sisbajud Version | Migrations Version |
 | :---: | :---: | :---: |
-| `1.7.0` | 1.5.0 | 1.4.0 |
+| `1.9.1` | 1.5.0 | 1.4.0 |
 -----------------
 
 ### Plugin BR TED Lerian
@@ -274,7 +274,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `1.3.0` | 1.0.0-beta.86 |
+| `1.4.1` | 1.0.0-beta.86 |
 -----------------
 
 ### BR STA
@@ -326,7 +326,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `2.4.0` | 3.14.0 |
+| `2.4.1` | 3.14.1 |
 -----------------
 
 ### Matcher
@@ -339,7 +339,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.0` | 6.1.0 |
+| `4.0.1` | 6.1.0 |
 -----------------
 
 ### Flowker
@@ -352,7 +352,7 @@ For implementation and configuration details, see the [README](https://charts.le
 
 | Chart Version | App Version |
 | :---: | :---: |
-| `4.0.6` | 1.12.1 |
+| `4.0.11` | 1.14.1 |
 -----------------
 
 ### Lerian Common (Library)

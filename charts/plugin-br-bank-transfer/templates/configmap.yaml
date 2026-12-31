@@ -306,7 +306,7 @@ data:
   {{- $broker := (fromYaml $streamingEnv).STREAMING_BROKERS | default "" | toString }}
   {{- $noBroker := and (not $multiTenantEnabled) (not (trim (replace "," "" $broker))) }}
   {{- if or (not $streamingEnabled) $noBroker }}
-  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot without streaming: set global.streaming.enabled=true%s %s, after the steps in the \"Streaming\" section of the chart README." $tag (ternary "" " and global.streaming.brokers" $multiTenantEnabled) $wins) }}
+  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot without streaming: set global.streaming.enabled=true%s %s, after the steps in the \"Streaming\" section of the chart README." $tag (ternary "" " and global.streaming.brokers (multi-tenant: global.multiTenant.enabled=true instead of a broker)" $multiTenantEnabled) $wins) }}
   {{- end }}
   {{- if and (eq (lower (trim (toString ($in.DEPLOYMENT_MODE | default "")))) "saas") (not $tlsOn) }}
   {{- fail (printf "plugin-br-bank-transfer %s refuses to boot with DEPLOYMENT_MODE=saas and no streaming TLS: set global.streaming.tlsEnabled=true %s." $tag $wins) }}

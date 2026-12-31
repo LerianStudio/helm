@@ -305,23 +305,29 @@ From application `4.0.0-beta.3` the app refuses to start without streaming, and 
 
 Before either mode: if `audit-trail` sets `AUDIT_CONSUMER_SOURCES`, add `plugin-br-bank-transfer` to it. Its consumer sends records of a product not listed there to the dead-letter topic.
 
+**From 3.x to 4.x, in both modes, never as a rolling upgrade.** Transfers, received TEDs included, stop from the first of these until the new pods are ready, so plan it outside the JD reading window:
+
+- Stop every 3.x pod: upgrade with the current image tag, `bankTransfer.autoscaling.enabled: false` and `bankTransfer.replicaCount: 0`, and wait until no pod of the app is left. If Helm 4 reports a conflict on the replica count (the autoscaler owns it), add `--force-conflicts`. Do not use `kubectl scale`: with autoscaling on (the default) the chart sets no replica count, so a later upgrade would not bring the pods back.
+- In the application repository, at the version you are moving to, follow what applies to your current version under "Operator notes" in `migrations/README.md` (for `4.0.0-beta.22`, "Upgrading with usage limits from 4.0.0-beta.9 or earlier" and "Upgrading to 4.0.0: the automatic returns have new keys" among them). In multi-tenant, apply the new migrations through the Tenant Manager and confirm that every tenant is at the newest migration of that version. In single-tenant with `bankTransfer.migrations.enabled` (the default), the chart applies them during the next upgrade.
+- Upgrade to the new tag with your previous `autoscaling` and `replicaCount` values.
+
 Single-tenant, in order:
 
 1. Install the `audit-trail` chart with its consumer on. It creates the topic `lerian.streaming.audit.recorded`; confirm that the topic exists.
 2. On a broker with permissions, give the app's Kafka user WRITE and DESCRIBE on that topic, besides its grants on `lerian.streaming.plugin-br-bank-transfer` and its `.dlq`.
 3. Set `global.streaming.enabled: true` and `global.streaming.brokers`. For TLS set `global.streaming.tlsEnabled: true`. For SASL set `global.streaming.saslMechanism` and `saslUsername`, and put the password in `bankTransfer.secrets.STREAMING_SASL_PASSWORD` (or under that key in your existing Secret).
-4. Upgrade.
+4. Upgrade (from 3.x to 4.x, as above).
 
 Multi-tenant, in order. Brokers and credentials come from the Tenant Manager, so set no broker:
 
 1. Link each client to `audit-trail` in the Tenant Manager.
 2. Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`. 3.x versions from 3.7.0 need it to start with no broker set; `4.0.0-beta.3` and later ignore it. Versions before 3.7.0 do not start with streaming on and no broker set.
 3. Set `global.streaming.enabled: true`. If the brokers use TLS (a private CA included), also set `bankTransfer.extraEnvVars.STREAMING_TLS_ENABLED: "true"`: it reaches every version, while `global.streaming.tlsEnabled` reaches a multi-tenant pod only from `4.0.0-beta.3`.
-4. Upgrade. Remove `STREAMING_TENANT_KAFKA` once no pod runs 3.x.
+4. Upgrade (from 3.x to 4.x, as above). Remove `STREAMING_TENANT_KAFKA` once no pod runs 3.x.
 
 - **TLS:** `DEPLOYMENT_MODE=saas` needs TLS whenever streaming is on, 3.x included: `global.streaming.tlsEnabled: true`, or in multi-tenant before `4.0.0-beta.3` the variable of step 3. A private CA goes in `bankTransfer.secrets.STREAMING_TLS_CA_CERT`, or under that key in your existing Secret. The value is the base64 of the PEM file (`base64 -w0 ca.pem`); with TLS on, the app refuses a raw PEM.
-- **Missing topic or grant:** the app still starts. Records wait in its database. From `4.0.0-beta.3` they are retried for 7 days; a 3.x version gives up after at most 10 tries. After that they stay there, marked `INVALID`, and are not sent.
-- **Broker only in an existing Secret:** the chart cannot see it and stops the render, so set `global.streaming.brokers`. Set `tlsEnabled`, `saslMechanism` and `saslUsername` under `global.streaming` too: once a broker is in the values, the ConfigMap carries these keys and wins over the Secret. The password stays in the Secret.
+- **Missing topic or grant:** the app still starts. Records wait in its database. A 3.x version gives up after at most 10 tries; from `4.0.0-beta.3`, with no 3.x pod left running, they are retried for 7 days. After that they stay there, marked `INVALID`, and are not sent.
+- **Broker only in an existing Secret:** the chart cannot see it and stops the render, so set `global.streaming.brokers`. Set `tlsEnabled`, `saslMechanism` and `saslUsername` under `global.streaming` too: once a broker is in the values, the ConfigMap carries these keys and wins over the Secret. The password stays in the Secret. From `4.0.0-beta.3` this also holds for a broker set only in `bankTransfer.extraEnvVars`.
 - **Rollback to 3.x:** going back from 4.x is not a tag change. The 3.x migration image may not know the newer database schema (from `4.0.0-beta.21` on, no 3.x does), and events still unpublished in the outbox need care. Talk to Lerian support before doing it.
 
 ---

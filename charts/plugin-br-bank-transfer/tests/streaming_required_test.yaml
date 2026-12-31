@@ -76,10 +76,10 @@ tests:
       - failedTemplate:
           errorPattern: "set global.streaming.enabled=true \\(a STREAMING_"
 
-  - it: refuses a blank broker
+  - it: refuses a broker made only of spaces and commas
     set:
       global.streaming.enabled: true
-      global.streaming.brokers: null
+      global.streaming.brokers: " , "
     asserts:
       - failedTemplate:
           errorPattern: "refuses to boot without streaming"

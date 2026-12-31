@@ -181,6 +181,20 @@ templates/prometheusrule.yaml both ask here, so they cannot disagree.
 {{- end -}}
 
 {{/*
+br-ccs.otel.env — ENABLE_TELEMETRY, the OTLP endpoint and the deployment
+environment as the ConfigMap carries them. templates/configmap.yaml renders it
+and templates/prometheusrule.yaml reads the endpoint from it. With the global
+endpoint key removed (null), the library fills in its own default endpoint.
+*/}}
+{{- define "br-ccs.otel.env" -}}
+{{- include "lerian-common.otel.env" (dict
+      "context" . "configmap" (.Values.brCcs.configmap | default dict)
+      "enabledDefault" "false"
+      "endpointDefault" ""
+      "deploymentEnvironmentDefault" "production") -}}
+{{- end -}}
+
+{{/*
 br-ccs.otel.allowInsecureSet — "true" when the modeled setting is present
 (brCcs.configmap.ALLOW_INSECURE_OTEL or global.observability.allowInsecureOtel,
 non-null; a refusal counts as set), "" otherwise. The ConfigMap renders the key

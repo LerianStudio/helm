@@ -192,11 +192,7 @@ data:
   # =====================================================================
   # OPENTELEMETRY (dependency — global.observability + per-component identity)
   # =====================================================================
-  {{- include "lerian-common.otel.env" (dict
-        "context" $ "configmap" $cm
-        "enabledDefault" "false"
-        "endpointDefault" ""
-        "deploymentEnvironmentDefault" "production") | nindent 2 }}
+  {{- include "br-ccs.otel.env" $ | nindent 2 }}
   {{- include "lerian-common.otel.envFlat" (dict
         "configmap" $cm
         "keys" (list "OTEL_RESOURCE_SERVICE_NAME" "OTEL_LIBRARY_NAME")

@@ -198,6 +198,15 @@ tests:
       - failedTemplate:
           errorPattern: needs a collector endpoint
 
+  - it: renders when the global endpoint is null and the ConfigMap carries the library default
+    set:
+      monitoring.prometheusRule.enabled: true
+      global.observability.enabled: true
+      global.observability.otlpEndpoint: null
+    asserts:
+      - isKind:
+          of: PrometheusRule
+
   - it: fails with a blank endpoint
     set:
       monitoring.prometheusRule.enabled: true

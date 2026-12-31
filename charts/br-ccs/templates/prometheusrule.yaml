@@ -14,15 +14,15 @@
 {{- end }}
 {{- /* A collector endpoint has to be set too. The node-local entry of
        templates/deployment.yaml wins over the ConfigMap. Without it the app gets
-       what templates/configmap.yaml renders: brCcs.extraEnvVars when the key is
-       present, then brCcs.configmap, then global.observability.otlpEndpoint. A
-       key that is present but empty stops there. A null value comes out of
-       include as "<no value>". */}}
+       the endpoint of the ConfigMap: brCcs.extraEnvVars when the key is present,
+       else what br-ccs.otel.env renders there. A null value comes out of it as
+       "<no value>". */}}
 {{- $endpoint := "" }}
 {{- if hasKey $extra "OTEL_EXPORTER_OTLP_ENDPOINT" }}
 {{- $endpoint = index $extra "OTEL_EXPORTER_OTLP_ENDPOINT" | default "" | toString | trim }}
 {{- else }}
-{{- $endpoint = include "lerian-common.globalValue" (dict "context" $ "configmap" (.Values.brCcs.configmap | default dict) "block" "observability" "field" "otlpEndpoint" "nativeKey" "OTEL_EXPORTER_OTLP_ENDPOINT" "default" "") | replace "<no value>" "" | trim }}
+{{- $otel := include "br-ccs.otel.env" . | replace "<no value>" "" | fromYaml }}
+{{- $endpoint = $otel.OTEL_EXPORTER_OTLP_ENDPOINT | default "" | toString | trim }}
 {{- end }}
 {{- if and (ne (include "br-ccs.otel.nodeLocal" .) "true") (not $endpoint) }}
 {{- fail "br-ccs: monitoring.prometheusRule.enabled needs a collector endpoint: telemetry is on, but OTEL_EXPORTER_OTLP_ENDPOINT resolves to empty, so no br-ccs series is stored and the rules are blind. Set global.observability.otlpEndpoint or brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT (an empty value there, or in brCcs.extraEnvVars, hides the global one), or set brCcs.configmap.ENABLE_TELEMETRY to \"true\", which uses the collector on the pod's node." }}

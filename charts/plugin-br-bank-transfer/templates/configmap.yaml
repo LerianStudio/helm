@@ -338,6 +338,9 @@ data:
   {{- if and $saas (not (include "bank-transfer.isTrue" $eff.STREAMING_TLS_ENABLED)) }}
   {{- fail (printf "plugin-br-bank-transfer %s refuses to boot with DEPLOYMENT_MODE=saas and no streaming TLS: set global.streaming.tlsEnabled=true %s." $tag $wins) }}
   {{- end }}
+  {{- if and (not $mtApp) (trim (toString ($eff.STREAMING_SASL_MECHANISM | default ""))) (not (include "bank-transfer.isTrue" $eff.STREAMING_TLS_ENABLED)) (not (include "bank-transfer.isTrue" $eff.STREAMING_SASL_ALLOW_PLAINTEXT)) }}
+  {{- fail (printf "plugin-br-bank-transfer %s refuses to boot with a streaming SASL mechanism and no streaming TLS: set global.streaming.tlsEnabled=true %s." $tag $wins) }}
+  {{- end }}
   {{- end }}
   {{- if $cm.STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS }}
   STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS: {{ $cm.STREAMING_OUTBOX_DISPATCH_INTERVAL_SECONDS | quote }}

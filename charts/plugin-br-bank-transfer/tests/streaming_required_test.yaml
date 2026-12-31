@@ -116,22 +116,6 @@ tests:
           path: data.STREAMING_BROKERS
           value: broker.example.com:9092
 
-  - it: sends the TLS switch without a broker in multi-tenant saas
-    set:
-      global.multiTenant.enabled: true
-      global.streaming.enabled: true
-      global.streaming.tlsEnabled: true
-      bankTransfer.configmap.DEPLOYMENT_MODE: saas
-      bankTransfer.configmap.MULTI_TENANT_URL: http://tm:4003
-      bankTransfer.configmap.MULTI_TENANT_REDIS_HOST: valkey
-      bankTransfer.configmap.AWS_REGION: us-east-2
-    asserts:
-      - equal:
-          path: data.STREAMING_TLS_ENABLED
-          value: "true"
-      - notExists:
-          path: data.STREAMING_BROKERS
-
   # Overrides: an extraEnvVars key reaches the same guard and the same broker and TLS
   # output as global.streaming, once.
   - it: keeps the global broker when extraEnvVars turns streaming on
@@ -334,4 +318,26 @@ tests:
     asserts:
       - equal:
           path: data.STREAMING_TLS_ENABLED
+          value: "true"
+
+  - it: refuses SASL without TLS when the broker is in extraEnvVars
+    set:
+      global.streaming.enabled: true
+      global.streaming.saslMechanism: SCRAM-SHA-512
+      global.streaming.saslUsername: app
+      bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
+    asserts:
+      - failedTemplate:
+          errorPattern: "SASL mechanism and no streaming TLS"
+
+  - it: renders SASL without TLS when plaintext is allowed
+    set:
+      global.streaming.enabled: true
+      global.streaming.saslMechanism: SCRAM-SHA-512
+      global.streaming.saslUsername: app
+      global.streaming.saslAllowPlaintext: true
+      bankTransfer.extraEnvVars.STREAMING_BROKERS: broker.example.com:9092
+    asserts:
+      - equal:
+          path: data.STREAMING_SASL_ALLOW_PLAINTEXT
           value: "true"

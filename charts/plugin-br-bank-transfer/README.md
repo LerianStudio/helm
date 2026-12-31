@@ -301,7 +301,7 @@ A key in `bankTransfer.extraEnvVars` is the legacy route. It still works, and th
 
 ## Streaming
 
-From application `4.0.0-beta.3` the app refuses to start without streaming, and the chart stops the render (`helm install`, `upgrade` or `template`) with a sentence naming the values to set. Older versions (every 3.x included), and tags that are not versions, are not stopped. A `STREAMING_*` key in `bankTransfer.configmap` or `bankTransfer.extraEnvVars` wins over `global.streaming`, and a broker set in either still gets the TLS and SASL settings of `global.streaming`.
+From application `4.0.0-beta.3` the app refuses to start without streaming, and the chart stops the render (`helm install`, `upgrade` or `template`) with a sentence naming the values to set. Older versions (every 3.x included), and tags that are not versions, are not stopped. A `STREAMING_*` key in `bankTransfer.configmap` or `bankTransfer.extraEnvVars` wins over `global.streaming`, and a broker set in either still gets the TLS and SASL settings of `global.streaming`. With SASL, set TLS in `global.streaming` or `bankTransfer.configmap`: the SASL check does not read `extraEnvVars`.
 
 Before either mode: if `audit-trail` sets `AUDIT_CONSUMER_SOURCES`, add `plugin-br-bank-transfer` to it. Its consumer sends records of a product not listed there to the dead-letter topic.
 
@@ -328,13 +328,13 @@ Multi-tenant, in order. Brokers and credentials come from the Tenant Manager, so
 These steps cover streaming only. Do not change the image tag while rows wait in the outbox. A 3.x version tries a row 10 times. `4.0.0-beta.3` and later retry for 7 days, so a waiting event, webhook or audit record can already be past 10 tries, and the older version never takes it again.
 
 1. Stop new requests and set `bankTransfer.configmap.JD_POLLING_ENABLED: "false"`.
-2. Run this in the app's database (in multi-tenant, in every client database) until it returns no row. A `FAILED` row is retried every 5 minutes; if it stays, fix its cause first (topic, grant, broker or webhook secret).
+2. Run this in the app's database (in multi-tenant, in every client database) until only `INVALID` rows, or none, are left. An `INVALID` row was given up, not sent: keep the result for step 5. A `FAILED` row is retried every 5 minutes; if it stays, fix its cause first (topic, grant, broker or webhook secret).
 
    ```sql
-   SELECT semantic_definition_key, status, count(*), max(attempts)
+   SELECT semantic_definition_key, status, count(*), max(attempts), max(updated_at)
      FROM outbox_events
     WHERE event_type = 'lerian.streaming.publish'
-      AND status IN ('PENDING', 'FAILED', 'PROCESSING')
+      AND status IN ('PENDING', 'FAILED', 'PROCESSING', 'INVALID')
     GROUP BY 1, 2;
    ```
 
@@ -342,8 +342,8 @@ These steps cover streaming only. Do not change the image tag while rows wait in
    - Go back to 3.7.0 or later. Older versions have no multi-tenant mode without a broker.
    - Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`.
    - If your broker uses TLS, set `bankTransfer.extraEnvVars.STREAMING_TLS_ENABLED: "true"`. Outside saas the chart sends this switch without a broker only from `4.0.0-beta.3`; without it a 3.x version does not use your private CA.
-4. Note the time, then change the tag. The chart does not stop an older version.
-5. Run the query again. For rows left behind, and for `INVALID` rows, ask Lerian support for the statement that sends them again; give them the time you noted. Then turn JD polling back on and reopen requests.
+4. Note the time, then change only the tag with `helm upgrade`. Do not use `helm rollback`: it also restores the old streaming values. The chart does not stop an older version.
+5. Run the query again now and one hour later: a 3.x version gives a failing row up within that hour. For rows left behind, and for `INVALID` rows, ask Lerian support for the statement that sends them again; give them the time you noted. Then turn JD polling back on and reopen requests.
 
 Do not turn streaming off instead. A 3.x version with streaming off leaves waiting rows unsent, and events raised meanwhile are not written to the outbox, so they cannot be sent later. With `WEBHOOK_ENABLED=true` it does not start.
 

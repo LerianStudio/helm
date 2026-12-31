@@ -2,14 +2,22 @@ suite: streaming required from the first version that refuses to boot without it
 templates:
   - templates/configmap.yaml
 set:
-  bankTransfer.image.tag: 3.12.0-beta.3
+  bankTransfer.image.tag: 4.0.0-beta.3
   bankTransfer.configmap.CRM_BASE_URL: http://midaz-crm:4000
   bankTransfer.configmap.FEES_BASE_URL: http://plugin-fees:4000
   bankTransfer.configmap.JD_SANDBOX_MODE: "true"
 tests:
+  - it: renders a 3.12.x image with streaming off
+    set:
+      bankTransfer.image.tag: 3.12.1
+    asserts:
+      - equal:
+          path: data.STREAMING_ENABLED
+          value: "false"
+
   - it: renders the version before the requirement with streaming off
     set:
-      bankTransfer.image.tag: 3.12.0-beta.2
+      bankTransfer.image.tag: 4.0.0-beta.2
     asserts:
       - equal:
           path: data.STREAMING_ENABLED
@@ -39,7 +47,7 @@ tests:
   - it: refuses single-tenant with streaming off
     asserts:
       - failedTemplate:
-          errorPattern: "3.12.0-beta.3 refuses to boot without streaming: set global.streaming.enabled=true and global.streaming.brokers"
+          errorPattern: "4.0.0-beta.3 refuses to boot without streaming: set global.streaming.enabled=true and global.streaming.brokers"
 
   - it: refuses single-tenant streaming without a broker
     set:

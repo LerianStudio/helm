@@ -4,7 +4,7 @@
 
 - Chart type: `single-service`
 - Required secrets: `bankTransfer.secrets.JD_INCOMING_RAW_XML_ENCRYPTION_KEY` and `RECIPIENT_DETAILS_ENCRYPTION_KEY`; `LICENSE_KEY` (or a signed licence file via `bankTransfer.licenseFile.existingSecret`), which the chart does not check but newer app images refuse to boot without; JD and webhook fields are required when their non-sandbox features are enabled. The PostgreSQL, Valkey, and MongoDB passwords are **not** operator-provided with the bundled subcharts: each is auto-generated into its `<release>-{postgresql,valkey,mongodb}` Secret and read via `secretKeyRef`. The app is MongoDB-URI-only, so `MONGO_URI` is assembled on the deployment as `mongodb://<mongodb.auth.usernames[0]>:$(MONGO_PASSWORD)@<release>-mongodb…` where `MONGO_PASSWORD` is sourced from the subchart Secret (`mongodb-passwords`); with `bankTransfer.useExistingSecret=true` the chart assembles nothing and that Secret must carry a fully resolved `MONGO_URI` (no `$(MONGO_PASSWORD)` reference). For external PostgreSQL or Valkey, set `<subchart>.external=true` plus `<subchart>.auth.existingSecret`; with migrations on (the default), an external PostgreSQL also needs `bankTransfer.secrets.POSTGRES_PASSWORD` (or an existing Secret with that key) for the migrations Job. An external MongoDB takes `mongodb.external=true` plus, in single-tenant mode, `bankTransfer.secrets.MONGO_URI` (the render fails without it): either with the credential inline, or referencing `$(MONGO_PASSWORD)`, which `mongodb.auth.existingSecret` (key `mongodb-passwords`) or `bankTransfer.secrets.MONGO_PASSWORD` supplies. See `docs/helm-chart-standard.md` "Single-Source Infra Secrets".
-- Streaming: required from application `3.12.0-beta.3`, see [Streaming](#streaming).
+- Streaming: required from application `4.0.0-beta.3`, see [Streaming](#streaming).
 - Dependency notes: Uses local PostgreSQL, Valkey and MongoDB dependency charts unless external services are configured.
 - Production overrides: Provide bank-transfer credentials through chart secrets or `bankTransfer.useExistingSecret`; override Midaz/CRM/Fees/JD endpoints, image tags, ingress, resources, and persistence.
 - Source/license: Source is in `github.com/LerianStudio/helm`; license is Elastic License 2.0.
@@ -46,7 +46,7 @@ $ helm upgrade plugin-br-bank-transfer oci://ghcr.io/lerianstudio/plugin-br-bank
   [v1-to-v2 deployment how-to](docs/UPGRADE-2.0.md); that major upgrade forbids
   rolling old and new binaries together.
 - Upgrading from v2 to v3 is covered by [UPGRADE-3.0.md](docs/UPGRADE-3.0.md).
-- Before moving to application `3.12.0-beta.3` or later, follow [Streaming](#streaming).
+- Before moving to application `4.0.0-beta.3` or later, follow [Streaming](#streaming).
 
 ---
 
@@ -301,7 +301,7 @@ A key in `bankTransfer.extraEnvVars` is the legacy route. It still works, and th
 
 ## Streaming
 
-From application `3.12.0-beta.3` the app refuses to start without streaming, and the chart stops the render (`helm install`, `upgrade` or `template`) with a sentence naming the values to set. Older versions, and tags that are not versions, are not stopped. A `STREAMING_*` key in `bankTransfer.configmap` or `bankTransfer.extraEnvVars` wins over `global.streaming`.
+From application `4.0.0-beta.3` the app refuses to start without streaming, and the chart stops the render (`helm install`, `upgrade` or `template`) with a sentence naming the values to set. Older versions (every 3.x included), and tags that are not versions, are not stopped. A `STREAMING_*` key in `bankTransfer.configmap` or `bankTransfer.extraEnvVars` wins over `global.streaming`.
 
 Single-tenant, in order:
 
@@ -313,9 +313,9 @@ Single-tenant, in order:
 Multi-tenant, in order. Brokers and credentials come from the Tenant Manager, so set no broker:
 
 1. Link each client to `audit-trail` in the Tenant Manager.
-2. Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`. Without it the version before `3.12.0-beta.3` does not work with streaming on.
+2. Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`. Without it a 3.x version does not start with streaming on and no broker set.
 3. Set `global.streaming.enabled: true`.
-4. Upgrade. Remove the extra variable once the older version is no longer a rollback target; `3.12.0-beta.3` ignores it.
+4. Upgrade. Remove the extra variable once no 3.x version is a rollback target; `4.0.0-beta.3` and later ignore it.
 
 - **TLS:** `DEPLOYMENT_MODE=saas` needs `global.streaming.tlsEnabled: true` in both modes. A private CA goes in `bankTransfer.secrets.STREAMING_TLS_CA_CERT`, or under that key in your existing Secret.
 - **Missing topic or grant:** the app still starts. Records wait in its database and are retried for 7 days; after that they stay there, marked `INVALID`, and are not sent.
@@ -339,9 +339,9 @@ Key environment variables configured via `bankTransfer.configmap`:
 | `IDP_DECLARATION_ENABLED` | Publish the app's permission manifest to the Access Manager at boot (lib-auth `declaration.WireFromEnv`). Needs `IDP_HOST` and the `IDP_M2M_*` pair in `bankTransfer.secrets` (with `bankTransfer.useExistingSecret=true`, in that existing Secret). Resolved as `bankTransfer.configmap` > `bankTransfer.extraEnvVars` (legacy) > `global.idp.declarationEnabled`. `global.idp` is shared by every chart in the release that reads it (umbrella installs), so each of them needs its own `IDP_M2M_*` pair | `false` |
 | `IDP_HOST` | Access Manager identity URL, e.g. `http://plugin-access-manager-identity.<namespace>.svc.cluster.local:4001`. Same precedence, with `global.idp.host`; rendered only when set | — |
 | `JD_SANDBOX_MODE` | Enable JD sandbox mode (fake adapter) | `false` |
-| `STREAMING_ENABLED` | Publish events and audit records; `global.streaming.enabled` sets it env-wide. **Required** `true` from app `3.12.0-beta.3`, see [Streaming](#streaming) | `false` |
-| `STREAMING_BROKERS` | Broker list, normally `global.streaming.brokers`. **Required** single-tenant from app `3.12.0-beta.3`; multi-tenant sets none | — |
-| `STREAMING_TLS_ENABLED` | TLS to the broker, normally `global.streaming.tlsEnabled`. **Required** `true` with `DEPLOYMENT_MODE=saas` from app `3.12.0-beta.3` | `false` |
+| `STREAMING_ENABLED` | Publish events and audit records; `global.streaming.enabled` sets it env-wide. **Required** `true` from app `4.0.0-beta.3`, see [Streaming](#streaming) | `false` |
+| `STREAMING_BROKERS` | Broker list, normally `global.streaming.brokers`. **Required** single-tenant from app `4.0.0-beta.3`; multi-tenant sets none | — |
+| `STREAMING_TLS_ENABLED` | TLS to the broker, normally `global.streaming.tlsEnabled`. **Required** `true` with `DEPLOYMENT_MODE=saas` from app `4.0.0-beta.3` | `false` |
 | `MIDAZ_BASE_URL` | Midaz API base URL | **Required** |
 | `MIDAZ_FEE_MODE` | Fee engine: `auto` (native on Midaz >= 4.1, legacy below), `legacy` (plugin-fees on `/v1`) or `native` (Midaz embedded fees on `/v2`) | `auto` |
 | `MIDAZ_FEE_MODE_REFRESH` | How often `auto` re-reads the ledger version (positive Go duration) | `5m` |

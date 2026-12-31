@@ -33,7 +33,7 @@ A tag that is not SemVer is not held to it.
 */}}
 {{- define "bank-transfer.streamingRequired" -}}
 {{- $tag := toString (include "bank-transfer.defaultTag" .) -}}
-{{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (ge ((semver $tag).Compare (semver "3.12.0-beta.3")) 0) -}}true{{- end -}}
+{{- if and (regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $tag) (ge ((semver $tag).Compare (semver "4.0.0-beta.3")) 0) -}}true{{- end -}}
 {{- end }}
 
 {{/*

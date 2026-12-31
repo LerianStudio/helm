@@ -56,7 +56,7 @@ global:
   # and importantEmitTimeoutMs, but this app ignores them (fixed in code).
   # STREAMING_SASL_PASSWORD/STREAMING_TLS_CA_CERT are secrets, set via
   # bankTransfer.secrets, never here.
-  # Required from application 3.12.0-beta.3. Multi-tenant needs no broker, and
+  # Required from application 4.0.0-beta.3. Multi-tenant needs no broker, and
   # tlsEnabled still renders there, from that version on or in saas. See README "Streaming".
   # Example:
   #   streaming:
@@ -590,7 +590,7 @@ bankTransfer:
     # STREAMING_SASL_MECHANISM/USERNAME, etc.) are NOT set here — they come
     # from global.streaming.* (env-wide, shared with other charts) via the
     # lerian-common.streaming.env mask, only once STREAMING_ENABLED=true.
-    # Required from application 3.12.0-beta.3; multi-tenant needs no broker, and
+    # Required from application 4.0.0-beta.3; multi-tenant needs no broker, and
     # global.streaming.tlsEnabled still renders there. See README "Streaming".
     # =================================================================
     # STREAMING_ENABLED: "false"

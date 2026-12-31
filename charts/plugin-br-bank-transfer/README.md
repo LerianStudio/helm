@@ -309,13 +309,13 @@ Before either mode: if `audit-trail` sets `AUDIT_CONSUMER_SOURCES`, add `plugin-
 
 - Before stopping anything, read the "Operator notes" of the version you are moving to, in `migrations/README.md` of the application repository (without access to it, ask Lerian support for them). They say what to do while the app is stopped and what to do once the new pods run. For `4.0.0-beta.22`, "Upgrading with usage limits from 4.0.0-beta.9 or earlier" and "Upgrading to 4.0.0: the automatic returns have new keys" are among them.
 - Stop every 3.x pod: upgrade with the chart version you have installed and your current values, image tags included, plus `bankTransfer.autoscaling.enabled: false` and `bankTransfer.replicaCount: 0`, and wait until no pod of the app is left. If Helm 4 reports a conflict on the replica count (the autoscaler owns it), add `--force-conflicts`. Do not use `kubectl scale`: with autoscaling on (the default) the chart sets no replica count, so a later upgrade would not bring the pods back.
-- Do what those notes ask for while the app is stopped. In multi-tenant, apply the new migrations through the Tenant Manager and confirm that every tenant is at the newest migration of that version. In single-tenant with `bankTransfer.migrations.enabled` (the default), the chart applies them during the next upgrade: if you pinned `bankTransfer.migrations.image`, move the pin to the target version or remove it (without a pin it follows the app tag), or the old runner applies nothing and the new pods do not become ready. With it off, apply them yourself before the next step.
-- Upgrade to this chart and the new tag with your previous `autoscaling` and `replicaCount` values, then do what the notes ask for after it.
+- Do what those notes ask for while the app is stopped. In multi-tenant, apply the new migrations through the Tenant Manager and confirm that every tenant is at the newest migration of that version. Give that migration as `targetVersion`, only for tenants below it: without it the apply stops at the last one the running version declared, and a lower target asks for a rollback. In single-tenant with `bankTransfer.migrations.enabled` (the default), the chart applies them during the next upgrade: if you pinned `bankTransfer.migrations.image`, move the pin to the target version or remove it (without a pin it follows the app tag), or the old runner applies nothing and the new pods do not become ready. With it off, apply them yourself before the next step.
+- Upgrade to this chart and the new tag with your previous `autoscaling` and `replicaCount` values, then do what the notes ask for after it. Keep client traffic paused until the checks they ask for before new transfers are done.
 
 Single-tenant, in order:
 
 1. Install the `audit-trail` chart with its consumer on. It creates the topic `lerian.streaming.audit.recorded`; confirm that the topic exists.
-2. On a broker with permissions, give the app's Kafka user WRITE and DESCRIBE on that topic, besides its grants on `lerian.streaming.plugin-br-bank-transfer` and its `.dlq`.
+2. On a broker with permissions, give the app's Kafka user WRITE and DESCRIBE on that topic, on `lerian.streaming.plugin-br-bank-transfer` and on `lerian.streaming.plugin-br-bank-transfer.dlq`. The app creates the last two at startup if it may: give it CREATE on them, or create them yourself, and confirm that both exist before accepting transfers.
 3. Set `global.streaming.enabled: true` and `global.streaming.brokers`. For TLS set `global.streaming.tlsEnabled: true`. For SASL set `global.streaming.saslMechanism` and `saslUsername`, and put the password in `bankTransfer.secrets.STREAMING_SASL_PASSWORD` (or under that key in your existing Secret).
 4. Upgrade (from 3.x to 4.x, as above).
 
@@ -324,7 +324,7 @@ Multi-tenant, in order. Brokers and credentials come from the Tenant Manager, so
 1. Link each client to `audit-trail` in the Tenant Manager.
 2. Set `bankTransfer.extraEnvVars.STREAMING_TENANT_KAFKA: "true"`. 3.x versions from 3.7.0 need it to start with no broker set; `4.0.0-beta.3` and later ignore it. Versions before 3.7.0 do not start with streaming on and no broker set.
 3. Set `global.streaming.enabled: true`. If the brokers use TLS (a private CA included), also set `bankTransfer.extraEnvVars.STREAMING_TLS_ENABLED: "true"`: it reaches every version, while `global.streaming.tlsEnabled` reaches a multi-tenant pod only from `4.0.0-beta.3`.
-4. Upgrade (from 3.x to 4.x, as above). Remove `STREAMING_TENANT_KAFKA` once no pod runs 3.x.
+4. Upgrade (from 3.x to 4.x, as above). Keep `STREAMING_TENANT_KAFKA` until no 3.x version is a rollback target: without it a 3.x pod with no broker set does not start.
 
 - **TLS:** `DEPLOYMENT_MODE=saas` needs TLS whenever streaming is on, 3.x included: `global.streaming.tlsEnabled: true`, or in multi-tenant before `4.0.0-beta.3` the variable of step 3. A private CA goes in `bankTransfer.secrets.STREAMING_TLS_CA_CERT`, or under that key in your existing Secret. The value is the base64 of the PEM file (`base64 -w0 ca.pem`); with TLS on, the app refuses a raw PEM.
 - **Missing topic or grant:** the app still starts. Records wait in its database. A 3.x version gives up after at most 10 tries; from `4.0.0-beta.3`, with no 3.x pod left running, they are retried for 7 days. After that they stay there, marked `INVALID`, and are not sent.
@@ -349,7 +349,7 @@ Key environment variables configured via `bankTransfer.configmap`:
 | `IDP_HOST` | Access Manager identity URL, e.g. `http://plugin-access-manager-identity.<namespace>.svc.cluster.local:4001`. Same precedence, with `global.idp.host`; rendered only when set | — |
 | `JD_SANDBOX_MODE` | Enable JD sandbox mode (fake adapter) | `false` |
 | `STREAMING_ENABLED` | Publish events and audit records; `global.streaming.enabled` sets it env-wide. **Required** `true` from app `4.0.0-beta.3`, see [Streaming](#streaming) | `false` |
-| `STREAMING_BROKERS` | Broker list, normally `global.streaming.brokers`. **Required** single-tenant whenever streaming is on; multi-tenant sets none | — |
+| `STREAMING_BROKERS` | Broker list, normally `global.streaming.brokers`. **Required** single-tenant whenever streaming is on; multi-tenant sets none, see [Streaming](#streaming) for 3.x | — |
 | `STREAMING_TLS_ENABLED` | TLS to the broker, normally `global.streaming.tlsEnabled`. **Required** `true` with `DEPLOYMENT_MODE=saas` whenever streaming is on, 3.x included | `false` |
 | `MIDAZ_BASE_URL` | Midaz API base URL | **Required** |
 | `MIDAZ_FEE_MODE` | Fee engine: `auto` (native on Midaz >= 4.1, legacy below), `legacy` (plugin-fees on `/v1`) or `native` (Midaz embedded fees on `/v2`) | `auto` |

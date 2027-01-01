@@ -200,6 +200,8 @@ Routing and recipients belong to whoever operates the installation: the chart wr
 
 The full set of alerts needs br-ccs image 1.4.0-beta.33 or a later build, and no stable release carries all of them yet. Image 1.4.0-rc.1 is an older build, although its number sorts higher: it lacks the metrics of six rules. The default image (1.3.1) does not export the metrics of 14 rules, so they stay silent on it: the eight rules of the `br-ccs.mes-gateway` group, `CcsBatchRenderRefused`, `CcsDetailRequisitionRepeated`, `CcsReporterBatchDispatchInvalid`, `CcsReporterPollHeld`, `CcsReporterCatalogDispatchHeld` and `CcsReporterDetailDispatchInvalid`.
 
+The alert texts are written for every image the chart can install. Images 1.3.1 and 1.4.0-rc.1 do not have the call `POST /v1/detail-requests/{id}/retry`. An alert that can fire on them and names that call also says what to do without it.
+
 Before you turn them on:
 
 - `CcsBatchPendingApprovalNearDeadline` assumes `BATCH_SCHEDULE_HUMAN_APPROVAL_MARGIN_MIN=60`, and `CcsBatchSchedulerStalled` assumes `BATCH_SCHEDULER_TICK_INTERVAL_SEC=60`. If you change either variable, silence the matching alert in Alertmanager and add your own rule.
@@ -214,6 +216,7 @@ Known limits of the rule expressions:
 - After a gap of more than five minutes in the metrics, a counter alert can fire once for an event that is already old. If the counter did not grow, there is no new event. `CcsMesUnknownOutcome` and `CcsMesIntakeParked` keep such a page for 24 hours.
 - Turn the alerts on after the br-ccs metrics are already in Prometheus. Otherwise `CcsReportRequisitionOverdue`, `CcsStaDeliveryUnknown`, `CcsDetailDeadlineGaugeAbsent` and, with the batch scheduler on, `CcsBatchSchedulerStalled` fire until the first metrics arrive.
 - On Prometheus 2, `CcsStaIntakeHalted` can fire about one minute earlier than on Prometheus 3.
+- The rule tests have no case for a webhook delivery refused with reason `unavailable`, which the expression of `CcsMesWebhookRefused` leaves out on purpose.
 
 The rules live in `files/alerts/ccs-rules.yaml`. That file is generated from the br-ccs release named in its first line and is not edited by hand in this chart: a test fails if you do. The expressions are the product's, unchanged. The summaries and descriptions are adapted for this chart, so a plain copy of the product file is not a regeneration: ask the br-ccs maintainers for a new export.
 

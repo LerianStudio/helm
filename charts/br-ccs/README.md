@@ -215,7 +215,7 @@ Before you turn them on:
 
 Known limits of the rule expressions:
 
-- After a gap of more than five minutes in the metrics, a counter alert can fire once for an event that is already old. If the counter did not grow, there is no new event. `CcsMesUnknownOutcome` and `CcsMesIntakeParked` keep such a page for 24 hours.
+- After a gap of more than five minutes in the metrics, a counter alert can fire once for an event that is already old. Do not dismiss it by the value of the counter alone: when the br-ccs container restarts or its pod is replaced, the counter starts again from zero, so a new event can show the same value as before the gap, or a lower one. Only when no br-ccs container restarted and no pod was replaced during the gap, and the counter did not grow, is there no new event. Otherwise look for the event itself (the dead letter topic, the outbox or the record that the alert names) before you dismiss the page. `CcsMesUnknownOutcome` and `CcsMesIntakeParked` keep such a page for 24 hours.
 - Turn the alerts on after the br-ccs metrics are already in Prometheus. Otherwise `CcsReportRequisitionOverdue`, `CcsStaDeliveryUnknown`, `CcsDetailDeadlineGaugeAbsent` and, with the batch scheduler on, `CcsBatchSchedulerStalled` fire until the first metrics arrive.
 - On Prometheus 2, `CcsStaIntakeHalted` can fire about one minute earlier than on Prometheus 3, and can fire for a hold that Prometheus 3 does not report.
 - The rule tests have no case for a webhook delivery refused with reason `unavailable`, which the expression of `CcsMesWebhookRefused` leaves out on purpose.

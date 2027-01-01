@@ -286,8 +286,9 @@ brCcs:
   #   > "node-local collector on the pod's own node".
   # null = unset (falls through); "" = explicit refusal (stops the chain; the app
   # then refuses the plaintext exporter in production). "false", "0", "no" and
-  # "off" (any letter case) and a value of only spaces also stop the chain and
-  # refuse; any other value is a reason. Use "" to refuse. A key in
+  # "off" (any letter case, spaces around them ignored) and a value of only
+  # spaces also stop the chain and refuse; any other value is a reason. Use "" to
+  # refuse. A key in
   # brCcs.extraEnvVars stands instead and the chart adds no entry of its own.
   # configmap:
   #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"

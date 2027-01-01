@@ -200,7 +200,9 @@ Routing and recipients belong to whoever operates the installation: the chart wr
 
 The full set of alerts needs br-ccs image 1.4.0-beta.33 or a later build, and no stable release carries all of them yet. Image 1.4.0-rc.1 is an older build, although its number sorts higher: it lacks the metrics of six rules. The default image (1.3.1) does not export the metrics of 14 rules, so they stay silent on it: the eight rules of the `br-ccs.mes-gateway` group, `CcsBatchRenderRefused`, `CcsDetailRequisitionRepeated`, `CcsReporterBatchDispatchInvalid`, `CcsReporterPollHeld`, `CcsReporterCatalogDispatchHeld` and `CcsReporterDetailDispatchInvalid`.
 
-The alert texts are written for every image the chart can install. Images 1.3.1 and 1.4.0-rc.1 do not have the call `POST /v1/detail-requests/{id}/retry`. An alert that can fire on them and names that call also says what to do without it.
+The alert texts were checked against the default image (1.3.1) and against 1.4.0-beta.33, the release the rule file is generated from. On another image, pre-releases included, a detail of a text may not hold. For example, images 1.4.0-beta.1 to 1.4.0-beta.7 match a declarant by the STA credential, which `CcsStaFactParked` says of 1.3.1 only. On such an image, go by its own error messages and logs, and ask the br-ccs maintainers when they do not match the text.
+
+Images 1.3.1, 1.4.0-rc.1 and the 1.4.0 betas before beta.23 do not have the call `POST /v1/detail-requests/{id}/retry`. An alert that can fire on them and names that call also says what to do without it.
 
 Before you turn them on:
 
@@ -215,10 +217,10 @@ Known limits of the rule expressions:
 
 - After a gap of more than five minutes in the metrics, a counter alert can fire once for an event that is already old. If the counter did not grow, there is no new event. `CcsMesUnknownOutcome` and `CcsMesIntakeParked` keep such a page for 24 hours.
 - Turn the alerts on after the br-ccs metrics are already in Prometheus. Otherwise `CcsReportRequisitionOverdue`, `CcsStaDeliveryUnknown`, `CcsDetailDeadlineGaugeAbsent` and, with the batch scheduler on, `CcsBatchSchedulerStalled` fire until the first metrics arrive.
-- On Prometheus 2, `CcsStaIntakeHalted` can fire about one minute earlier than on Prometheus 3.
+- On Prometheus 2, `CcsStaIntakeHalted` can fire about one minute earlier than on Prometheus 3, and can fire for a hold that Prometheus 3 does not report.
 - The rule tests have no case for a webhook delivery refused with reason `unavailable`, which the expression of `CcsMesWebhookRefused` leaves out on purpose.
 
-The rules live in `files/alerts/ccs-rules.yaml`. That file is generated from the br-ccs release named in its first line and is not edited by hand in this chart: a test fails if you do. The expressions are the product's, unchanged. The summaries and descriptions are adapted for this chart, so a plain copy of the product file is not a regeneration: ask the br-ccs maintainers for a new export.
+The rules live in `files/alerts/ccs-rules.yaml`. That file is generated from the br-ccs release named in its first line and is not edited by hand in this chart: a test fails if you do. The expressions are the product's, unchanged. The summaries and descriptions are adapted for this chart, so a plain copy of the product file is not a regeneration. The list of those changes is not in this repository: ask the br-ccs maintainers for a new export.
 
 ## Validation
 

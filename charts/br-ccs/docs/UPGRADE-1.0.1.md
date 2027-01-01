@@ -161,7 +161,7 @@ brCcs:
 
 ### Scenario 4: Explicit refusal of insecure OTLP
 
-**Use case:** Migrating to a secure collector endpoint (e.g., `https://collector.example.com:4318`) and want to ensure no plaintext fallback occurs.
+**Use case:** Migrating to a secure collector endpoint (e.g., `https://collector.example.com:4317`) and want to ensure no plaintext fallback occurs. The application exports OTLP over gRPC, so the endpoint is the gRPC port of the collector.
 
 Coming from Scenario 2 or 3, first remove these keys from your values: `brCcs.configmap.ENABLE_TELEMETRY` (remove it; `"false"` turns telemetry off), `brCcs.configmap.ALLOW_INSECURE_OTEL` and `brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT`. Remove the same names from `brCcs.extraEnvVars`. While `brCcs.configmap.ENABLE_TELEMETRY` is `"true"`, the chart sets the endpoint of the container to `$(HOST_IP):4317`, and that wins over `global.observability.otlpEndpoint`.
 
@@ -171,7 +171,7 @@ Coming from Scenario 2 or 3, first remove these keys from your values: `brCcs.co
 global:
   observability:
     enabled: true
-    otlpEndpoint: "https://collector.example.com:4318"
+    otlpEndpoint: "https://collector.example.com:4317"
     deploymentEnvironment: "production"
     allowInsecureOtel: ""  # explicit refusal
 ```

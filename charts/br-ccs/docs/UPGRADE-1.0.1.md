@@ -54,7 +54,7 @@ The chart resolves the `ALLOW_INSECURE_OTEL` value using the following precedenc
 
 - **`null`** (or omitted key) — unset; falls through to the next precedence level
 - **`""`** (empty string) — explicit refusal; stops the precedence chain and prevents plaintext OTLP (application refuses to start with telemetry enabled in production)
-- **`"false"`** — treated as a reason string by `lib-observability` v1.1.0, **not** as a refusal; use `""` to refuse
+- **`"false"`**, **`"0"`**, **`"no"`**, **`"off"`** (any letter case) — also a refusal: the `lib-observability` in image 1.1.2 treats them like `""`. Any other value is a reason string
 
 > **Important:** Setting `allowInsecureOtel: ""` explicitly refuses the plaintext exporter. The application will fail to start in production if telemetry is enabled and the collector endpoint has no scheme (the node-local pattern). Use this only when migrating to a secure collector endpoint.
 
@@ -165,7 +165,7 @@ brCcs:
 
 Coming from Scenario 2 or 3, first remove these keys from your values: `brCcs.configmap.ENABLE_TELEMETRY` (remove it; `"false"` turns telemetry off), `brCcs.configmap.ALLOW_INSECURE_OTEL` and `brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT`. Remove the same names from `brCcs.extraEnvVars`. Also remove `brCcs.configmap.OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT`, which wins over `global.observability.deploymentEnvironment`. `brCcs.configmap.ENV_NAME` must be `production` or `staging`; read the next two paragraphs before you change or remove it. Do not set either name in `brCcs.extraEnvVars`. While `brCcs.configmap.ENABLE_TELEMETRY` is `"true"`, the chart sets the endpoint of the container to `$(HOST_IP):4317`, and that wins over `global.observability.otlpEndpoint`.
 
-Both names decide whether the connection is encrypted. With an `https://` endpoint, image 1.1.2 uses TLS only when `ENV_NAME` is `production` (the chart default) or `staging`. With `uat` or a development name it connects in plaintext, although the endpoint says `https://`. An empty `ALLOW_INSECURE_OTEL` stops that only when the telemetry deployment environment is `production` or `prod`: the application then refuses to start. With any other deployment environment it starts and sends telemetry in plaintext.
+With an `https://` endpoint, `ENV_NAME` decides between TLS and plaintext. The telemetry deployment environment does not: it only decides whether a plaintext start is refused. Image 1.1.2 uses TLS only when `ENV_NAME` is `production` (the chart default) or `staging`. With `uat` or a development name it connects in plaintext, although the endpoint says `https://`. An empty `ALLOW_INSECURE_OTEL` stops that only when the telemetry deployment environment is `production` or `prod`: the application then refuses to start. With any other deployment environment it starts and sends telemetry in plaintext.
 
 `ENV_NAME` decides more than telemetry, so check the rest of your values before you change it. With `production`, which the chart also uses when the key is absent, the application refuses to start without `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS` and the PostgreSQL password, or with `POSTGRES_SSLMODE: disable`, and it turns Swagger off. `staging` does not add those checks. Neither value accepts what only a development name allows, such as `PLUGIN_AUTH_ENABLED: "false"` or an `http://` CRM address.
 

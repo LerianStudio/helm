@@ -54,7 +54,7 @@ The chart resolves the `ALLOW_INSECURE_OTEL` value using the following precedenc
 
 - **`null`** (or omitted key) — unset; falls through to the next precedence level
 - **`""`** (empty string) — explicit refusal; stops the precedence chain and prevents plaintext OTLP (application refuses to start with telemetry enabled in production)
-- **`"false"`**, **`"0"`**, **`"no"`**, **`"off"`** (any letter case) — also a refusal: the `lib-observability` in image 1.1.2 treats them like `""`. Any other value is a reason string
+- **`"false"`**, **`"0"`**, **`"no"`**, **`"off"`** (any letter case) — also a refusal: the `lib-observability` in image 1.1.2 treats them like `""`. It ignores spaces around the value, so a value of only spaces also refuses. Any other value is a reason string
 
 > **Important:** Setting `allowInsecureOtel: ""` explicitly refuses the plaintext exporter. The application will fail to start in production if telemetry is enabled and the collector endpoint has no scheme (the node-local pattern). Use this only when migrating to a secure collector endpoint.
 

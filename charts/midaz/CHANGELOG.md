@@ -1,5 +1,14 @@
 # Midaz Changelog
 
+## [11.12.3](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.12.3)
+
+🧰 Maintenance:
+- Updated the bundled Helm chart components `midaz-ledger`, `midaz-tracer`, `midaz-tracer-migrations` and `midaz-ledger-migrations` to version `4.10.0`. (#3851, @lerian-studio-midaz-push-bot)
+
+[Compare changes](https://github.com/LerianStudio/helm/compare/midaz-v11.12.2...midaz-v11.12.3)
+
+---
+
 ## [11.12.2](https://github.com/LerianStudio/helm/releases/tag/midaz-v11.12.2)
 
 🧰 Maintenance:

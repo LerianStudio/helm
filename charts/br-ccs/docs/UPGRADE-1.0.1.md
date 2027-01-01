@@ -120,7 +120,7 @@ global:
     deploymentEnvironment: "production"
 ```
 
-`global.observability.enabled: true` alone does not select the node-local collector: with it, set `global.observability.otlpEndpoint`, because an omitted endpoint stays empty.
+`global.observability.enabled: true` alone does not select the node-local collector, and the automatic reason below does not apply to it. With it, set `global.observability.otlpEndpoint`, because an omitted endpoint stays empty. Use an `https://` endpoint. For a plaintext endpoint (`http://` or no scheme), also set `global.observability.allowInsecureOtel` to your reason, or the application refuses to start in production.
 
 **Known issue in v1.0.0:** Application fails to start in production with error about refusing insecure OTLP.
 
@@ -163,6 +163,8 @@ brCcs:
 
 **Use case:** Migrating to a secure collector endpoint (e.g., `https://collector.example.com:4318`) and want to ensure no plaintext fallback occurs.
 
+Coming from Scenario 2 or 3, first remove these keys from your values: `brCcs.configmap.ENABLE_TELEMETRY` (remove it; `"false"` turns telemetry off), `brCcs.configmap.ALLOW_INSECURE_OTEL` and `brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT`. Remove the same names from `brCcs.extraEnvVars`. While `brCcs.configmap.ENABLE_TELEMETRY` is `"true"`, the chart sets the endpoint of the container to `$(HOST_IP):4317`, and that wins over `global.observability.otlpEndpoint`.
+
 **Step 1:** Configure secure collector endpoint and explicitly refuse insecure transport:
 
 ```yaml
@@ -182,7 +184,16 @@ helm upgrade br-ccs oci://registry-1.docker.io/lerianstudio/br-ccs-helm \
   -f values.yaml
 ```
 
-**Step 3:** Verify the application starts successfully with the secure endpoint:
+**Step 3:** Verify the application starts successfully with the secure endpoint.
+
+Check the endpoint that the application gets. The first command must print nothing, and the second must show your `https://` endpoint and an empty `ALLOW_INSECURE_OTEL`:
+
+```bash
+kubectl -n br-ccs get deployment br-ccs -o yaml | grep -A1 -E 'OTEL_EXPORTER_OTLP_ENDPOINT|ALLOW_INSECURE_OTEL'
+kubectl -n br-ccs get configmap br-ccs -o yaml | grep -E 'OTEL_EXPORTER_OTLP_ENDPOINT|ALLOW_INSECURE_OTEL'
+```
+
+Then check the logs and the pods:
 
 ```bash
 kubectl -n br-ccs logs deployment/br-ccs | grep -i otel
@@ -191,7 +202,7 @@ kubectl -n br-ccs get pods -l app.kubernetes.io/name=br-ccs
 
 > **Warning:** Setting `allowInsecureOtel: ""` with a plaintext `otlpEndpoint` (or the default node-local pattern) will cause application startup failure in production. Only use explicit refusal after migrating to a secure collector endpoint.
 
-**Result:** ConfigMap contains `ALLOW_INSECURE_OTEL: ""`, Deployment inherits it, and the application refuses any plaintext OTLP export attempts.
+**Result:** With the keys above removed, the ConfigMap contains your `https://` endpoint and `ALLOW_INSECURE_OTEL: ""`, the Deployment sets neither of them on the container, and the application refuses any plaintext OTLP export attempts.
 
 ## Preview changes before upgrading
 

@@ -200,7 +200,7 @@ Routing and recipients belong to whoever operates the installation: the chart wr
 
 The full set of alerts needs br-ccs image 1.4.0-beta.33 or a later build, and no stable release carries all of them yet. Image 1.4.0-rc.1 is an older build, although its number sorts higher: it lacks the metrics of six rules. The default image (1.3.1) does not export the metrics of 14 rules, so they stay silent on it: the eight rules of the `br-ccs.mes-gateway` group, `CcsBatchRenderRefused`, `CcsDetailRequisitionRepeated`, `CcsReporterBatchDispatchInvalid`, `CcsReporterPollHeld`, `CcsReporterCatalogDispatchHeld` and `CcsReporterDetailDispatchInvalid`.
 
-The alert texts were checked against the default image (1.3.1) and against 1.4.0-beta.33, the release the rule file is generated from. On another image, pre-releases included, a detail of a text may not hold. For example, images 1.4.0-beta.1 to 1.4.0-beta.7 match a declarant by the STA credential, which `CcsStaFactParked` says of 1.3.1 only. On such an image, go by its own error messages and logs, and ask the br-ccs maintainers when they do not match the text.
+The alert texts were checked against the default image (1.3.1) and against 1.4.0-beta.33, the release the rule file is generated from. On another image, pre-releases included, a detail of a text may not hold. On such an image, go by its own error messages and logs, and ask the br-ccs maintainers when they do not match the text.
 
 Images 1.3.1, 1.4.0-rc.1 and the 1.4.0 betas before beta.23 do not have the call `POST /v1/detail-requests/{id}/retry`. An alert that can fire on them and names that call also says what to do without it.
 

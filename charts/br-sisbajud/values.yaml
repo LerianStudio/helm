@@ -418,7 +418,7 @@ brSisbajud:
   # -- Secret keys (stringData). Credentials only, never in configmap. Use AVP
   # <path:...> placeholders in GitOps values, never real credentials. Keys the
   # chart models: POSTGRES_PASSWORD, POSTGRES_REPLICA_PASSWORD, REDIS_PASSWORD,
-  # LICENSE_KEY (required in a production-like environment), VAULT_TOKEN,
+  # LICENSE_KEY (required in every environment unless licenseFile is set), VAULT_TOKEN,
   # VAULT_APPROLE_SECRET_ID, SEAWEEDFS_ACCESS_KEY, SEAWEEDFS_SECRET_KEY,
   # STA_CLIENT_SECRET, IDP_M2M_CLIENT_SECRET, STREAMING_SASL_PASSWORD,
   # STREAMING_TLS_CA_CERT, STA_STREAM_SASL_PASSWORD, STA_STREAM_TLS_CA_CERT,
@@ -441,6 +441,13 @@ brSisbajud:
   # -- Extra env vars rendered as explicit `env:` entries on the pod (a list of
   # {name, value|valueFrom}). They win over the ConfigMap and the Secret.
   extraEnvVars: []
+  # -- Signed license file (LICENSE_FILE_PATH), the alternative to LICENSE_KEY for an
+  # installation that cannot reach the Lerian license gateway. existingSecret names a
+  # Secret holding the file under the key `license`; it is mounted as a directory at
+  # /etc/lerian/license (never a subPath, so a rotation propagates) and the app reads
+  # it in place of LICENSE_KEY.
+  licenseFile:
+    existingSecret: ""
   # -- Extra pod volumes / app-container volumeMounts, rendered verbatim (e.g. a
   # file an escape-hatch *_FILE / *_PATH key points at).
   extraVolumes: []

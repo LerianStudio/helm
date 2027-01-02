@@ -30,7 +30,7 @@ agent:
     pullPolicy: IfNotPresent
     # -- Image tag used for deployment. Kept equal to appVersion; a stable
     # LerianStudio/tenant-manager release updates it (dispatch_agent_helm).
-    tag: "3.36.0"
+    tag: "3.37.0"
     # -- Image digest ("sha256:..."), wins over tag. Set it after the control
     # plane moved the agent to a newer build, so a routine `helm upgrade` does
     # not walk it back.

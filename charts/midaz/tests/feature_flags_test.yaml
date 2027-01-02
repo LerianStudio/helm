@@ -28,6 +28,82 @@ tests:
       - equal: {path: data.TRANSACTION_FEE_ITEMS_ENABLED, value: "true"}
       - equal: {path: data.TRANSACTION_CREATED_BY_ENABLED, value: "true"}
       - equal: {path: data.STREAMING_TENANT_KAFKA, value: "true"}
+  - it: leaves the ledger authorization cache off by default
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - notExists: {path: data.AUTH_CACHE_TTL}
+  - it: accepts the authorization cache in ledger.configmap
+    set:
+      ledger.configmap.AUTH_CACHE_TTL: 60s
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.AUTH_CACHE_TTL, value: 60s}
+  - it: prefers the authorization cache of ledger.extraEnvVars and renders it once
+    set:
+      ledger.configmap.AUTH_CACHE_TTL: 60s
+      ledger.extraEnvVars.AUTH_CACHE_TTL: 10s
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.AUTH_CACHE_TTL, value: 10s}
+  - it: leaves the role and engine keys out by default
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - notExists: {path: data.LEDGER_ROLE}
+      - notExists: {path: data.LEDGER_ENGINE}
+      - notExists: {path: data.LEDGER_ENGINE_PER_TENANT}
+      - notExists: {path: data.LEDGER_ENGINE_LANES}
+      - notExists: {path: data.LEDGER_ENGINE_BROKERS}
+      - notExists: {path: data.LEDGER_ENGINE_TLS_ENABLED}
+      - notExists: {path: data.LEDGER_ENGINE_SASL_MECHANISM}
+      - notExists: {path: data.LEDGER_ENGINE_SASL_USERNAME}
+      - notExists: {path: data.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED}
+      - notExists: {path: data.LEDGER_ENGINE_EARLY_RESPONSE_ENABLED}
+      - notExists: {path: data.LEDGER_ENGINE_METADATA_BULK_ENABLED}
+      - notExists: {path: data.LEDGER_ENGINE_LANE_PREPARATION}
+      - notExists: {path: data.LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT}
+      - notExists: {path: data.LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED}
+  - it: accepts the role and engine keys in ledger.configmap
+    set:
+      ledger.configmap.LEDGER_ROLE: engine
+      ledger.configmap.LEDGER_ENGINE: postgres
+      ledger.configmap.LEDGER_ENGINE_PER_TENANT: "false"
+      ledger.configmap.LEDGER_ENGINE_LANES: 62084e9c2dfa4bfca792fef9ec2ab1b1
+      ledger.configmap.LEDGER_ENGINE_BROKERS: redpanda:9092
+      ledger.configmap.LEDGER_ENGINE_TLS_ENABLED: "true"
+      ledger.configmap.LEDGER_ENGINE_SASL_MECHANISM: SCRAM-SHA-256
+      ledger.configmap.LEDGER_ENGINE_SASL_USERNAME: admin
+      ledger.configmap.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED: true
+      ledger.configmap.LEDGER_ENGINE_EARLY_RESPONSE_ENABLED: false
+      ledger.configmap.LEDGER_ENGINE_METADATA_BULK_ENABLED: "true"
+      ledger.configmap.LEDGER_ENGINE_LANE_PREPARATION: p2
+      ledger.configmap.LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT: "true"
+      ledger.configmap.LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED: "true"
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.LEDGER_ROLE, value: engine}
+      - equal: {path: data.LEDGER_ENGINE, value: postgres}
+      - equal: {path: data.LEDGER_ENGINE_PER_TENANT, value: "false"}
+      - equal: {path: data.LEDGER_ENGINE_LANES, value: 62084e9c2dfa4bfca792fef9ec2ab1b1}
+      - equal: {path: data.LEDGER_ENGINE_BROKERS, value: "redpanda:9092"}
+      - equal: {path: data.LEDGER_ENGINE_TLS_ENABLED, value: "true"}
+      - equal: {path: data.LEDGER_ENGINE_SASL_MECHANISM, value: SCRAM-SHA-256}
+      - equal: {path: data.LEDGER_ENGINE_SASL_USERNAME, value: admin}
+      - equal: {path: data.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED, value: "true"}
+      - equal: {path: data.LEDGER_ENGINE_EARLY_RESPONSE_ENABLED, value: "false"}
+      - equal: {path: data.LEDGER_ENGINE_METADATA_BULK_ENABLED, value: "true"}
+      - equal: {path: data.LEDGER_ENGINE_LANE_PREPARATION, value: p2}
+      - equal: {path: data.LEDGER_ENGINE_METADATA_AFTER_RESPONSE_RELEASE_LOCAL_COMMIT, value: "true"}
+      - equal: {path: data.LEDGER_ENGINE_TRACER_CONFIRM_EXPECTED_ENABLED, value: "true"}
+  - it: prefers ledger.extraEnvVars over a conflicting engine key and renders it once
+    set:
+      ledger.configmap.LEDGER_ROLE: api
+      ledger.extraEnvVars.LEDGER_ROLE: engine
+      ledger.configmap.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED: "true"
+      ledger.extraEnvVars.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED: "false"
+    template: templates/ledger/configmap.yaml
+    asserts:
+      - equal: {path: data.LEDGER_ROLE, value: engine}
+      - equal: {path: data.LEDGER_ENGINE_ASYNC_NOTICES_ENABLED, value: "false"}
   - it: renders the tracer flag off by default
     template: templates/tracer/configmap.yaml
     asserts:

@@ -154,7 +154,7 @@ With `brCcs.configmap.ENABLE_TELEMETRY: "true"`, the pod ships telemetry to the 
 2. `global.observability.allowInsecureOtel`, one value for the whole environment
 3. the default reason, `node-local collector on the pod's own node`
 
-`null` counts as unset. An empty string is an explicit refusal, and the app then refuses the plaintext exporter in production. Use `""` to refuse: the image runs lib-observability v4.11.0, and the lib only refuses an empty value, so `"false"` still stops the chart's chain but reaches the app as a reason and lets the plaintext exporter through. The ConfigMap carries the configmap value, or else the global one, so the setting also reaches the app when the node-local hop is off (telemetry enabled through `global.observability.enabled` with an explicit plaintext `otlpEndpoint`).
+`null` counts as unset. An empty string is an explicit refusal, and the app then refuses the plaintext exporter in production. Use `""` to refuse. The app's lib-observability also reads `false`, `0`, `no` and `off`, in any letter case, as a refusal, so `"false"` stops the chart's chain and refuses too. The library ignores spaces around the value, so a value of only spaces refuses too. Any other value counts as a reason and lets the plaintext exporter through. The ConfigMap carries the configmap value, or else the global one, so the setting also reaches the app when the node-local hop is off (telemetry enabled through `global.observability.enabled` with an explicit plaintext `otlpEndpoint`).
 
 A key in `brCcs.extraEnvVars` is the legacy route, and the chart then adds no entry of its own. The chart's Secret renders only its own key list, so `brCcs.secrets.ALLOW_INSECURE_OTEL` is not a route. With `useExistingSecret: true` the chart cannot see the Secret, so the container entry overrides any `ALLOW_INSECURE_OTEL` held there; set `brCcs.configmap.ALLOW_INSECURE_OTEL` instead.
 
@@ -175,6 +175,53 @@ All containers run non-root (`runAsUser: 1000`, `runAsNonRoot: true`), with
 `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`,
 `capabilities.drop: [ALL]`, and `seccompProfile: RuntimeDefault`.
 
+## Prometheus alerts
+
+The chart ships the br-ccs alert rules as a `PrometheusRule` with two groups, `br-ccs.regulatory` and `br-ccs.mes-gateway`. It is off by default.
+
+```yaml
+monitoring:
+  prometheusRule:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack   # the label your Prometheus selects rules by
+brCcs:
+  configmap:
+    ENABLE_TELEMETRY: "true"
+```
+
+What it needs:
+
+- The Prometheus Operator, which provides the `PrometheusRule` kind. Your Prometheus has to select the object, by its labels and by its namespace.
+- Telemetry on, with a collector endpoint that gets the metrics into that Prometheus. With `brCcs.configmap.ENABLE_TELEMETRY: "true"` the pod sends to the collector on its own node; with only `global.observability.enabled`, set `global.observability.otlpEndpoint`. When telemetry is turned on only through `brCcs.extraEnvVars.ENABLE_TELEMETRY`, set the collector endpoint too, in `global.observability.otlpEndpoint` or `brCcs.configmap.OTEL_EXPORTER_OTLP_ENDPOINT`. With telemetry off the render fails. With telemetry on but no collector endpoint set, the render fails too; the collector on the pod's own node counts as set.
+- One metrics store per environment: the rules aggregate over every series they see.
+
+Routing and recipients belong to whoever operates the installation: the chart writes no destination, and the rules carry only the `severity` and `rail` labels.
+
+The full set of alerts needs br-ccs image 1.4.0-beta.33 or a later build, and no stable release carries all of them yet. Image 1.4.0-rc.1 is an older build, although its number sorts higher: it lacks the metrics of six rules. The default image (1.3.1) does not export the metrics of 14 rules, so they stay silent on it: the eight rules of the `br-ccs.mes-gateway` group, `CcsBatchRenderRefused`, `CcsDetailRequisitionRepeated`, `CcsReporterBatchDispatchInvalid`, `CcsReporterPollHeld`, `CcsReporterCatalogDispatchHeld` and `CcsReporterDetailDispatchInvalid`.
+
+The alert texts were checked against the default image (1.3.1) and against 1.4.0-beta.33, the release the rule file is generated from. On another image, pre-releases included, a detail of a text may not hold. On such an image, go by its own error messages and logs, and ask the br-ccs maintainers when they do not match the text.
+
+Images 1.3.1, 1.4.0-rc.1 and the 1.4.0 betas before beta.23 do not have the call `POST /v1/detail-requests/{id}/retry`. An alert that can fire on them and names that call also says what to do without it.
+
+Before you turn them on:
+
+- `CcsBatchPendingApprovalNearDeadline` assumes `BATCH_SCHEDULE_HUMAN_APPROVAL_MARGIN_MIN=60`, and `CcsBatchSchedulerStalled` assumes `BATCH_SCHEDULER_TICK_INTERVAL_SEC=60`. If you change either variable, silence the matching alert in Alertmanager and add your own rule.
+- `CcsBatchSchedulerStalled` is rendered only when `BATCH_SCHEDULER_ENABLED` is `true`.
+- With `BATCH_SCHEDULER_ENABLED` off, which is the chart default, `CcsBatchPendingApprovalNearDeadline` and `CcsBatchSchedulerNeedsHuman` have no data and stay silent, also for batches generated by hand.
+- `CcsStaFactParked` and `CcsStaIntakeHalted` filter on `job="br-ccs"`, the value expected from the default `OTEL_RESOURCE_SERVICE_NAME`. If your br-ccs series carry another `job` label, these two stay silent.
+- In an installation split by run mode, turn the alerts on only in the release that runs background work (`CCS_RUN_MODE` `worker` or `all`).
+- `CcsMesUnknownOutcome` and `CcsMesIntakeParked` use `keep_firing_for`, which needs Prometheus 2.42.0 or later and Prometheus Operator 0.66.0 or later.
+
+Known limits of the rule expressions:
+
+- After a gap of more than five minutes in the metrics, a counter alert can fire once for an event that is already old. Do not dismiss it by the value of the counter alone. When the br-ccs container restarts or its pod is replaced, the counter starts again from zero. When a pod is removed, which autoscaling (on by default) can do, its count leaves the total. So a new event can show the same total as before the gap, or a lower one. There is no new event only when the same br-ccs pods ran during the whole gap, with none added, removed or replaced and no container restarted, and no single series of the counter grew and no new series appeared either: compare each series, not the sum. Otherwise look for the event itself (the dead letter topic, the outbox or the record that the alert names) before you dismiss the page. `CcsMesWebhookRefused`, `CcsMesRecipientUnknown` and `CcsMesContentMismatch` count deliveries that br-ccs can turn away without storing anything: read the delivery attempts and the subscription on the Hub, the service that sends these webhooks, and the br-ccs logs, which do not name every refusal. They do name every content mismatch: look for `mes gateway: content digest mismatch`, which carries the `message_id`. A missing local record does not show that the page is old. `CcsMesUnknownOutcome` and `CcsMesIntakeParked` keep such a page for 24 hours.
+- Turn the alerts on after the br-ccs metrics are already in Prometheus. Otherwise `CcsReportRequisitionOverdue`, `CcsStaDeliveryUnknown`, `CcsDetailDeadlineGaugeAbsent` and, with the batch scheduler on, `CcsBatchSchedulerStalled` fire until the first metrics arrive.
+- On Prometheus 2, `CcsStaIntakeHalted` can fire about one minute earlier than on Prometheus 3, and can fire for a hold that Prometheus 3 does not report.
+- The rule tests have no case for a webhook delivery refused with reason `unavailable`, which the expression of `CcsMesWebhookRefused` leaves out on purpose.
+
+The rules live in `files/alerts/ccs-rules.yaml`. That file is generated from the br-ccs release named in its first line and is not edited by hand in this chart: a test fails if you do. The expressions are the product's, unchanged. The summaries and descriptions are adapted for this chart, so a plain copy of the product file is not a regeneration. The list of those changes is not in this repository: ask the br-ccs maintainers for a new export.
+
 ## Validation
 
 ```bash
@@ -184,4 +231,5 @@ helm template charts/br-ccs -f charts/br-ccs/tests/values/boot-contract.yaml \
   -f charts/br-ccs/tests/values/multi-tenant.yaml   # multi-tenant mode
 helm unittest charts/br-ccs
 python3 charts/br-ccs/tests/test_no_duplicate_env_keys.py
+python3 charts/br-ccs/tests/test_alert_rules.py   # downloads promtool unless PROMTOOL is set
 ```

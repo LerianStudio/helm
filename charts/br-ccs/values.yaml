@@ -46,7 +46,7 @@ global:
     #   allowInsecureOtel: "node-local collector on the pod's own node"
     # -- Enable telemetry export (ENABLE_TELEMETRY). Unset → chart default "false".
     enabled: false
-    # -- OTLP collector endpoint (OTEL_EXPORTER_OTLP_ENDPOINT). Unset → chart default "".
+    # -- OTLP collector endpoint (OTEL_EXPORTER_OTLP_ENDPOINT). Unset → chart default "". null → the shared library's "midaz-grafana:4317".
     otlpEndpoint: ""
     # -- Deployment environment tag (OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT). Unset → "production".
     deploymentEnvironment: "production"
@@ -285,9 +285,10 @@ brCcs:
   #   brCcs.configmap.ALLOW_INSECURE_OTEL > global.observability.allowInsecureOtel
   #   > "node-local collector on the pod's own node".
   # null = unset (falls through); "" = explicit refusal (stops the chain; the app
-  # then refuses the plaintext exporter in production). "false" also stops the
-  # chain, but lib-observability only refuses an empty value, so the app
-  # reads it as a reason and allows the exporter: use "" to refuse. A key in
+  # then refuses the plaintext exporter in production). "false", "0", "no" and
+  # "off" (any letter case, spaces around them ignored) and a value of only
+  # spaces also stop the chain and refuse; any other value is a reason. Use "" to
+  # refuse. A key in
   # brCcs.extraEnvVars stands instead and the chart adds no entry of its own.
   # configmap:
   #   ALLOW_INSECURE_OTEL: "node-local collector on the pod's own node"
@@ -446,3 +447,13 @@ postgresql:
         value: "10"
       - name: POSTGRESQL_TCP_KEEPALIVES_COUNT
         value: "5"
+
+# -- Prometheus Operator alerts. Off by default: a cluster without the Operator
+# has no PrometheusRule resource. Renders the br-ccs.regulatory and
+# br-ccs.mes-gateway groups; needs telemetry on and a collector endpoint.
+monitoring:
+  prometheusRule:
+    # -- Render the PrometheusRule
+    enabled: false
+    # -- Extra labels on the PrometheusRule (the Operator selects rules by label)
+    labels: {}

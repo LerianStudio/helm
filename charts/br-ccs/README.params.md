@@ -18,7 +18,7 @@
 | `global.externalPostgresDefinitions.brCcsCredentials.password` | string | `""` | Password for the br-ccs role (ignored if useExistingSecret.name is set) |
 | `global.observability` | string | `{}` | Env-wide observability, consumed by lerian-common.otel.env. Declare once at the umbrella level; a component brCcs.configmap.<KEY> still overrides per-service. Precedence: brCcs.configmap.<KEY> > global.observability.<field> > chart default. Fields: enabled, otlpEndpoint, deploymentEnvironment, allowInsecureOtel (ALLOW_INSECURE_OTEL reason for the plaintext node-local collector hop). |
 | `global.observability.enabled` | bool | `false` | Enable telemetry export (ENABLE_TELEMETRY). Unset → chart default "false". |
-| `global.observability.otlpEndpoint` | string | `""` | OTLP collector endpoint (OTEL_EXPORTER_OTLP_ENDPOINT). Unset → chart default "". |
+| `global.observability.otlpEndpoint` | string | `""` | OTLP collector endpoint (OTEL_EXPORTER_OTLP_ENDPOINT). Unset → chart default "". null → the shared library's "midaz-grafana:4317". |
 | `global.observability.deploymentEnvironment` | string | `"production"` | Deployment environment tag (OTEL_RESOURCE_DEPLOYMENT_ENVIRONMENT). Unset → "production". |
 | `global.datastores` | object | `{}` | Env-wide datastore mask, consumed by lerian-common.datastore.value. Declare a SHARED instance once here; a DEDICATED per-service instance goes under brCcs.datastores; a component brCcs.configmap.<KEY> still overrides everything. Precedence: brCcs.configmap.<KEY> > brCcs.datastores.<type>.<field> > global.datastores.<type>.<field> > chart default. Leave empty ({}) to keep the bundled-subchart / native-key defaults. |
 | `global.multiTenant` | object | `{}` | Env-wide multi-tenant infra (tenant-manager URL + its Redis), consumed by lerian-common.multiTenant.env. Declare once; a component brCcs.configmap.<KEY> still overrides. Only consulted when multi-tenancy is enabled (see brCcs.multiTenant.enabled), where the URL and the Redis host are required. |
@@ -84,3 +84,5 @@
 | `aws.rolesAnywhere.sessionDuration` | int | `3600` | Session duration (seconds) for issued credentials |
 | `aws.rolesAnywhere.certificateSecretName` | string | `"br-ccs-iam-tls"` | Name of the Secret holding the X.509 client cert (tls.crt/tls.key) |
 | `aws.rolesAnywhere.sidecar.port` | int | `9911` | Local IMDS port the sidecar listens on |
+| `monitoring.prometheusRule.enabled` | bool | `false` | Render the br-ccs alert rules as a PrometheusRule (needs the Prometheus Operator, telemetry on and a collector endpoint; see README "Prometheus alerts") |
+| `monitoring.prometheusRule.labels` | object | `{}` | Extra labels on the PrometheusRule (the Operator selects rules by label) |
